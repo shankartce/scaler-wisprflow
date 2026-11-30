@@ -7,6 +7,8 @@ weighing rice, eyes are on the customer. BolKhata lets the owner **say** the ent
 Tamil / Hindi / English ("Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"), hears it
 read back with the new total, and saves only after a spoken "sari" / "haan" / "ok".
 
+**Live demo:** https://bolkhata-u3w6.onrender.com (free tier: the first load can take ~50 s while it wakes up)
+
 ## Run it (one command)
 
 ```bash
@@ -97,7 +99,7 @@ desktop), plus one 6-second reply window right after the app asks a question, so
 
 | Dependency | Cost | If it fails |
 |---|---|---|
-| Gemini (optional) | About ₹0.01–0.02 per parsed command on a Flash-class model (a few hundred tokens) | Automatic fallback to the built-in rule parser, which works with no key and no cost |
+| Gemini (optional) | Estimate: about ₹0.01 (Flash-Lite) to ₹0.05 (Flash) per command (~1,000 input + 100 output tokens). Confirmations ("sari"), prices and phone numbers never call the LLM. About ₹10–45 per shop per month at 30 commands a day. | Automatic fallback to the built-in rule parser, which works with no key and no cost |
 | Chrome Web Speech API | Free, in the browser | Type box, editable transcript and tap chips |
 | speechSynthesis | Free, on-device voices | Reply is always shown as large text; English voice if no Tamil/Hindi voice is installed |
 | WhatsApp wa.me links | Free | Bill text is also shown in the app; reminders are optional |
