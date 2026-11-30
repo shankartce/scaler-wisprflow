@@ -1,0 +1,446 @@
+// BolKhata dialogue engine.
+// Takes one transcript at a time, keeps a small state machine, and returns a reply:
+//   { status: 'saved' | 'pending' | 'info' | 'error', text, en, lang, ...extras }
+// Nothing is written to the ledger until the owner confirms. All price maths is here,
+// in code — the parser (rules or LLM) only extracts names, quantities and intents.
+
+import { parseRules, normalize } from './parser.js';
+import { resolveCustomer, resolveItem, rankCustomers, rankItems, tokens, HONORIFICS, similarity } from './match.js';
+import { extractDigits, UNIT_WORDS, rupees } from './numbers.js';
+import { say, describeLines } from './replies.js';
+import { buildBill, waLink } from './whatsapp.js';
+
+export const LARGE_AMOUNT = 3000;
+export const MIN_CONFIDENCE = 0.7;
+
+const ORDINALS = [
+  ['first', 'one', '1', 'mudhal', 'mudhala', 'muthal', 'pehla', 'pehli', 'pehle', 'ek', 'onnu', 'first one'],
+  ['second', 'two', '2', 'rendavathu', 'irandavathu', 'doosra', 'dusra', 'doosri', 'do', 'rendu'],
+];
+
+const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
+  .map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+
+export function createEngine({ store, parse } = {}) {
+  const rules = (text) => parseRules(text, store.state);
+  const parseFn = parse || (async (text) => rules(text));
+
+  let s = freshState();
+  let failures = 0;
+  let lang = 'en';
+
+  function freshState() { return { mode: 'idle', draft: null, options: null, undoId: null, tries: 0 }; }
+  function reset() { s = freshState(); }
+
+  const name = (c) => store.displayName(c);
+
+  function reply(status, key, vars, extra = {}) {
+    const r = say(key, lang, vars);
+    return { status, ...r, mode: s.mode, ...extra };
+  }
+  function withPrefix(prefix, r) {
+    if (!prefix) return r;
+    return { ...r, text: `${prefix.text} ${r.text}`, en: `${prefix.en} ${r.en}` };
+  }
+
+  // ---------------------------------------------------------------- failures
+  function suggestions(text) {
+    const out = [];
+    const seen = new Set();
+    for (const w of tokens(normalize(text).join(' '))) {
+      if (w.length < 3 || HONORIFICS.has(w)) continue;
+      const c = rankCustomers(w, store.state.customers)[0];
+      if (c && c.score >= 0.55 && c.score < 1 && !seen.has(c.customer.name)) {
+        seen.add(c.customer.name); out.push({ from: w, to: c.customer.name.toLowerCase() });
+      }
+      const it = rankItems(w, store.state.items)[0];
+      if (it && it.score >= 0.55 && it.score < 1 && !seen.has(it.item.name)) {
+        seen.add(it.item.name); out.push({ from: w, to: it.item.name.toLowerCase() });
+      }
+    }
+    for (const word of ['udhaar', 'paid', 'baaki', 'reminder']) {
+      if (!text.toLowerCase().includes(word)) out.push({ from: null, to: word });
+    }
+    return out.slice(0, 8);
+  }
+
+  function fail(text) {
+    failures++;
+    if (failures >= 2) {
+      return reply('error', 'sorryEdit', {}, { editable: text || '', chips: suggestions(text || '') });
+    }
+    return reply('error', 'sorry', {});
+  }
+
+  // ---------------------------------------------------------------- maths
+  function normUnit(u) {
+    if (!u) return null;
+    const k = String(u).toLowerCase().trim();
+    return UNIT_WORDS[k] || k;
+  }
+
+  /** Convert a spoken qty/unit into the item's own unit and price it. */
+  function priceLine(line, item) {
+    let qty = line.qty == null ? 1 : Number(line.qty);
+    const spoken = normUnit(line.unit);
+    if (spoken && spoken !== item.unit) {
+      if (spoken === 'g' && item.unit === 'kg') qty = qty / 1000;
+      else if (spoken === 'ml' && item.unit === 'litre') qty = qty / 1000;
+      else if (spoken === 'dozen' && item.unit === 'piece') qty = qty * 12;
+    }
+    qty = Math.round(qty * 1000) / 1000;
+    const amount = Math.round(qty * item.price);
+    return { itemId: item.id, name: item.name, qty, unit: item.unit, price: item.price, amount };
+  }
+
+  function computeDraft(d) {
+    if (d.kind === 'payment') return { lines: [], total: Number(d.amount) };
+    const lines = d.lines.map((l) => priceLine(l, store.item(l.itemId)));
+    if (!lines.length && d.amount != null) {
+      lines.push({ itemId: null, name: 'Items', qty: 1, unit: '', price: Number(d.amount), amount: Math.round(Number(d.amount)) });
+    }
+    return { lines, total: lines.reduce((a, l) => a + l.amount, 0) };
+  }
+
+  // ---------------------------------------------------------------- flow
+  function proceed(prefix) {
+    const d = s.draft;
+
+    // 1. Customer
+    if (!d.customer) {
+      if (!d.customerPhrase) { s.mode = 'askCustomer'; return withPrefix(prefix, reply('pending', 'whichCustomer', {})); }
+      const r = resolveCustomer(d.customerPhrase, store.state.customers);
+      if (r.status === 'match') d.customer = r.customer;
+      else if (r.status === 'ambiguous') {
+        s.mode = 'choose'; s.options = r.options.slice(0, 3);
+        return withPrefix(prefix, reply('pending', 'which', { a: name(s.options[0]), b: name(s.options[1]) },
+          { chips: s.options.map((c) => ({ from: null, to: name(c), replaceAll: true })) }));
+      } else if (r.status === 'unknown' && d.kind === 'credit') {
+        s.mode = 'newCustomer'; d.newName = r.name;
+        return withPrefix(prefix, reply('pending', 'newCustomer', { name: r.name }));
+      } else {
+        const nm = r.name || d.customerPhrase;
+        reset();
+        return withPrefix(prefix, reply('error', 'noCustomer', { name: titleCase(nm) }));
+      }
+    }
+
+    if (d.kind === 'reminder') return doReminder(d.customer, prefix);
+    if (d.kind === 'query') { const c = d.customer; reset(); return withPrefix(prefix, answerBalance(c)); }
+
+    // 2. Items (credit) / amount (payment)
+    if (d.kind === 'credit') {
+      for (const line of d.lines) {
+        if (line.itemId) continue;
+        const it = resolveItem(line.name, store.state.items);
+        if (it) { line.itemId = it.id; continue; }
+        s.mode = 'askPrice'; s.priceLine = line;
+        const unit = normUnit(line.unit);
+        const u = unit === 'g' ? 'kg' : unit === 'ml' ? 'litre' : unit || 'kg';
+        line.newUnit = u;
+        return withPrefix(prefix, reply('pending', 'askPrice', { item: titleCase(line.name), unit: u === 'kg' ? 'kilo' : u }));
+      }
+      if (!d.lines.length && d.amount == null) {
+        s.mode = 'askItems';
+        return withPrefix(prefix, reply('pending', 'askItems', { name: name(d.customer) }));
+      }
+    }
+    if (d.kind === 'payment' && (d.amount == null || !(Number(d.amount) > 0))) {
+      s.mode = 'askAmount';
+      return withPrefix(prefix, reply('pending', 'askAmount', { name: name(d.customer) }));
+    }
+
+    // 3. Read back and wait for confirmation
+    const { lines, total } = computeDraft(d);
+    d.computed = { lines, total };
+    const bal = store.balance(d.customer.id);
+    s.mode = 'confirm';
+    if (d.kind === 'payment') {
+      return withPrefix(prefix, reply('pending', 'paymentReadback',
+        { name: name(d.customer), amount: total, total: bal - total }, { draft: preview() }));
+    }
+    return withPrefix(prefix, reply('pending', 'readback', {
+      name: name(d.customer), items: describeLines(lines), amount: total, total: bal + total,
+    }, { draft: preview() }));
+  }
+
+  function preview() {
+    const d = s.draft;
+    if (!d || !d.computed) return null;
+    return {
+      kind: d.kind, customer: name(d.customer), lines: d.computed.lines, total: d.computed.total,
+      balanceAfter: store.balance(d.customer.id) + (d.kind === 'payment' ? -1 : 1) * d.computed.total,
+    };
+  }
+
+  function commit() {
+    const d = s.draft;
+    const { lines, total } = d.computed;
+    const entry = store.addEntry({
+      customerId: d.customer.id, type: d.kind, items: lines, amount: total, method: d.method,
+    });
+    const c = d.customer;
+    reset();
+    failures = 0;
+    const bal = store.balance(c.id);
+    if (d.kind === 'payment') return reply('saved', 'paymentSaved', { name: name(c), amount: total, total: bal }, { entry });
+    return reply('saved', 'saved', { name: name(c), total: bal }, { entry });
+  }
+
+  function applyCorrection(parsed) {
+    const d = s.draft;
+    if (d.kind === 'payment') {
+      const amt = parsed.amount ?? (parsed.items[0] && parsed.items[0].qty);
+      if (amt != null) d.amount = amt;
+      return proceed();
+    }
+    for (const p of parsed.items || []) {
+      const it = resolveItem(p.name, store.state.items);
+      const idx = d.lines.findIndex((l) =>
+        (it && l.itemId === it.id) || similarity(l.name, p.name) > 0.8);
+      if (parsed.remove || p.qty === 0) {
+        if (idx >= 0) d.lines.splice(idx, 1);
+        continue;
+      }
+      if (idx >= 0) {
+        d.lines[idx].qty = p.qty ?? d.lines[idx].qty;
+        if (p.unit) d.lines[idx].unit = p.unit;
+      } else {
+        d.lines.push({ name: p.name, qty: p.qty, unit: p.unit, itemId: it ? it.id : null });
+      }
+    }
+    if (parsed.amount != null && !(parsed.items || []).length) d.amount = parsed.amount;
+    return proceed();
+  }
+
+  // ---------------------------------------------------------------- answers
+  function answerBalance(c) {
+    return reply('info', 'balance', { name: name(c), total: store.balance(c.id) },
+      { list: [{ id: c.id, name: name(c), balance: store.balance(c.id) }] });
+  }
+
+  function answerQuery(parsed) {
+    const all = store.customersByDue();
+    if (parsed.amount != null) {
+      const over = all.filter((c) => c.balance > parsed.amount);
+      const list = over.map((c) => ({ id: c.id, name: name(c), balance: c.balance }));
+      if (!over.length) return reply('info', 'overNone', { amount: parsed.amount }, { list });
+      const spoken = list.slice(0, 3).map((c) => `${c.name} ${rupees(c.balance)}`).join(', ');
+      return reply('info', 'overList', { count: over.length, amount: parsed.amount, list: spoken }, { list });
+    }
+    if (parsed.customer) {
+      s.draft = { kind: 'query', customerPhrase: parsed.customer };
+      return proceed();
+    }
+    const due = all.filter((c) => c.balance > 0);
+    const list = due.map((c) => ({ id: c.id, name: name(c), balance: c.balance }));
+    const total = due.reduce((a, c) => a + c.balance, 0);
+    return reply('info', 'totalDue', {
+      total, count: due.length,
+      list: list.slice(0, 2).map((c) => `${c.name} ${rupees(c.balance)}`).join(', '),
+    }, { list });
+  }
+
+  function doReminder(c, prefix) {
+    reset();
+    const bal = store.balance(c.id);
+    if (bal <= 0) return withPrefix(prefix, reply('info', 'noDue', { name: name(c) }));
+    const bill = buildBill(store, c);
+    return withPrefix(prefix, reply('info', 'reminder', { name: name(c), total: bal },
+      { link: waLink(c.phone, bill), bill, customerId: c.id }));
+  }
+
+  function remindAll() {
+    const due = store.customersByDue().filter((c) => c.balance > 0);
+    const links = due.map((c) => ({ name: name(c), balance: c.balance, link: waLink(c.phone, buildBill(store, c)) }));
+    return reply('info', 'reminderAll', { count: due.length }, { links });
+  }
+
+  // ---------------------------------------------------------------- fresh commands
+  function startCommand(parsed, text) {
+    if (!parsed || parsed.intent === 'unknown' || (parsed.confidence ?? 1) < MIN_CONFIDENCE) return fail(text);
+    switch (parsed.intent) {
+      case 'credit':
+      case 'correction': {
+        if (parsed.remove) return fail(text);
+        const lines = (parsed.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
+        s.draft = { kind: 'credit', customerPhrase: parsed.customer, lines, amount: parsed.amount ?? null };
+        failures = 0;
+        return proceed();
+      }
+      case 'payment':
+        s.draft = { kind: 'payment', customerPhrase: parsed.customer, amount: parsed.amount, method: parsed.method || 'cash' };
+        failures = 0;
+        return proceed();
+      case 'query':
+        failures = 0;
+        return answerQuery(parsed);
+      case 'undo': {
+        failures = 0;
+        const last = store.lastEntry();
+        if (!last) return reply('info', 'nothingToUndo', {});
+        s.mode = 'undo'; s.undoId = last.id;
+        const c = store.customer(last.customerId);
+        return reply('pending', 'undoAsk', { name: c ? name(c) : '', amount: last.amount, kind: last.type }, { entry: last });
+      }
+      case 'reminder':
+        failures = 0;
+        if (parsed.all) return remindAll();
+        if (!parsed.customer) { s.draft = { kind: 'reminder' }; s.mode = 'askCustomer'; return reply('pending', 'whichCustomer', {}); }
+        s.draft = { kind: 'reminder', customerPhrase: parsed.customer };
+        return proceed();
+      case 'name':
+        // A bare name: assume they want that customer's balance.
+        if (resolveCustomer(parsed.customer, store.state.customers).status === 'unknown') return fail(text);
+        failures = 0;
+        s.draft = { kind: 'query', customerPhrase: parsed.customer };
+        return proceed();
+      default:
+        return fail(text);
+    }
+  }
+
+  function chooseOption(text) {
+    const toks = tokens(normalize(text).join(' '));
+    for (let i = 0; i < ORDINALS.length && i < s.options.length; i++) {
+      if (toks.length <= 2 && toks.some((t) => ORDINALS[i].includes(t))) return s.options[i];
+    }
+    const ranked = rankCustomers(text, s.options);
+    if (ranked.length && ranked[0].score >= 0.75 &&
+        (ranked.length < 2 || ranked[0].score - ranked[1].score >= 0.1)) return ranked[0].customer;
+    // Honorific only ("akka")
+    const hon = toks.find((t) => HONORIFICS.has(t));
+    if (hon) {
+      const m = s.options.filter((c) => c.honorific && similarity(c.honorific, hon) > 0.8);
+      if (m.length === 1) return m[0];
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- main entry
+  async function handle(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return fail('');
+    const quick = rules(text);
+    const shortReply = ['confirm', 'deny', 'cancel', 'number', 'name'].includes(quick.intent);
+    // Reply in the language of the last full command; "sari" / "haan" don't switch it.
+    if (!shortReply) lang = quick.lang;
+
+    if (quick.intent === 'cancel' && s.mode !== 'idle') { reset(); return reply('info', 'cancelled', {}); }
+
+    switch (s.mode) {
+      case 'confirm': {
+        if (quick.intent === 'confirm') {
+          if (s.draft.computed.total > LARGE_AMOUNT && !s.draft.largeOk) {
+            s.mode = 'large';
+            return reply('pending', 'large', { amount: s.draft.computed.total }, { draft: preview() });
+          }
+          return commit();
+        }
+        if (quick.intent === 'deny') return reply('pending', 'askChange', {}, { draft: preview() });
+        if (quick.intent === 'number' && s.draft.kind === 'payment') { s.draft.amount = quick.amount; return proceed(); }
+        const p = quick.intent === 'correction' || quick.intent === 'credit' || quick.intent === 'payment' ? quick : await parseFn(text);
+        if (p.customer && (p.intent === 'credit' || p.intent === 'payment')) {
+          const r = resolveCustomer(p.customer, store.state.customers);
+          const same = r.status === 'match' && r.customer.id === s.draft.customer.id;
+          if (!same) { reset(); return startCommand(p, text); }
+        }
+        if ((p.items && p.items.length) || p.amount != null) return applyCorrection(p);
+        return reply('pending', 'confirmPrompt', {}, { draft: preview() });
+      }
+      case 'large':
+        if (quick.intent === 'confirm') { s.draft.largeOk = true; return commit(); }
+        s.mode = 'confirm';
+        return reply('pending', 'askChange', {}, { draft: preview() });
+
+      case 'choose': {
+        const c = chooseOption(text);
+        if (!c) {
+          return reply('pending', 'which', { a: name(s.options[0]), b: name(s.options[1]) },
+            { chips: s.options.map((o) => ({ from: null, to: name(o), replaceAll: true })) });
+        }
+        s.draft.customer = c; s.options = null;
+        return proceed();
+      }
+      case 'newCustomer':
+        if (quick.intent === 'confirm') {
+          s.mode = 'askPhone'; s.tries = 0;
+          return reply('pending', 'askPhone', { name: s.draft.newName });
+        }
+        reset();
+        return reply('info', 'cancelled', {});
+
+      case 'askPhone': {
+        const toks = normalize(text);
+        const digits = extractDigits(toks);
+        const skip = toks.some((t) => ['skip', 'later', 'illa', 'nahi', 'no', 'venam'].includes(t));
+        if (digits.length >= 10 || skip || s.tries >= 1) {
+          const phone = digits.length >= 10 ? digits.slice(-10) : '';
+          const c = store.addCustomer({ name: s.draft.newName, phone, lang: lang === 'en' ? 'ta' : lang });
+          s.draft.customer = c;
+          return proceed(say('customerAdded', lang, { name: c.name }));
+        }
+        s.tries++;
+        return reply('pending', 'phoneAgain', {});
+      }
+      case 'askPrice': {
+        const toks = normalize(text);
+        const priceQ = quick.amount ?? (quick.items && quick.items[0] && quick.items[0].qty);
+        const line = s.priceLine;
+        if (priceQ == null || !(priceQ > 0)) {
+          return reply('pending', 'askPrice', { item: titleCase(line.name), unit: line.newUnit === 'kg' ? 'kilo' : line.newUnit });
+        }
+        const spokenUnit = toks.map((t) => UNIT_WORDS[t]).find(Boolean);
+        const unit = spokenUnit && !['g', 'ml'].includes(spokenUnit) ? spokenUnit : line.newUnit;
+        const it = store.addItem({ name: titleCase(line.name), aliases: [line.name.toLowerCase()], unit, price: priceQ });
+        line.itemId = it.id;
+        s.priceLine = null;
+        return proceed(say('priceSaved', lang, { item: it.name, price: it.price, unit: unit === 'kg' ? 'kilo' : unit }));
+      }
+      case 'askCustomer': {
+        const phrase = quick.customer || text;
+        s.draft.customerPhrase = phrase;
+        return proceed();
+      }
+      case 'askAmount': {
+        const amt = quick.amount ?? (quick.items && quick.items[0] && quick.items[0].qty);
+        if (amt == null) return reply('pending', 'askAmount', { name: name(s.draft.customer) });
+        s.draft.amount = amt;
+        return proceed();
+      }
+      case 'askItems': {
+        const p = await parseFn(text);
+        const items = p.items || [];
+        if (!items.length && p.amount == null) return reply('pending', 'askItems', { name: name(s.draft.customer) });
+        s.draft.lines = items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
+        s.draft.amount = p.amount ?? null;
+        return proceed();
+      }
+      case 'undo': {
+        if (quick.intent === 'confirm') {
+          const removed = store.removeEntry(s.undoId);
+          reset();
+          if (!removed) return reply('info', 'nothingToUndo', {});
+          const c = store.customer(removed.customerId);
+          return reply('saved', 'undoDone', { name: c ? name(c) : '', total: c ? store.balance(c.id) : 0 });
+        }
+        reset();
+        return reply('info', 'cancelled', {});
+      }
+      default: {
+        if (['confirm', 'deny', 'number'].includes(quick.intent)) return fail(text);
+        // Undo / confirm-style commands are cheap to detect locally; everything else may go to the LLM.
+        const p = quick.intent === 'undo' ? quick : await parseFn(text);
+        return startCommand(p, text);
+      }
+    }
+  }
+
+  return {
+    handle,
+    reset() { reset(); failures = 0; },
+    get mode() { return s.mode; },
+    get draft() { return preview(); },
+    get lang() { return lang; },
+  };
+}

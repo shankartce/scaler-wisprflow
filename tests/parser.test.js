@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRules } from '../public/js/parser.js';
+import { seedData } from '../public/js/data.js';
+import { resolveCustomer, resolveItem } from '../public/js/match.js';
+import { readNumber, extractDigits } from '../public/js/numbers.js';
+import { toLatin } from '../public/js/translit.js';
+
+const data = seedData();
+const p = (t) => parseRules(t, data);
+const cust = (phrase) => resolveCustomer(phrase, data.customers);
+const item = (phrase) => resolveItem(phrase, data.items)?.name;
+
+test('spoken numbers in English, Tamil and Hindi', () => {
+  const n = (s) => readNumber(s.split(' '), 0).value;
+  assert.equal(n('two thousand five hundred'), 2500);
+  assert.equal(n('rendu'), 2);
+  assert.equal(n('arai'), 0.5);
+  assert.equal(n('aadha'), 0.5);
+  assert.equal(n('dedh'), 1.5);
+  assert.equal(n('one and half'), 1.5);
+  assert.equal(n('saade teen'), 3.5);
+  assert.equal(n('ainooru'), 500);
+  assert.equal(n('twenty five'), 25);
+});
+
+test('add credit: Tanglish sentence with brand names', () => {
+  const r = p('Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar.');
+  assert.equal(r.intent, 'credit');
+  assert.equal(cust(r.customer).customer.id, 'c1');
+  assert.deepEqual(r.items.map((i) => [item(i.name), i.qty, i.unit]),
+    [['Ponni rice', 2, 'kg'], ['Aavin milk', 1, null]]);
+  assert.ok(r.confidence >= 0.7);
+});
+
+test('add credit: no punctuation, Tamil word order', () => {
+  const r = p('lakshmi akka arisi rendu kilo paal onnu');
+  assert.deepEqual(r.items.map((i) => [item(i.name), i.qty]), [['Ponni rice', 2], ['Aavin milk', 1]]);
+});
+
+test('add credit: Hinglish with fractions', () => {
+  const r = p('Fatima didi do kilo chawal aur aadha kilo cheeni likh do');
+  assert.equal(cust(r.customer).customer.id, 'c5');
+  assert.deepEqual(r.items.map((i) => [item(i.name), i.qty]), [['Ponni rice', 2], ['Sugar', 0.5]]);
+  assert.equal(r.lang, 'hi');
+});
+
+test('misheard name: Lechumi -> Lakshmi akka', () => {
+  const r = p('Lechumi akka rendu kilo arisi');
+  assert.equal(cust(r.customer).status, 'match');
+  assert.equal(cust(r.customer).customer.id, 'c1');
+  assert.equal(cust('laxmi akka').customer.id, 'c1');
+});
+
+test('two Lakshmis are ambiguous without honorific or surname', () => {
+  assert.equal(cust('lakshmi').status, 'ambiguous');
+  assert.equal(cust('lakshmi murugan').customer.id, 'c2');
+  assert.equal(cust('lakshmi akka').customer.id, 'c1');
+});
+
+test('unknown customer and unknown item', () => {
+  assert.equal(cust('selvam').status, 'unknown');
+  const r = p('Lakshmi akka half kilo kadalai paruppu');
+  assert.equal(r.items[0].name, 'kadalai paruppu');
+  assert.equal(r.items[0].qty, 0.5);
+  assert.equal(item('kadalai paruppu'), undefined);
+});
+
+test('payments in three languages', () => {
+  for (const t of ['Ravi paid 500 cash', 'Ravi 500 kuduthaan', 'Ravi ne 500 diya']) {
+    const r = p(t);
+    assert.equal(r.intent, 'payment', t);
+    assert.equal(r.amount, 500);
+    assert.equal(cust(r.customer).customer.id, 'c3');
+  }
+});
+
+test('queries', () => {
+  const a = p('Who owes more than two thousand?');
+  assert.equal(a.intent, 'query');
+  assert.equal(a.amount, 2000);
+  const b = p('Lakshmi akka evvalavu baaki?');
+  assert.equal(b.intent, 'query');
+  assert.equal(cust(b.customer).customer.id, 'c1');
+});
+
+test('undo, reminder, confirm, deny', () => {
+  assert.equal(p('Cancel last entry').intent, 'undo');
+  assert.equal(p('last entry delete pannu').intent, 'undo');
+  const r = p('Send reminder to Lakshmi akka');
+  assert.equal(r.intent, 'reminder');
+  assert.equal(cust(r.customer).customer.id, 'c1');
+  for (const w of ['sari', 'haan', 'ok', 'yes']) assert.equal(p(w).intent, 'confirm', w);
+  for (const w of ['no', 'illa', 'nahi']) assert.equal(p(w).intent, 'deny', w);
+});
+
+test('native script from ta-IN / hi-IN recognisers', () => {
+  assert.equal(toLatin('ரெண்டு கிலோ'), 'rendu kilo');
+  const r = p('லட்சுமி அக்கா ரெண்டு கிலோ அரிசி');
+  assert.equal(cust(r.customer).customer.id, 'c1');
+  assert.equal(item(r.items[0].name), 'Ponni rice');
+  const h = p('फातिमा दो किलो चावल');
+  assert.equal(cust(h.customer).customer.id, 'c5');
+  assert.equal(h.items[0].qty, 2);
+});
+
+test('phone digits spoken as words', () => {
+  assert.equal(extractDigits('nine eight seven six five double four three two one'.split(' ')), '9876544321');
+});

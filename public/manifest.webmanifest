@@ -1,0 +1,10 @@
+{
+  "name": "BolKhata",
+  "short_name": "BolKhata",
+  "description": "Voice-first udhaar (credit) book for kirana shops",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f5ef",
+  "theme_color": "#1c8160",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

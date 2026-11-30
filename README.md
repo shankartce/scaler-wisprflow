@@ -1,0 +1,108 @@
+# BolKhata — a voice-first udhaar (credit) book for kirana shops
+
+> Speak the udhaar. Hear it read back. Confirm without touching the phone.
+
+Kirana owners lose money because credit entries get skipped during the rush: hands are busy
+weighing rice, eyes are on the customer. BolKhata lets the owner **say** the entry in mixed
+Tamil / Hindi / English ("Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"), hears it
+read back with the new total, and saves only after a spoken "sari" / "haan" / "ok".
+
+## Run it (one command)
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000**. No keys, no `.env` and no database are needed. All data lives in the
+browser's localStorage, and the app starts with 5 demo customers and 15 priced items.
+
+Without Docker: `node server.js` (Node 18+, zero npm dependencies). Tests: `npm test`.
+
+> The microphone needs **Chrome** (Android or desktop) and a page served from `localhost` or HTTPS.
+> Every command can also be typed in the "Or type a command…" box or tapped from the
+> "Try saying" chips, so the full flow can be judged without a mic.
+
+### Optional: Gemini parsing
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | *(empty)* | When set, transcripts are parsed by Gemini into JSON. When empty, the built-in rule parser is used and the badge shows `rules · no key`. |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name. |
+| `PORT` | `3000` | HTTP port. |
+
+Copy `.env.example` to `.env`, or run `GEMINI_API_KEY=... docker compose up`. If Gemini is slow
+(more than 6 s), errors or runs out of quota, the app silently falls back to the rule parser.
+**The LLM never does price maths**: it only returns `{intent, customer, items:[{name, qty, unit}], amount, confidence}`,
+and all totals are calculated in code from the shop's own price list.
+
+## The seven voice commands (demo script)
+
+| # | Say | BolKhata replies |
+|---|---|---|
+| 1 | "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar" | "Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?" (yellow) |
+| 2–3 | "sari" / "haan" / "ok", or a correction: "no, milk two" | Saved (green), or the entry is re-read with the change. Nothing saves without confirmation. |
+| 4 | "Ravi 500 kuduthaan" / "Ravi paid 500 cash" | "Ravi anna ₹500 கொடுத்தார். பாக்கி ₹740. சரியா?" |
+| 5 | "Who owes more than two thousand?" / "Lakshmi akka evvalavu baaki?" | Spoken answer plus an on-screen list |
+| 6 | "Cancel last entry" / "last entry delete pannu" | Reads back the entry, removes it on "sari" |
+| 7 | "Send reminder to Lakshmi akka" | Opens WhatsApp (wa.me) with an itemised bill in the customer's language |
+
+Edge cases that are handled:
+
+- **Misheard name**: "Lechumi akka …" → Lakshmi akka (phonetic + edit-distance fuzzy match; honorifics ignored, but used to break ties).
+- **Two matches**: "Lakshmi one kilo sugar" → "Lakshmi akka or Lakshmi Murugan?"
+- **Unknown customer**: "Selvam two kilo atta udhaar" → "New customer Selvam. Add?" → the phone number is taken by voice.
+- **Unknown item**: "… half kilo kadalai paruppu" → "Price for Kadalai Paruppu, per kilo?" → "120" saves it to the price list.
+- **Large entry**: anything above ₹3,000 needs a second "That is large. Confirm?"
+- **Not understood**: an empty transcript or confidence below 0.7 gets "Sorry, say again?". On the second failure the transcript is shown as editable text with tap-to-fix suggestion chips.
+- **Units**: a quantity without a unit uses the item's default unit, and grams, ml and dozens are converted.
+- **Numbers in three languages**: rendu / do / two, arai / aadha / half, dedh, saade teen, ainooru, hazaar…
+- **Native script**: Chrome's ta-IN / hi-IN recognisers return Tamil / Devanagari text, which is transliterated before parsing.
+
+## How it works
+
+```
+ Hold mic ─► Web Speech API (en-IN / ta-IN / hi-IN) ─► transcript
+                                                         │
+                     ┌──────── Gemini (optional, /api/parse) ───┐
+                     │                                          ▼
+                     └─► rule parser (always available) ─► {intent, customer, items, amount, confidence}
+                                                         │
+                         engine.js: fuzzy match customer & items, price maths in code,
+                         confirm / correct / disambiguate / ask price / ask phone / >₹3000 check
+                                                         │
+             speechSynthesis read-back + colour card (green saved · yellow waiting · red not understood)
+                                                         │
+                                 localStorage ledger · wa.me WhatsApp bill
+```
+
+| File | What it does |
+|---|---|
+| `server.js` | Zero-dependency Node server: static files, `/api/health`, `/api/parse` (Gemini proxy, so the key never reaches the browser) |
+| `public/js/parser.js` | Rule-based parser: intents, customer phrase, item segments (both "two kilo rice" and "arisi rendu kilo" word orders) |
+| `public/js/numbers.js` | Spoken numbers, fractions and units in English, Tamil and Hindi |
+| `public/js/match.js` | Phonetic fuzzy matching for names and item aliases |
+| `public/js/translit.js` | Tamil / Devanagari → Latin transliteration |
+| `public/js/engine.js` | Dialogue state machine and all money maths |
+| `public/js/replies.js` | Short replies in English, Tamil and Hindi |
+| `public/js/whatsapp.js` | Itemised bill in the customer's language plus the wa.me link |
+| `public/js/speech.js` | Push-to-talk recognition, read-back voice selection, beep cue |
+| `public/js/app.js` | Screens: Home, Customers, Customer detail, Price list, Settings |
+| `tests/` | `node --test` suites for the parser and for every voice flow (final balances checked) |
+
+**Never always-listening.** The mic opens only while the button is held (or the space bar on
+desktop), plus one 6-second reply window right after the app asks a question, so the owner can say
+"sari" hands-free. That window can be switched off in Settings.
+
+## If a dependency gets costly or stops working
+
+| Dependency | Cost | If it fails |
+|---|---|---|
+| Gemini (optional) | About ₹0.01–0.02 per parsed command on a Flash-class model (a few hundred tokens) | Automatic fallback to the built-in rule parser, which works with no key and no cost |
+| Chrome Web Speech API | Free, in the browser | Type box, editable transcript and tap chips |
+| speechSynthesis | Free, on-device voices | Reply is always shown as large text; English voice if no Tamil/Hindi voice is installed |
+| WhatsApp wa.me links | Free | Bill text is also shown in the app; reminders are optional |
+| localStorage | Free, on-device | "Export backup" in Settings downloads all data as JSON |
+
+## Pitch deck
+
+`docs/BolKhata_Pitch_Deck.pdf`

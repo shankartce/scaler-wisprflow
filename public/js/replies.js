@@ -1,0 +1,201 @@
+// Spoken / on-screen replies in English, Tamil and Hindi.
+// Every reply is short and states the customer, the amount and the new total.
+// Each reply carries an English version too, shown small under the main text.
+
+import { rupees, formatQty, unitLabel } from './numbers.js';
+
+const T = {
+  readback: {
+    en: '{name}, {items}, {amount}. Total due {total}. Correct?',
+    ta: '{name}, {items}, {amount}. மொத்த பாக்கி {total}. சரியா?',
+    hi: '{name}, {items}, {amount}. कुल बाकी {total}. ठीक है?',
+  },
+  paymentReadback: {
+    en: '{name} paid {amount}. Balance {total}. Correct?',
+    ta: '{name} {amount} கொடுத்தார். பாக்கி {total}. சரியா?',
+    hi: '{name} ने {amount} दिए. बाकी {total}. ठीक है?',
+  },
+  large: {
+    en: '{amount}. That is large. Confirm?',
+    ta: '{amount}. பெரிய தொகை. உறுதியா?',
+    hi: '{amount}. बड़ी रकम है. पक्का?',
+  },
+  saved: {
+    en: 'Saved. {name} total due {total}.',
+    ta: 'சேமித்தேன். {name} மொத்தம் {total}.',
+    hi: 'सेव हो गया. {name} कुल बाकी {total}.',
+  },
+  paymentSaved: {
+    en: 'Saved. {name} paid {amount}. Balance {total}.',
+    ta: 'சேமித்தேன். {name} {amount} கொடுத்தார். பாக்கி {total}.',
+    hi: 'सेव हो गया. {name} ने {amount} दिए. बाकी {total}.',
+  },
+  sorry: {
+    en: 'Sorry, say again?',
+    ta: 'மன்னிக்கவும், மீண்டும் சொல்லுங்கள்?',
+    hi: 'माफ़ कीजिए, फिर से बोलिए?',
+  },
+  sorryEdit: {
+    en: 'Sorry, I did not get that. Fix the text or tap a suggestion.',
+    ta: 'புரியவில்லை. எழுத்தைத் திருத்துங்கள் அல்லது தட்டுங்கள்.',
+    hi: 'समझ नहीं आया. टेक्स्ट ठीक करें या सुझाव पर टैप करें.',
+  },
+  which: {
+    en: '{a} or {b}?',
+    ta: '{a}-ஆ, {b}-ஆ?',
+    hi: '{a} या {b}?',
+  },
+  whichCustomer: {
+    en: 'Which customer?',
+    ta: 'எந்த வாடிக்கையாளர்?',
+    hi: 'कौन सा ग्राहक?',
+  },
+  newCustomer: {
+    en: 'New customer {name}. Add?',
+    ta: 'புதிய வாடிக்கையாளர் {name}. சேர்க்கவா?',
+    hi: 'नया ग्राहक {name}. जोड़ें?',
+  },
+  askPhone: {
+    en: 'Phone number for {name}?',
+    ta: '{name} போன் நம்பர் சொல்லுங்கள்?',
+    hi: '{name} का फ़ोन नंबर?',
+  },
+  phoneAgain: {
+    en: 'Please say all 10 digits, or say skip.',
+    ta: '10 எண்களையும் சொல்லுங்கள், அல்லது skip.',
+    hi: 'पूरे 10 अंक बोलिए, या skip बोलिए.',
+  },
+  customerAdded: {
+    en: 'Added {name}.',
+    ta: '{name} சேர்த்தேன்.',
+    hi: '{name} जोड़ दिया.',
+  },
+  askPrice: {
+    en: 'Price for {item}, per {unit}?',
+    ta: '{item} விலை, ஒரு {unit}க்கு?',
+    hi: '{item} का दाम, एक {unit} का?',
+  },
+  priceSaved: {
+    en: '{item} {price} per {unit} saved.',
+    ta: '{item} {unit} {price} சேமித்தேன்.',
+    hi: '{item} {price} प्रति {unit} सेव.',
+  },
+  askAmount: {
+    en: 'How much did {name} pay?',
+    ta: '{name} எவ்வளவு கொடுத்தார்?',
+    hi: '{name} ने कितने दिए?',
+  },
+  askItems: {
+    en: 'What did {name} take?',
+    ta: '{name} என்ன வாங்கினார்?',
+    hi: '{name} ने क्या लिया?',
+  },
+  noCustomer: {
+    en: 'No customer named {name}.',
+    ta: '{name} என்ற வாடிக்கையாளர் இல்லை.',
+    hi: '{name} नाम का कोई ग्राहक नहीं.',
+  },
+  askChange: {
+    en: 'Okay. Say the change, or say cancel.',
+    ta: 'சரி. மாற்றத்தைச் சொல்லுங்கள், அல்லது cancel.',
+    hi: 'ठीक है. बदलाव बोलिए, या cancel बोलिए.',
+  },
+  cancelled: {
+    en: 'Cancelled. Nothing saved.',
+    ta: 'ரத்து. எதுவும் சேமிக்கவில்லை.',
+    hi: 'रद्द. कुछ सेव नहीं हुआ.',
+  },
+  confirmPrompt: {
+    en: 'Say yes to save, or say the change.',
+    ta: 'சேமிக்க சரி சொல்லுங்கள், அல்லது மாற்றத்தைச் சொல்லுங்கள்.',
+    hi: 'सेव के लिए हाँ बोलिए, या बदलाव बोलिए.',
+  },
+  balance: {
+    en: '{name} owes {total}.',
+    ta: '{name} பாக்கி {total}.',
+    hi: '{name} का बाकी {total}.',
+  },
+  overList: {
+    en: '{count} customers owe more than {amount}: {list}.',
+    ta: '{amount}க்கு மேல் {count} பேர்: {list}.',
+    hi: '{amount} से ज़्यादा {count} लोग: {list}.',
+  },
+  overNone: {
+    en: 'Nobody owes more than {amount}.',
+    ta: '{amount}க்கு மேல் யாரும் இல்லை.',
+    hi: '{amount} से ज़्यादा किसी का बाकी नहीं.',
+  },
+  totalDue: {
+    en: 'Total due {total} from {count} customers. Highest: {list}.',
+    ta: 'மொத்த பாக்கி {total}, {count} பேர். அதிகம்: {list}.',
+    hi: 'कुल बाकी {total}, {count} ग्राहक. सबसे ज़्यादा: {list}.',
+  },
+  undoAsk: {
+    en: 'Delete {name} {amount} {kind}? Correct?',
+    ta: '{name} {amount} {kind} நீக்கவா? சரியா?',
+    hi: '{name} {amount} {kind} हटाएँ? ठीक है?',
+  },
+  undoDone: {
+    en: 'Deleted. {name} total due {total}.',
+    ta: 'நீக்கினேன். {name} மொத்தம் {total}.',
+    hi: 'हटा दिया. {name} कुल बाकी {total}.',
+  },
+  nothingToUndo: {
+    en: 'Nothing to undo.',
+    ta: 'நீக்க எதுவும் இல்லை.',
+    hi: 'हटाने को कुछ नहीं.',
+  },
+  reminder: {
+    en: 'WhatsApp bill ready for {name}, {total} due.',
+    ta: '{name}க்கு WhatsApp பில் தயார், பாக்கி {total}.',
+    hi: '{name} के लिए WhatsApp बिल तैयार, बाकी {total}.',
+  },
+  reminderAll: {
+    en: 'WhatsApp bills ready for {count} customers.',
+    ta: '{count} பேருக்கு WhatsApp பில் தயார்.',
+    hi: '{count} ग्राहकों के WhatsApp बिल तैयार.',
+  },
+  noDue: {
+    en: '{name} has nothing due.',
+    ta: '{name} பாக்கி எதுவும் இல்லை.',
+    hi: '{name} का कुछ बाकी नहीं.',
+  },
+};
+
+const KIND = {
+  credit: { en: 'credit', ta: 'கடன்', hi: 'उधार' },
+  payment: { en: 'payment', ta: 'வரவு', hi: 'जमा' },
+};
+
+function fill(tpl, vars) {
+  return tpl.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? String(vars[k]) : ''));
+}
+
+/** Build a reply in `lang` plus its English version. */
+export function say(key, lang, vars = {}) {
+  const t = T[key];
+  if (!t) return { text: key, en: key, lang: 'en' };
+  const l = t[lang] ? lang : 'en';
+  const fmt = (v) => {
+    const out = { ...v };
+    for (const k of ['amount', 'total', 'price']) if (typeof out[k] === 'number') out[k] = rupees(out[k]);
+    return out;
+  };
+  const kindVars = (lng) => (vars.kind && KIND[vars.kind] ? { kind: KIND[vars.kind][lng] } : {});
+  return {
+    text: fill(t[l], { ...fmt(vars), ...kindVars(l) }),
+    en: fill(t.en, { ...fmt(vars), ...kindVars('en') }),
+    lang: l,
+  };
+}
+
+/** "2 kilo ponni rice, 1 Aavin milk" (or "4 items" when long, to keep speech short). */
+export function describeLines(lines) {
+  if (lines.length > 3) return `${lines.length} items`;
+  return lines.map((l) => {
+    const q = formatQty(l.qty);
+    const u = unitLabel(l.unit, l.qty);
+    const showUnit = u && !(l.unit === 'packet' || l.unit === 'piece');
+    return `${q}${showUnit ? ' ' + u : ''} ${l.name}`.trim();
+  }).join(', ');
+}

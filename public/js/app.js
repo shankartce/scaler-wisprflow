@@ -1,0 +1,481 @@
+// BolKhata UI: five screens, push-to-talk mic, spoken read-back, colour-coded reply card.
+
+import { createStore } from './data.js';
+import { createEngine } from './engine.js';
+import { parseRules } from './parser.js';
+import { rupees, formatQty, unitLabel } from './numbers.js';
+import { buildBill, waLink } from './whatsapp.js';
+import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
+
+const store = createStore();
+if (!store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
+if (store.state.settings.autoListen == null) store.state.settings.autoListen = true;
+
+let llm = { on: false, model: null };
+
+/** Parse with Gemini when the server has a key; otherwise (or on any failure) use the rules. */
+async function parse(text) {
+  const rules = parseRules(text, store.state);
+  if (!llm.on) return rules;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    const res = await fetch('/api/parse', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        transcript: text,
+        customers: store.state.customers.map((c) => ({ name: c.name, honorific: c.honorific })),
+        items: store.state.items.map((i) => ({ name: i.name, aliases: i.aliases, unit: i.unit })),
+      }),
+    });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const out = await res.json();
+    out.lang = rules.lang;
+    // Keep whichever parse is more confident; rules win ties (they are deterministic).
+    if (out.intent === 'unknown' || (out.confidence ?? 0) < Math.max(0.7, rules.confidence)) {
+      return rules.confidence >= 0.7 ? rules : out;
+    }
+    return out;
+  } catch {
+    return rules;
+  }
+}
+
+const engine = createEngine({ store, parse });
+
+// ------------------------------------------------------------------ helpers
+const $ = (sel, root = document) => root.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtTime = (ts) => new Date(ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const LANG_NAME = { en: 'English', ta: 'Tamil', hi: 'Hindi' };
+
+let tab = 'home';
+let detailId = null;
+let lastReply = null;
+let transcript = '';
+let micState = 'idle';
+let autoWindow = false; // true while the mic is open only for a short "sari / no" reply
+
+const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
+
+const TRY = [
+  'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar',
+  'sari',
+  'Ravi 500 kuduthaan',
+  'Who owes more than two thousand?',
+  'Lakshmi akka evvalavu baaki?',
+  'Lechumi akka half kilo kadalai paruppu',
+  'Selvam two kilo atta udhaar',
+  'Cancel last entry',
+  'Send reminder to Lakshmi akka',
+];
+
+// ------------------------------------------------------------------ voice
+const recognizer = createRecognizer({
+  getLang: () => store.state.settings.recogLang || 'en-IN',
+  onInterim: (t) => { transcript = t; const el = $('#transcript'); if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); } },
+  onFinal: (t, alts) => {
+    const wasAuto = autoWindow;
+    autoWindow = false;
+    if (!t && wasAuto) { micState = 'idle'; paintMic(); return; } // reply window closed in silence
+    run(t, alts, true);
+  },
+  onState: (st) => { micState = st; paintMic(); },
+  onError: (err) => {
+    micState = 'idle'; paintMic();
+    const msg = err === 'not-allowed' ? 'Microphone permission was denied. Allow it in the browser, or type below.'
+      : err === 'network' ? 'Speech recognition needs internet. Type below meanwhile.' : `Mic error: ${err}`;
+    showReply({ status: 'error', text: msg, en: msg, lang: 'en' }, false);
+  },
+});
+
+function paintMic() {
+  const mic = $('#mic');
+  if (!mic) return;
+  mic.classList.toggle('listening', micState === 'listening');
+  mic.classList.toggle('processing', micState === 'processing');
+  $('#mic-label').textContent = micState === 'listening' ? 'Listening…' : micState === 'processing' ? 'Thinking…' : 'Hold to speak';
+}
+
+async function run(text, alts = [], fromMic = false) {
+  if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
+  transcript = text;
+  let input = text;
+  // If the top guess makes no sense, try the recogniser's other guesses before giving up.
+  if (engine.mode === 'idle' && alts.length && parseRules(text, store.state).confidence < 0.7) {
+    const better = alts.find((a) => parseRules(a, store.state).confidence >= 0.7);
+    if (better) input = better;
+  }
+  micState = 'processing'; paintMic();
+  const reply = await engine.handle(input);
+  micState = 'idle';
+  reply.heard = input;
+  showReply(reply, true);
+}
+
+async function showReply(reply, voice) {
+  lastReply = reply;
+  if (tab === 'home') renderHome(); else render();
+  if (reply.link && reply.status === 'info' && store.state.settings.autoOpenWa) {
+    window.open(reply.link, '_blank', 'noopener');
+  }
+  if (voice && store.state.settings.speak !== false) {
+    await speak(reply);
+    // One short reply window after a question, so the owner can say "sari" without touching the phone.
+    if (reply.status === 'pending' && store.state.settings.autoListen && recognizer && !recognizer.active && lastReply === reply) {
+      beep(660);
+      autoWindow = true;
+      recognizer.start({ autoStopMs: 6000, continuous: false });
+    }
+  }
+}
+
+function bindMic() {
+  const mic = $('#mic');
+  if (!mic) return;
+  if (!recognizer) { mic.disabled = true; return; }
+  let downAt = 0;
+  let toggleMode = false;
+  const start = (e) => {
+    e.preventDefault();
+    stopSpeaking();
+    if (recognizer.active) {
+      if (toggleMode) { toggleMode = false; recognizer.stop(); }
+      return;
+    }
+    downAt = Date.now();
+    autoWindow = false;
+    beep();
+    recognizer.start();
+  };
+  const end = (e) => {
+    e.preventDefault();
+    if (!recognizer.active || toggleMode) return;
+    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (recognizer.active && toggleMode) { toggleMode = false; recognizer.stop(); } }, 9000); return; }
+    recognizer.stop();
+  };
+  mic.addEventListener('pointerdown', start);
+  mic.addEventListener('pointerup', end);
+  mic.addEventListener('pointercancel', end);
+  mic.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// Desktop: hold the space bar to talk.
+document.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || e.repeat || tab !== 'home' || !recognizer) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
+  e.preventDefault(); stopSpeaking(); beep(); recognizer.start();
+});
+document.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space' || !recognizer || !recognizer.active) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+  e.preventDefault(); recognizer.stop();
+});
+
+// ------------------------------------------------------------------ home
+function replyCard(r) {
+  if (!r) {
+    return `<section class="reply" id="reply"><span class="state">Ready</span>
+      <p class="main">Hold the mic and say: "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</p></section>`;
+  }
+  const label = { saved: 'Saved', pending: 'Waiting for confirmation', info: 'Answer', error: 'Not understood' }[r.status] || '';
+  let html = `<section class="reply ${r.status}" id="reply" data-status="${r.status}">
+    <span class="state">${label}</span>
+    <p class="main" id="reply-text">${esc(r.text)}</p>
+    ${r.lang !== 'en' && r.en ? `<p class="sub">${esc(r.en)}</p>` : ''}`;
+
+  if (r.draft && r.status === 'pending') {
+    const d = r.draft;
+    html += '<table class="lines">';
+    if (d.kind === 'payment') {
+      html += `<tr><td>Payment received</td><td class="r">-${rupees(d.total)}</td></tr>`;
+    } else {
+      for (const l of d.lines) {
+        html += `<tr><td>${esc(formatQty(l.qty))} ${esc(unitLabel(l.unit, l.qty))} ${esc(l.name)} <small>@ ${rupees(l.price)}</small></td><td class="r">${rupees(l.amount)}</td></tr>`;
+      }
+      html += `<tr class="total"><td>This entry</td><td class="r">${rupees(d.total)}</td></tr>`;
+    }
+    html += `<tr><td>New balance · ${esc(d.customer)}</td><td class="r"><b>${rupees(d.balanceAfter)}</b></td></tr></table>`;
+  }
+  if (r.status === 'pending') {
+    html += `<div class="actions"><button class="btn" data-say="yes">✓ Yes / Sari</button>
+      <button class="btn secondary" data-say="no">✗ No</button>
+      <button class="btn secondary" data-say="cancel">Cancel</button></div>`;
+  }
+  if (r.list && r.list.length) {
+    html += '<table class="lines">' + r.list.map((c) =>
+      `<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td class="r">${rupees(c.balance)}</td></tr>`).join('') + '</table>';
+  }
+  if (r.link) {
+    html += `<div class="actions"><a class="btn wa" href="${esc(r.link)}" target="_blank" rel="noopener">Open WhatsApp bill</a></div>`;
+  }
+  if (r.links && r.links.length) {
+    html += '<div class="actions">' + r.links.map((l) =>
+      `<a class="btn wa small" href="${esc(l.link)}" target="_blank" rel="noopener">${esc(l.name)} · ${rupees(l.balance)}</a>`).join('') + '</div>';
+  }
+  if (r.editable != null) {
+    html += `<textarea class="edit-box" id="edit-box" aria-label="Edit what was heard">${esc(r.editable)}</textarea>
+      ${r.chips && r.chips.length ? `<div class="chips">${r.chips.map((c, i) => `<button class="chip" data-chip="${i}">${esc(c.to)}</button>`).join('')}</div>` : ''}
+      <div class="actions"><button class="btn" id="edit-run">Use this text</button></div>`;
+  } else if (r.chips && r.chips.length) {
+    html += `<div class="chips">${r.chips.map((c) => `<button class="chip" data-say="${esc(c.to)}">${esc(c.to)}</button>`).join('')}</div>`;
+  }
+  return html + '</section>';
+}
+
+function renderHome() {
+  const recent = store.recentEntries(5);
+  const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
+  const noMic = !speechSupported;
+  $('#view').innerHTML = `
+    ${replyCard(lastReply)}
+    ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
+    <div class="mic-wrap">
+      <button class="mic" id="mic" aria-label="Hold to speak">${MIC_SVG}<span id="mic-label">Hold to speak</span></button>
+      <p class="mic-hint">Push-to-talk · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
+      <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
+    </div>
+    <form class="typebox" id="typeform" autocomplete="off">
+      <input id="typein" placeholder="Or type a command…" aria-label="Type a command">
+      <button class="btn" type="submit">Go</button>
+    </form>
+    <div class="stats">
+      <div class="stat"><div class="k">Today's credit</div><div class="v" id="today-credit">${rupees(store.todaysCredit())}</div></div>
+      <div class="stat"><div class="k">Total due</div><div class="v" id="total-due">${rupees(totalDue)}</div></div>
+    </div>
+    <h2>Last 5 entries</h2>
+    <div class="list" id="recent">${recent.length ? recent.map(entryRow).join('') : '<div class="empty-note">No entries yet today. Speak your first udhaar.</div>'}</div>
+    <div class="try"><h2>Try saying</h2><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+  `;
+  bindMic();
+  paintMic();
+  $('#typeform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('#typein').value.trim();
+    if (!v) return;
+    $('#typein').value = '';
+    run(v);
+  });
+  const editRun = $('#edit-run');
+  if (editRun) editRun.addEventListener('click', () => run($('#edit-box').value));
+  document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
+    const chip = lastReply.chips[Number(b.dataset.chip)];
+    const box = $('#edit-box');
+    if (chip.from && new RegExp(`\\b${chip.from}\\b`, 'i').test(box.value)) {
+      box.value = box.value.replace(new RegExp(`\\b${chip.from}\\b`, 'i'), chip.to);
+    } else box.value = `${box.value} ${chip.to}`.trim();
+  }));
+}
+
+function entryRow(e) {
+  const c = store.customer(e.customerId);
+  const nm = c ? store.displayName(c) : 'Unknown';
+  const what = e.type === 'payment' ? `Paid${e.method ? ' · ' + e.method : ''}`
+    : e.type === 'opening' ? 'Opening balance'
+      : (e.items || []).map((i) => `${formatQty(i.qty)} ${unitLabel(i.unit, i.qty)} ${i.name}`).join(', ');
+  const sign = e.type === 'payment' ? '-' : '+';
+  return `<div class="row click" data-open="${esc(e.customerId)}"><div><div class="t">${esc(nm)}</div>
+    <div class="s">${esc(what)} · ${esc(fmtTime(e.ts))}</div></div>
+    <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></div>`;
+}
+
+const langLabel = (l) => ({ 'en-IN': 'English (India)', 'ta-IN': 'Tamil', 'hi-IN': 'Hindi' }[l] || l);
+
+// ------------------------------------------------------------------ customers
+function renderCustomers() {
+  const list = store.customersByDue();
+  $('#view').innerHTML = `
+    <h2>Customers · highest due first</h2>
+    <div class="list">${list.map((c) => `
+      <div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
+      <div class="s">${esc(c.phone || 'no phone')} · ${esc(LANG_NAME[c.lang] || c.lang)}</div></div>
+      <div class="amt credit">${rupees(c.balance)}</div></div>`).join('')}</div>
+    <h2>Add customer</h2>
+    <form id="addcust" class="list" style="padding:14px">
+      <div class="field"><label for="nc-name">Name</label><input id="nc-name" required placeholder="e.g. Selvam"></div>
+      <div class="field"><label for="nc-hon">Honorific (optional)</label><input id="nc-hon" placeholder="akka / anna / bhaiya / didi"></div>
+      <div class="field"><label for="nc-phone">Phone</label><input id="nc-phone" inputmode="tel" placeholder="10-digit mobile"></div>
+      <div class="field"><label for="nc-lang">Bill language</label><select id="nc-lang"><option value="ta">Tamil</option><option value="hi">Hindi</option><option value="en">English</option></select></div>
+      <button class="btn" type="submit">Add customer</button>
+    </form>`;
+  $('#addcust').addEventListener('submit', (e) => {
+    e.preventDefault();
+    store.addCustomer({ name: $('#nc-name').value.trim(), honorific: $('#nc-hon').value.trim().toLowerCase(), phone: $('#nc-phone').value.replace(/\D/g, ''), lang: $('#nc-lang').value });
+    renderCustomers();
+  });
+}
+
+function renderDetail() {
+  const c = store.customer(detailId);
+  if (!c) { detailId = null; return renderCustomers(); }
+  const entries = store.entriesFor(c.id);
+  const bal = store.balance(c.id);
+  $('#view').innerHTML = `
+    <button class="back" id="back">← Customers</button>
+    <div class="detail-head">
+      <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
+      <div class="s">${esc(c.phone || 'no phone')} · bills in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
+      <div class="big">${rupees(bal)}</div><div class="s">balance due</div>
+      <div class="actions">
+        ${bal > 0 && c.phone ? `<a class="btn wa" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
+      </div>
+    </div>
+    <h2>Entries and payments</h2>
+    <div class="list">${entries.map((e) => `
+      <div class="row"><div><div class="t">${e.type === 'payment' ? 'Payment' + (e.method ? ' · ' + esc(e.method) : '') : e.type === 'opening' ? 'Opening balance' : 'Credit'}</div>
+        <div class="s">${esc(fmtTime(e.ts))}</div>
+        ${(e.items || []).map((i) => `<div class="s">• ${esc(formatQty(i.qty))} ${esc(unitLabel(i.unit, i.qty))} ${esc(i.name)} × ${rupees(i.price)} = ${rupees(i.amount)}</div>`).join('')}
+      </div><div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${e.type === 'payment' ? '-' : '+'}${rupees(e.amount)}</div></div>`).join('') || '<div class="empty-note">No entries</div>'}</div>
+    <h2>Edit</h2>
+    <form id="editcust" class="list" style="padding:14px">
+      <div class="field"><label for="ec-phone">Phone</label><input id="ec-phone" inputmode="tel" value="${esc(c.phone)}"></div>
+      <div class="field"><label for="ec-lang">Bill language</label><select id="ec-lang">${['ta', 'hi', 'en'].map((l) => `<option value="${l}" ${c.lang === l ? 'selected' : ''}>${LANG_NAME[l]}</option>`).join('')}</select></div>
+      <button class="btn" type="submit">Save</button>
+    </form>`;
+  $('#back').addEventListener('click', () => { detailId = null; renderCustomers(); });
+  $('#editcust').addEventListener('submit', (e) => {
+    e.preventDefault();
+    store.updateCustomer(c.id, { phone: $('#ec-phone').value.replace(/\D/g, ''), lang: $('#ec-lang').value });
+    renderDetail();
+  });
+}
+
+// ------------------------------------------------------------------ prices
+function renderPrices() {
+  const units = ['kg', 'litre', 'packet', 'piece'];
+  $('#view').innerHTML = `
+    <h2>Price list</h2>
+    <p class="note">Aliases are the words people actually say: Tamil, Hindi, English or brand names. Changes save instantly.</p>
+    <div class="list" id="prices">${store.state.items.map((it) => `
+      <div class="price-row" data-id="${esc(it.id)}">
+        <input class="name" data-f="name" value="${esc(it.name)}" aria-label="Item name">
+        <input data-f="price" type="number" min="0" step="0.5" value="${esc(it.price)}" aria-label="Price">
+        <input class="aliases" data-f="aliases" value="${esc((it.aliases || []).join(', '))}" aria-label="Aliases" placeholder="aliases, comma separated">
+        <div class="meta"><select data-f="unit" aria-label="Unit">${units.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
+          <span class="note">₹${esc(it.price)} per ${esc(it.unit)}</span>
+          <button class="btn danger small" data-del="${esc(it.id)}" aria-label="Delete ${esc(it.name)}">Delete</button></div>
+      </div>`).join('')}</div>
+    <h2>Add item</h2>
+    <form id="additem" class="list" style="padding:14px">
+      <div class="field"><label for="ni-name">Item</label><input id="ni-name" required placeholder="e.g. Kadalai paruppu"></div>
+      <div class="field"><label for="ni-alias">Aliases</label><input id="ni-alias" placeholder="chana dal, bengal gram"></div>
+      <div class="field"><label for="ni-unit">Unit</label><select id="ni-unit">${units.map((u) => `<option>${u}</option>`).join('')}</select></div>
+      <div class="field"><label for="ni-price">Price (₹)</label><input id="ni-price" type="number" min="0" step="0.5" required></div>
+      <button class="btn" type="submit">Add item</button>
+    </form>`;
+  $('#prices').addEventListener('change', (e) => {
+    const row = e.target.closest('.price-row');
+    const f = e.target.dataset.f;
+    if (!row || !f) return;
+    let v = e.target.value;
+    if (f === 'price') v = Number(v) || 0;
+    if (f === 'aliases') v = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    store.updateItem(row.dataset.id, { [f]: v });
+    renderPrices();
+  });
+  $('#prices').addEventListener('click', (e) => {
+    const id = e.target.dataset.del;
+    if (id && confirm('Delete this item?')) { store.removeItem(id); renderPrices(); }
+  });
+  $('#additem').addEventListener('submit', (e) => {
+    e.preventDefault();
+    store.addItem({
+      name: $('#ni-name').value.trim(),
+      aliases: $('#ni-alias').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
+      unit: $('#ni-unit').value, price: $('#ni-price').value,
+    });
+    renderPrices();
+  });
+}
+
+// ------------------------------------------------------------------ settings
+function renderSettings() {
+  const st = store.state.settings;
+  $('#view').innerHTML = `
+    <h2>Recognition language</h2>
+    <div class="list" style="padding:14px">
+      <div class="field"><label for="s-lang">Speech recognition</label>
+        <select id="s-lang">${['en-IN', 'ta-IN', 'hi-IN'].map((l) => `<option value="${l}" ${st.recogLang === l ? 'selected' : ''}>${langLabel(l)} (${l})</option>`).join('')}</select></div>
+      <p class="note">en-IN handles mixed Tanglish/Hinglish best. ta-IN and hi-IN return native script, which BolKhata transliterates before parsing.</p>
+    </div>
+    <h2>Voice</h2>
+    <div class="list">
+      <label class="toggle">Speak replies aloud <input type="checkbox" id="s-speak" ${st.speak !== false ? 'checked' : ''}></label>
+      <label class="toggle">Listen for "sari / no" after a question <input type="checkbox" id="s-auto" ${st.autoListen ? 'checked' : ''}></label>
+      <label class="toggle">Open WhatsApp automatically for reminders <input type="checkbox" id="s-wa" ${st.autoOpenWa ? 'checked' : ''}></label>
+    </div>
+    <p class="note">Voices on this device: Tamil ${hasVoice('ta') ? '✓' : '✗ (English fallback)'} · Hindi ${hasVoice('hi') ? '✓' : '✗ (English fallback)'} · Mic ${speechSupported ? '✓' : '✗'}</p>
+    <h2>Shop</h2>
+    <div class="list" style="padding:14px"><div class="field"><label for="s-shop">Shop name on WhatsApp bills</label><input id="s-shop" value="${esc(st.shopName || '')}"></div></div>
+    <h2>AI parser</h2>
+    <div class="list" style="padding:14px">
+      <p class="note" id="llm-status">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (works offline from the AI, no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
+    </div>
+    <h2>Data</h2>
+    <div class="list" style="padding:14px">
+      <p class="note">All data stays on this phone (localStorage). No login.</p>
+      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button><button class="btn danger" id="s-reset">Reset demo data</button></div>
+    </div>`;
+  $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
+  $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
+  $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
+  $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
+  $('#s-shop').addEventListener('change', (e) => store.setSetting('shopName', e.target.value.trim()));
+  $('#s-export').addEventListener('click', () => {
+    const blob = new Blob([store.exportJSON()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `bolkhata-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  });
+  $('#s-reset').addEventListener('click', () => {
+    if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
+    store.reset();
+    store.state.settings.shopName = 'Annai Stores';
+    store.state.settings.autoListen = true;
+    engine.reset();
+    lastReply = null; transcript = '';
+    renderSettings();
+  });
+}
+
+// ------------------------------------------------------------------ routing
+function render() {
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  if (tab === 'home') return renderHome();
+  if (tab === 'customers') return detailId ? renderDetail() : renderCustomers();
+  if (tab === 'prices') return renderPrices();
+  return renderSettings();
+}
+
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (!b) return;
+  tab = b.dataset.tab; detailId = null;
+  if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
+  render();
+});
+
+// Delegated clicks: spoken-command chips, yes/no buttons, customer links.
+document.getElementById('view').addEventListener('click', (e) => {
+  const say = e.target.closest('[data-say]');
+  if (say) { e.preventDefault(); stopSpeaking(); run(say.dataset.say); return; }
+  const open = e.target.closest('[data-open]');
+  if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
+});
+
+fetch('/api/health').then((r) => r.json()).then((h) => {
+  llm = { on: h.llm === 'gemini', model: h.model };
+  const badge = $('#engine-badge');
+  badge.textContent = llm.on ? 'Gemini + rules' : 'rules · no key';
+  badge.classList.toggle('on', llm.on);
+  if (tab === 'settings') renderSettings();
+}).catch(() => {});
+
+render();
+
+// Expose for automated browser tests and debugging.
+window.bolkhata = { store, engine, run };
