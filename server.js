@@ -9,6 +9,8 @@
 //   POST /api/transcribe-parse -> { audio (base64), mimeType, customers, items } → parse + transcript
 //                        (503 no key, 413 over 1.5 MB, 502 Gemini failure)
 //   POST /api/tts     -> { text, lang } → audio/wav voice-note bill (503 no key, 429 rate limit, 502 failure)
+//   POST /api/admin/shops -> staff only (Bearer token): create a shop + its sign-in (201/400/403/409/503)
+//   GET  /admin       -> staff admin page
 //   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
 
 import http from 'node:http';
@@ -19,6 +21,7 @@ import { LLM_ON, GEMINI_MODEL, callGemini, callGeminiAudio } from './server/gemi
 import { createSupabase, supabaseConfigured } from './server/supabase.js';
 import { createLimiter, createLoginHandler } from './server/auth.js';
 import { callGeminiTts, TTS_MAX_CHARS } from './server/tts.js';
+import { createAdminHandler } from './server/admin.js';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
@@ -32,6 +35,7 @@ const supabase = supabaseConfigured()
   })
   : null;
 const ttsLimiter = createLimiter({ max: 60 }); // voice notes per IP per 15 min (each call costs money)
+const createShop = createAdminHandler({ supabase, pepper: PIN_PEPPER });
 const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, limiter: createLimiter() });
 
 /** Client IP: Render's proxy appends it as the last x-forwarded-for entry (earlier ones can be spoofed). */
@@ -103,7 +107,16 @@ const server = http.createServer(async (req, res) => {
       const r = await login(await readJson(req, 2_000));
       return send(res, r.status, r.json);
     }
+    if (pathname === '/api/admin/shops') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+      let body;
+      try { body = await readJson(req, 4_000); } catch { return send(res, 413, { error: 'too large' }); }
+      const r = await createShop(token, body);
+      return send(res, r.status, r.json);
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+    if (pathname === '/admin' || pathname === '/admin/') return serveStatic(req, res, '/admin.html', ROOT);
     return serveStatic(req, res, pathname, ROOT);
   } catch (err) {
     console.error(err);
