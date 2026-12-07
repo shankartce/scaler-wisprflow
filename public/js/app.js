@@ -9,6 +9,7 @@ import { rupees, formatQty, unitLabel } from './numbers.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
+import { createDictationWatcher } from './dictation.js';
 import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
@@ -131,6 +132,7 @@ let detailId = null;
 let lastReply = null;
 let transcript = '';
 let micState = 'idle';
+let dictationWatcher = null;
 let autoWindow = false; // true while the mic is open only for a short "sari / no" reply
 
 const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
@@ -276,6 +278,7 @@ const recognizer = createRecognizer({
   onState: (st) => { micState = st; paintMic(); },
   onError: (err) => {
     micState = 'idle'; paintMic();
+    if (autoWindow) { autoWindow = false; return; } // reply window lost the mic (e.g. Wispr Flow is recording): stay quiet
     if (err === 'audio-capture' && clip && clip.active) {
       // This phone cannot record and recognise at once: switch to retry mode for good.
       clip.abort();
@@ -312,6 +315,7 @@ async function run(text, alts = [], fromMic = false, source = fromMic ? 'earpiec
     if (better) input = better;
   }
   micState = 'processing'; paintMic();
+  lastSource = source;
   if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
   const reply = await engine.handle(input, parsed ? { source, parsed } : { source });
   micState = 'idle';
@@ -427,7 +431,10 @@ function replyCard(r) {
   return html + '</section>';
 }
 
+let lastSource = null;
 function renderHome() {
+  // Keep the command box focused across re-renders in Wispr mode, so its bubble stays available.
+  const keepFocus = document.activeElement?.id === 'typein' || lastSource === 'wispr';
   const recent = store.recentEntries(5);
   const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
   const noMic = !speechSupported;
@@ -441,7 +448,7 @@ function renderHome() {
       <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
     </div>
     <form class="typebox" id="typeform" autocomplete="off">
-      <input id="typein" placeholder="Or type a command…" aria-label="Type a command">
+      <input id="typein" type="text" inputmode="text" autocomplete="off" placeholder="Type, or dictate with Wispr Flow…" aria-label="Type or dictate a command">
       <button class="btn" type="submit">Go</button>
     </form>
     <div class="stats">
@@ -455,13 +462,18 @@ function renderHome() {
   bindMic();
   paintMic();
   $('#shopday')?.addEventListener('click', toggleShopDay);
+  // Dictated text (Wispr Flow) submits itself after 700 ms of quiet; typed text waits for Enter / Go.
+  if (dictationWatcher) dictationWatcher.dispose();
+  dictationWatcher = createDictationWatcher({
+    input: $('#typein'),
+    onSubmit: (text, source) => run(text, [], false, source),
+    pollMs: 250,
+  });
   $('#typeform').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = $('#typein').value.trim();
-    if (!v) return;
-    $('#typein').value = '';
-    run(v);
+    dictationWatcher.submit();
   });
+  if (keepFocus) $('#typein').focus({ preventScroll: true });
   const editRun = $('#edit-run');
   if (editRun) editRun.addEventListener('click', () => run($('#edit-box').value));
   document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
@@ -700,6 +712,7 @@ function bindShopCard() {
 // ------------------------------------------------------------------ routing
 function render() {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  if (tab !== 'home' && dictationWatcher) { dictationWatcher.dispose(); dictationWatcher = null; }
   if (tab === 'home') return renderHome();
   if (tab === 'customers') return detailId ? renderDetail() : renderCustomers();
   if (tab === 'prices') return renderPrices();
