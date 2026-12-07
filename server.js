@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { send, readBody, serveStatic } from './server/http.js';
 import { LLM_ON, GEMINI_MODEL, callGemini, callGeminiAudio } from './server/gemini.js';
 import { createSupabase, supabaseConfigured } from './server/supabase.js';
-import { createLimiter, createLoginHandler } from './server/auth.js';
+import { createLimiter, createLoginHandler, memoryFailures, supabaseFailures } from './server/auth.js';
 import { callGeminiTts, TTS_MAX_CHARS } from './server/tts.js';
 import { createAdminHandler } from './server/admin.js';
 
@@ -36,7 +36,8 @@ const supabase = supabaseConfigured()
   : null;
 const ttsLimiter = createLimiter({ max: 60 }); // voice notes per IP per 15 min (each call costs money)
 const createShop = createAdminHandler({ supabase, pepper: PIN_PEPPER });
-const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, limiter: createLimiter() });
+// Wrong-PIN log lives in Supabase (survives restarts and free-tier sleeps); in memory only without it.
+const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, failures: supabase ? supabaseFailures(supabase) : memoryFailures() });
 
 /** Client IP: Render's proxy appends it as the last x-forwarded-for entry (earlier ones can be spoofed). */
 function clientIp(req) {
@@ -104,7 +105,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/login') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
-      const r = await login(await readJson(req, 2_000));
+      const r = await login(await readJson(req, 2_000), clientIp(req));
       return send(res, r.status, r.json);
     }
     if (pathname === '/api/admin/shops') {

@@ -32,12 +32,64 @@ export function createLimiter({ max = 5, windowMs = 15 * 60 * 1000, now = Date.n
   };
 }
 
-export function createLoginHandler({ supabase, pepper, limiter }) {
-  return async function login(body) {
+const MIN = 60 * 1000;
+const DAY = 24 * 60 * MIN;
+/**
+ * PIN guessing limits, counted on failed sign-ins only. A 4-digit PIN has 10,000 values, so a shop code
+ * allows at most 10 wrong PINs a day (half the PINs would take over a year), plus 5 in any 15 minutes.
+ * One IP gets 20 wrong PINs an hour across all codes.
+ */
+export const LOGIN_LIMITS = { codeShort: { max: 5, ms: 15 * MIN }, codeDay: { max: 10, ms: DAY }, ip: { max: 20, ms: 60 * MIN } };
+
+/** In-memory failure log (tests and local runs). Forgets entries older than a day. */
+export function memoryFailures({ now = Date.now } = {}) {
+  let list = [];
+  return {
+    async recent(kind, key, since) {
+      return list.filter((f) => f.kind === kind && f.key === key && f.at >= since).map((f) => f.at);
+    },
+    async add(kind, key, at) {
+      list = list.filter((f) => f.at >= now() - DAY);
+      list.push({ kind, key, at });
+    },
+  };
+}
+
+/** Failure log in Supabase (table login_failures, service role), so restarts and sleeps don't reset it. */
+export function supabaseFailures(supabase) {
+  return {
+    async recent(kind, key, since) {
+      const rows = await supabase.rest(
+        `login_failures?select=at&kind=eq.${kind}&key=eq.${encodeURIComponent(key)}&at=gte.${since}&limit=100`,
+      );
+      return (rows || []).map((r) => Number(r.at));
+    },
+    async add(kind, key, at) {
+      await supabase.rest('login_failures', { method: 'POST', body: { kind, key, at }, prefer: 'return=minimal' });
+    },
+  };
+}
+
+export function createLoginHandler({ supabase, pepper, now = Date.now, failures = memoryFailures({ now }) }) {
+  async function locked(code, ip, t) {
+    const L = LOGIN_LIMITS;
+    const [byCode, byIp] = await Promise.all([failures.recent('code', code, t - L.codeDay.ms), failures.recent('ip', ip, t - L.ip.ms)]);
+    return byCode.length >= L.codeDay.max
+      || byCode.filter((at) => at >= t - L.codeShort.ms).length >= L.codeShort.max
+      || byIp.length >= L.ip.max;
+  }
+
+  return async function login(body, ip = 'unknown') {
     const { code, pin } = body || {};
     if (!validShopCredentials(code, pin)) return { status: 400, json: { error: 'bad-request' } };
     if (!supabase || !pepper) return { status: 503, json: { error: 'sign-in not configured' } };
-    if (!limiter.hit(String(code).toLowerCase())) return { status: 429, json: { error: 'locked' } };
+    const key = String(code).toLowerCase();
+    const t = now();
+    try {
+      if (await locked(key, ip, t)) return { status: 429, json: { error: 'locked' } };
+    } catch {
+      return { status: 503, json: { error: 'unavailable' } }; // can't check the limits: don't allow a guess
+    }
     try {
       const s = await supabase.passwordGrant(shopEmail(code), shopPassword(code, pin, pepper));
       const shopId = s.user && s.user.app_metadata && s.user.app_metadata.shop_id;
@@ -47,7 +99,10 @@ export function createLoginHandler({ supabase, pepper, limiter }) {
         json: { access_token: s.access_token, refresh_token: s.refresh_token, expires_in: s.expires_in, shop_id: shopId },
       };
     } catch (err) {
-      if (err.status === 400 || err.status === 401) return { status: 401, json: { error: 'wrong-pin' } };
+      if (err.status === 400 || err.status === 401) {
+        await Promise.all([failures.add('code', key, t), failures.add('ip', ip, t)]).catch(() => {});
+        return { status: 401, json: { error: 'wrong-pin' } };
+      }
       return { status: 502, json: { error: 'auth-failed' } };
     }
   };
