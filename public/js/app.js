@@ -6,7 +6,7 @@ import { createSync, createOutbox, supabaseRemote } from './sync.js';
 import { createEngine } from './engine.js';
 import { parseRules } from './parser.js';
 import { rupees, formatQty, unitLabel } from './numbers.js';
-import { buildBill, waLink } from './whatsapp.js';
+import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js';
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
@@ -499,10 +499,80 @@ function entryRow(e) {
 
 const langLabel = (l) => ({ 'en-IN': 'English (India)', 'ta-IN': 'Tamil', 'hi-IN': 'Hindi' }[l] || l);
 
+// ------------------------------------------------------------------ reminders
+// One customer at a time; nothing is sent without the owner's tap (wa.me text, optional voice note via Web Share).
+let reminders = null; // { list: dueCustomers(), i, voice: { [customerId]: File } }
+const track = (type) => { if (store.mode === 'pilot') store.addEvent({ type }); };
+const canShareFiles = () => {
+  try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'bill.wav', { type: 'audio/wav' })] })); } catch { return false; }
+};
+
+function renderReminders() {
+  const { list, i } = reminders;
+  const item = list[i];
+  if (!item) {
+    $('#view').innerHTML = `<button class="back" id="back">← Customers</button>
+      <div class="detail-head"><div class="t" style="font-size:20px;font-weight:750">All reminders done</div>
+      <div class="s">${list.length} customer(s) in the queue.</div></div>`;
+    $('#back').addEventListener('click', () => { reminders = null; renderCustomers(); });
+    return;
+  }
+  const c = item.customer;
+  const voiceReady = reminders.voice[c.id];
+  const voiceOk = llm.on && canShareFiles();
+  $('#view').innerHTML = `
+    <button class="back" id="back">← Customers</button>
+    <div class="detail-head">
+      <div class="s">Reminder ${i + 1} of ${list.length}</div>
+      <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
+      <div class="big">${rupees(item.balance)}</div><div class="s">balance due · bill in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
+      <div class="actions">
+        ${item.hasPhone
+          ? `<a class="btn wa" id="rq-text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">Send bill</a>
+             ${voiceOk ? `<button class="btn secondary" id="rq-voice">${voiceReady ? 'Share voice note' : '+ Voice note'}</button>` : ''}`
+          : '<button class="btn secondary" id="rq-add">Add number</button>'}
+        <button class="btn secondary" id="rq-next">Next →</button>
+      </div>
+      <p class="note" id="rq-msg"></p>
+    </div>`;
+  $('#back').addEventListener('click', () => { reminders = null; renderCustomers(); });
+  $('#rq-next').addEventListener('click', () => { reminders.i++; renderReminders(); });
+  $('#rq-text')?.addEventListener('click', () => track('reminder_text'));
+  $('#rq-add')?.addEventListener('click', () => { reminders = null; detailId = c.id; renderDetail(); });
+  $('#rq-voice')?.addEventListener('click', async () => {
+    const msg = $('#rq-msg');
+    // Two taps: the first prepares the audio, the second shares it (sharing needs a fresh tap).
+    if (!reminders.voice[c.id]) {
+      msg.textContent = 'Preparing the voice note…';
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: buildBillSpeech(store, c), lang: c.lang }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        reminders.voice[c.id] = new File([await res.blob()], `bill-${c.name.replace(/\W+/g, '-')}.wav`, { type: 'audio/wav' });
+        renderReminders();
+        $('#rq-msg').textContent = 'Ready. Tap "Share voice note" and pick the customer in WhatsApp.';
+      } catch {
+        msg.textContent = 'Voice note is not available right now. The text bill still works.';
+      }
+      return;
+    }
+    try {
+      await navigator.share({ files: [reminders.voice[c.id]] });
+      track('reminder_voice');
+      msg.textContent = 'Shared.';
+    } catch { msg.textContent = 'Not shared.'; }
+  });
+}
+
 // ------------------------------------------------------------------ customers
 function renderCustomers() {
+  if (reminders) return renderReminders();
   const list = store.customersByDue();
+  const due = dueCustomers(store);
   $('#view').innerHTML = `
+    ${due.length ? `<div class="actions" style="margin-bottom:10px"><button class="btn wa" id="send-reminders">Send reminders (${due.length})</button></div>` : ''}
     <h2>Customers · highest due first</h2>
     <div class="list">${list.map((c) => `
       <div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
@@ -516,6 +586,7 @@ function renderCustomers() {
       <div class="field"><label for="nc-lang">Bill language</label><select id="nc-lang"><option value="ta">Tamil</option><option value="hi">Hindi</option><option value="en">English</option></select></div>
       <button class="btn" type="submit">Add customer</button>
     </form>`;
+  $('#send-reminders')?.addEventListener('click', () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); });
   $('#addcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.addCustomer({ name: $('#nc-name').value.trim(), honorific: $('#nc-hon').value.trim().toLowerCase(), phone: $('#nc-phone').value.replace(/\D/g, ''), lang: $('#nc-lang').value });
@@ -535,7 +606,7 @@ function renderDetail() {
       <div class="s">${esc(c.phone || 'no phone')} · bills in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
       <div class="big">${rupees(bal)}</div><div class="s">balance due</div>
       <div class="actions">
-        ${bal > 0 && c.phone ? `<a class="btn wa" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
+        ${bal > 0 && c.phone ? `<a class="btn wa" data-track="reminder_text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
       </div>
     </div>
     <h2>Entries and payments</h2>
@@ -551,6 +622,7 @@ function renderDetail() {
       <button class="btn" type="submit">Save</button>
     </form>`;
   $('#back').addEventListener('click', () => { detailId = null; renderCustomers(); });
+  document.querySelector('[data-track]')?.addEventListener('click', (e) => track(e.currentTarget.dataset.track));
   $('#editcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.updateCustomer(c.id, { phone: $('#ec-phone').value.replace(/\D/g, ''), lang: $('#ec-lang').value });
@@ -722,7 +794,7 @@ function render() {
 document.querySelector('.tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;
-  tab = b.dataset.tab; detailId = null;
+  tab = b.dataset.tab; detailId = null; reminders = null;
   if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
   if (clip && clip.active) { clip.abort(); clipOnly = false; micState = 'idle'; }
   render();

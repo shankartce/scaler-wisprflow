@@ -8,6 +8,7 @@
 //   POST /api/login   -> shop code + PIN sign-in (503 when Supabase is not configured)
 //   POST /api/transcribe-parse -> { audio (base64), mimeType, customers, items } → parse + transcript
 //                        (503 no key, 413 over 1.5 MB, 502 Gemini failure)
+//   POST /api/tts     -> { text, lang } → audio/wav voice-note bill (503 no key, 429 rate limit, 502 failure)
 //   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
 
 import http from 'node:http';
@@ -17,6 +18,7 @@ import { send, readBody, serveStatic } from './server/http.js';
 import { LLM_ON, GEMINI_MODEL, callGemini, callGeminiAudio } from './server/gemini.js';
 import { createSupabase, supabaseConfigured } from './server/supabase.js';
 import { createLimiter, createLoginHandler } from './server/auth.js';
+import { callGeminiTts, TTS_MAX_CHARS } from './server/tts.js';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
@@ -29,7 +31,14 @@ const supabase = supabaseConfigured()
     serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
   })
   : null;
+const ttsLimiter = createLimiter({ max: 60 }); // voice notes per IP per 15 min (each call costs money)
 const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, limiter: createLimiter() });
+
+/** Client IP: Render's proxy appends it as the last x-forwarded-for entry (earlier ones can be spoofed). */
+function clientIp(req) {
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((x) => x.trim()).filter(Boolean);
+  return xff.length ? xff[xff.length - 1] : req.socket.remoteAddress || 'ip';
+}
 
 async function readJson(req, limit) {
   const raw = await readBody(req, limit);
@@ -69,6 +78,21 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         console.warn('[transcribe-parse] Gemini failed:', err.message);
         return send(res, 502, { error: 'llm failed', detail: err.message });
+      }
+    }
+    if (pathname === '/api/tts') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      if (!LLM_ON) return send(res, 503, { error: 'key not set' });
+      const body = await readJson(req, 10_000);
+      const text = body && typeof body.text === 'string' ? body.text.trim() : '';
+      if (!text || text.length > TTS_MAX_CHARS) return send(res, 400, { error: `text required, at most ${TTS_MAX_CHARS} characters` });
+      if (!ttsLimiter.hit(clientIp(req))) return send(res, 429, { error: 'too many voice notes, try later' });
+      try {
+        const wav = await callGeminiTts({ text, lang: body.lang });
+        return send(res, 200, wav, { 'content-type': 'audio/wav' });
+      } catch (err) {
+        console.warn('[tts] failed:', err.message);
+        return send(res, 502, { error: 'tts failed', detail: err.message });
       }
     }
     if (pathname === '/api/config') {
