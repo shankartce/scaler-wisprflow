@@ -26,6 +26,7 @@ export function createEngine({ store, parse } = {}) {
   const parseFn = parse || (async (text) => rules(text));
 
   let s = freshState();
+  let meta = {}; // { source, parsed } for the handle() call in progress
   let failures = 0;
   let lang = 'en';
 
@@ -33,6 +34,14 @@ export function createEngine({ store, parse } = {}) {
   function reset() { s = freshState(); }
 
   const name = (c) => store.displayName(c);
+
+  const PARSER = { rules: 'rules', gemini: 'gemini-text', 'gemini-audio': 'gemini-audio' };
+  /** Pilot tracking for a new draft: taken from the first command of the draft. */
+  const track = (parsed, text) => ({
+    source: meta.source, transcript: text, confidence: parsed.confidence,
+    parser: PARSER[parsed.source] || 'rules', corrected: false,
+  });
+  const markCorrected = () => { if (s.draft && s.draft.track) s.draft.track.corrected = true; };
 
   function reply(status, key, vars, extra = {}) {
     const r = say(key, lang, vars);
@@ -108,11 +117,11 @@ export function createEngine({ store, parse } = {}) {
 
     // 1. Customer
     if (!d.customer) {
-      if (!d.customerPhrase) { s.mode = 'askCustomer'; return withPrefix(prefix, reply('pending', 'whichCustomer', {})); }
+      if (!d.customerPhrase) { s.mode = 'askCustomer'; markCorrected(); return withPrefix(prefix, reply('pending', 'whichCustomer', {})); }
       const r = resolveCustomer(d.customerPhrase, store.state.customers);
       if (r.status === 'match') d.customer = r.customer;
       else if (r.status === 'ambiguous') {
-        s.mode = 'choose'; s.options = r.options.slice(0, 3);
+        s.mode = 'choose'; s.options = r.options.slice(0, 3); markCorrected();
         return withPrefix(prefix, reply('pending', 'which', { a: name(s.options[0]), b: name(s.options[1]) },
           { chips: s.options.map((c) => ({ from: null, to: name(c), replaceAll: true })) }));
       } else if (r.status === 'unknown' && d.kind === 'credit') {
@@ -131,9 +140,14 @@ export function createEngine({ store, parse } = {}) {
     // 2. Items (credit) / amount (payment)
     if (d.kind === 'credit') {
       for (const line of d.lines) {
-        if (line.itemId) continue;
-        const it = resolveItem(line.name, store.state.items);
-        if (it) { line.itemId = it.id; continue; }
+        const it = line.itemId ? store.item(line.itemId) : resolveItem(line.name, store.state.items);
+        if (it && it.priceStatus !== 'unconfirmed') { line.itemId = it.id; continue; }
+        if (it) {
+          // Known item without a confirmed price: ask for it and confirm it in place.
+          line.itemId = null; line.confirmItemId = it.id; line.newUnit = it.unit;
+          s.mode = 'askPrice'; s.priceLine = line;
+          return withPrefix(prefix, reply('pending', 'askPrice', { item: it.name, unit: it.unit === 'kg' ? 'kilo' : it.unit }));
+        }
         s.mode = 'askPrice'; s.priceLine = line;
         const unit = normUnit(line.unit);
         const u = unit === 'g' ? 'kg' : unit === 'ml' ? 'litre' : unit || 'kg';
@@ -141,12 +155,12 @@ export function createEngine({ store, parse } = {}) {
         return withPrefix(prefix, reply('pending', 'askPrice', { item: titleCase(line.name), unit: u === 'kg' ? 'kilo' : u }));
       }
       if (!d.lines.length && d.amount == null) {
-        s.mode = 'askItems';
+        s.mode = 'askItems'; markCorrected();
         return withPrefix(prefix, reply('pending', 'askItems', { name: name(d.customer) }));
       }
     }
     if (d.kind === 'payment' && (d.amount == null || !(Number(d.amount) > 0))) {
-      s.mode = 'askAmount';
+      s.mode = 'askAmount'; markCorrected();
       return withPrefix(prefix, reply('pending', 'askAmount', { name: name(d.customer) }));
     }
 
@@ -176,8 +190,11 @@ export function createEngine({ store, parse } = {}) {
   function commit() {
     const d = s.draft;
     const { lines, total } = d.computed;
+    const t = d.track || {};
     const entry = store.addEntry({
       customerId: d.customer.id, type: d.kind, items: lines, amount: total, method: d.method,
+      source: t.source, outcome: t.corrected ? 'corrected' : 'first_time',
+      transcript: t.transcript, confidence: t.confidence, parser: t.parser,
     });
     const c = d.customer;
     reset();
@@ -189,6 +206,7 @@ export function createEngine({ store, parse } = {}) {
 
   function applyCorrection(parsed) {
     const d = s.draft;
+    markCorrected();
     if (d.kind === 'payment') {
       const amt = parsed.amount ?? (parsed.items[0] && parsed.items[0].qty);
       if (amt != null) d.amount = amt;
@@ -264,12 +282,12 @@ export function createEngine({ store, parse } = {}) {
       case 'correction': {
         if (parsed.remove) return fail(text);
         const lines = (parsed.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
-        s.draft = { kind: 'credit', customerPhrase: parsed.customer, lines, amount: parsed.amount ?? null };
+        s.draft = { kind: 'credit', customerPhrase: parsed.customer, lines, amount: parsed.amount ?? null, track: track(parsed, text) };
         failures = 0;
         return proceed();
       }
       case 'payment':
-        s.draft = { kind: 'payment', customerPhrase: parsed.customer, amount: parsed.amount, method: parsed.method || 'cash' };
+        s.draft = { kind: 'payment', customerPhrase: parsed.customer, amount: parsed.amount, method: parsed.method || 'cash', track: track(parsed, text) };
         failures = 0;
         return proceed();
       case 'query':
@@ -318,7 +336,8 @@ export function createEngine({ store, parse } = {}) {
   }
 
   // ---------------------------------------------------------------- main entry
-  async function handle(raw) {
+  async function handle(raw, callMeta = {}) {
+    meta = callMeta || {};
     const text = String(raw || '').trim();
     if (!text) return fail('');
     const quick = rules(text);
@@ -337,7 +356,7 @@ export function createEngine({ store, parse } = {}) {
           }
           return commit();
         }
-        if (quick.intent === 'deny') return reply('pending', 'askChange', {}, { draft: preview() });
+        if (quick.intent === 'deny') { markCorrected(); return reply('pending', 'askChange', {}, { draft: preview() }); }
         if (quick.intent === 'number' && s.draft.kind === 'payment') { s.draft.amount = quick.amount; return proceed(); }
         const p = quick.intent === 'correction' || quick.intent === 'credit' || quick.intent === 'payment' ? quick : await parseFn(text);
         if (p.customer && (p.intent === 'credit' || p.intent === 'payment')) {
@@ -350,7 +369,7 @@ export function createEngine({ store, parse } = {}) {
       }
       case 'large':
         if (quick.intent === 'confirm') { s.draft.largeOk = true; return commit(); }
-        s.mode = 'confirm';
+        s.mode = 'confirm'; markCorrected();
         return reply('pending', 'askChange', {}, { draft: preview() });
 
       case 'choose': {
@@ -390,6 +409,12 @@ export function createEngine({ store, parse } = {}) {
         if (priceQ == null || !(priceQ > 0)) {
           return reply('pending', 'askPrice', { item: titleCase(line.name), unit: line.newUnit === 'kg' ? 'kilo' : line.newUnit });
         }
+        if (line.confirmItemId) {
+          const it = store.confirmPrice(line.confirmItemId, priceQ);
+          line.itemId = it.id; line.confirmItemId = null;
+          s.priceLine = null;
+          return proceed(say('priceSaved', lang, { item: it.name, price: it.price, unit: it.unit === 'kg' ? 'kilo' : it.unit }));
+        }
         const spokenUnit = toks.map((t) => UNIT_WORDS[t]).find(Boolean);
         const unit = spokenUnit && !['g', 'ml'].includes(spokenUnit) ? spokenUnit : line.newUnit;
         const it = store.addItem({ name: titleCase(line.name), aliases: [line.name.toLowerCase()], unit, price: priceQ });
@@ -419,6 +444,7 @@ export function createEngine({ store, parse } = {}) {
       case 'undo': {
         if (quick.intent === 'confirm') {
           const removed = store.voidEntry(s.undoId, 'undo');
+          if (removed) store.setEntryOutcome(removed.id, 'undone');
           reset();
           if (!removed) return reply('info', 'nothingToUndo', {});
           const c = store.customer(removed.customerId);
@@ -430,7 +456,7 @@ export function createEngine({ store, parse } = {}) {
       default: {
         if (['confirm', 'deny', 'number'].includes(quick.intent)) return fail(text);
         // Undo / confirm-style commands are cheap to detect locally; everything else may go to the LLM.
-        const p = quick.intent === 'undo' ? quick : await parseFn(text);
+        const p = quick.intent === 'undo' ? quick : (meta.parsed || await parseFn(text));
         return startCommand(p, text);
       }
     }
