@@ -50,48 +50,98 @@ export function seedData(now = Date.now()) {
     customers,
     items,
     entries,
+    events: [],
     settings: { recogLang: 'en-IN', speak: true },
     seq: 100,
   };
 }
+
+/** Starting state for a real (pilot) shop: no demo customers, items or entries. */
+export function emptyData() {
+  return {
+    customers: [],
+    items: [],
+    entries: [],
+    events: [],
+    settings: { recogLang: 'ta-IN', speak: true, autoListen: true },
+  };
+}
+
+/** Fill fields added for the pilot into state saved by older versions. Existing ids are kept. */
+export function normaliseState(raw) {
+  const s = raw || {};
+  s.customers = (s.customers || []).map((c) => ({ ...c, updatedAt: c.updatedAt ?? 0 }));
+  s.items = (s.items || []).map((i) => ({
+    ...i,
+    priceStatus: i.priceStatus || (i.price == null ? 'unconfirmed' : 'confirmed'),
+    updatedAt: i.updatedAt ?? 0,
+  }));
+  s.entries = (s.entries || []).map((e) => ({
+    ...e,
+    voidedAt: e.voidedAt ?? null,
+    updatedAt: e.updatedAt ?? e.ts ?? 0,
+  }));
+  s.events = s.events || [];
+  s.settings = s.settings || {};
+  return s;
+}
+
+const uuid = () => globalThis.crypto.randomUUID();
 
 function memoryBackend() {
   let saved = null;
   return { load: () => saved, save: (s) => { saved = s; } };
 }
 
-function localBackend() {
+/** localStorage-backed persistence. The key defaults to the demo key; pilot shops pass their own. */
+export function localBackend(key = STORE_KEY) {
   return {
     load: () => {
-      try { return localStorage.getItem(STORE_KEY); } catch { return null; }
+      try { return localStorage.getItem(key); } catch { return null; }
     },
     save: (s) => {
-      try { localStorage.setItem(STORE_KEY, s); } catch { /* private mode: keep in memory */ }
+      try { localStorage.setItem(key, s); } catch { /* private mode: keep in memory */ }
     },
   };
 }
 
+const live = (e) => !e.voidedAt;
+
 export function createStore(opts = {}) {
+  const mode = opts.mode === 'pilot' ? 'pilot' : 'demo';
+  const shopId = opts.shopId ?? null;
+  const deviceId = opts.deviceId ?? null;
   const backend = opts.backend ||
     (typeof localStorage !== 'undefined' ? localBackend() : memoryBackend());
   const listeners = new Set();
+  const changeListeners = new Set();
   let state;
   try {
     const raw = backend.load();
     state = raw ? JSON.parse(raw) : null;
   } catch { state = null; }
-  if (!state || !state.customers) state = seedData(opts.now);
+  if (!state || !state.customers) state = mode === 'pilot' ? emptyData() : seedData(opts.now);
+  state = normaliseState(state);
 
-  const persist = () => {
+  const save = () => {
     backend.save(JSON.stringify(state));
     listeners.forEach((fn) => fn(state));
   };
-
-  const nextId = (prefix) => prefix + (++state.seq);
+  /** Persist and announce a local write so the sync outbox can pick it up. */
+  const changed = (table, record) => {
+    save();
+    changeListeners.forEach((fn) => fn({ table, record }));
+  };
+  const stamp = () => Date.now();
+  const meta = () => ({ shopId, updatedAt: stamp() });
 
   const store = {
     get state() { return state; },
+    get mode() { return mode; },
+    get shopId() { return shopId; },
+    get deviceId() { return deviceId; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    onChange(fn) { changeListeners.add(fn); return () => changeListeners.delete(fn); },
 
     customer(id) { return state.customers.find((c) => c.id === id); },
     item(id) { return state.items.find((i) => i.id === id); },
@@ -102,7 +152,7 @@ export function createStore(opts = {}) {
 
     balance(customerId) {
       return state.entries
-        .filter((e) => e.customerId === customerId)
+        .filter((e) => e.customerId === customerId && live(e))
         .reduce((sum, e) => sum + (e.type === 'payment' ? -e.amount : e.amount), 0);
     },
 
@@ -114,13 +164,13 @@ export function createStore(opts = {}) {
 
     entriesFor(customerId) {
       return state.entries
-        .filter((e) => e.customerId === customerId)
+        .filter((e) => e.customerId === customerId && live(e))
         .sort((a, b) => b.ts - a.ts);
     },
 
     recentEntries(n = 5) {
       return state.entries
-        .filter((e) => e.type !== 'opening')
+        .filter((e) => e.type !== 'opening' && live(e))
         .sort((a, b) => b.ts - a.ts)
         .slice(0, n);
     },
@@ -128,7 +178,7 @@ export function createStore(opts = {}) {
     todaysCredit(now = Date.now()) {
       const start = new Date(now); start.setHours(0, 0, 0, 0);
       return state.entries
-        .filter((e) => e.type === 'credit' && e.ts >= start.getTime())
+        .filter((e) => e.type === 'credit' && live(e) && e.ts >= start.getTime())
         .reduce((s, e) => s + e.amount, 0);
     },
 
@@ -136,63 +186,111 @@ export function createStore(opts = {}) {
       return store.recentEntries(1)[0] || null;
     },
 
-    addEntry({ customerId, type, items = [], amount, method, ts }) {
+    addEntry({ customerId, type, items = [], amount, method, ts, source, outcome, transcript, confidence, parser, note }) {
       const entry = {
-        id: nextId('e'), customerId, type, items, amount,
+        id: uuid(), customerId, type, items, amount,
         method: method || undefined, ts: ts || Date.now(),
+        source: source || undefined, outcome: outcome || undefined,
+        transcript: transcript || undefined, confidence: confidence ?? undefined, parser: parser || undefined,
+        note: note || undefined,
+        deviceId, recordedBy: deviceId, voidedAt: null, ...meta(),
       };
       state.entries.push(entry);
-      persist();
+      changed('entries', entry);
       return entry;
     },
 
-    removeEntry(id) {
-      const idx = state.entries.findIndex((e) => e.id === id);
-      if (idx < 0) return null;
-      const [removed] = state.entries.splice(idx, 1);
-      persist();
-      return removed;
+    /** Entries are append-only: cancelling marks them void instead of deleting them. */
+    voidEntry(id, reason) {
+      const e = state.entries.find((x) => x.id === id);
+      if (!e) return null;
+      if (!e.voidedAt) { e.voidedAt = stamp(); e.voidReason = reason; }
+      e.updatedAt = stamp();
+      changed('entries', e);
+      return e;
+    },
+
+    setEntryOutcome(id, outcome) {
+      const e = state.entries.find((x) => x.id === id);
+      if (!e) return null;
+      e.outcome = outcome;
+      e.updatedAt = stamp();
+      changed('entries', e);
+      return e;
     },
 
     addCustomer({ name, honorific = '', phone = '', lang = 'ta' }) {
-      const c = { id: nextId('c'), name, honorific, phone, lang };
+      const c = { id: uuid(), name, honorific, phone, lang, ...meta() };
       state.customers.push(c);
-      persist();
+      changed('customers', c);
       return c;
     },
 
     updateCustomer(id, patch) {
       const c = store.customer(id);
-      if (c) { Object.assign(c, patch); persist(); }
+      if (c) { Object.assign(c, patch, { updatedAt: stamp() }); changed('customers', c); }
       return c;
     },
 
-    addItem({ name, aliases = [], unit = 'kg', price }) {
-      const it = { id: nextId('i'), name, aliases, unit, price: Number(price) || 0 };
+    addItem({ name, aliases = [], unit = 'kg', price, priceStatus = 'confirmed' }) {
+      const unconfirmed = priceStatus === 'unconfirmed';
+      const it = {
+        id: uuid(), name, aliases, unit,
+        price: unconfirmed ? null : Number(price) || 0,
+        priceStatus: unconfirmed ? 'unconfirmed' : 'confirmed',
+        ...meta(),
+      };
       state.items.push(it);
-      persist();
+      changed('items', it);
       return it;
+    },
+
+    confirmPrice(itemId, price) {
+      return store.updateItem(itemId, { price: Number(price), priceStatus: 'confirmed' });
     },
 
     updateItem(id, patch) {
       const it = store.item(id);
-      if (it) { Object.assign(it, patch); persist(); }
+      if (it) { Object.assign(it, patch, { updatedAt: stamp() }); changed('items', it); }
       return it;
     },
 
     removeItem(id) {
       state.items = state.items.filter((i) => i.id !== id);
-      persist();
+      save();
+    },
+
+    addEvent({ type, source = null, ts }) {
+      const ev = { id: uuid(), type, source, ts: ts || Date.now(), deviceId, ...meta() };
+      state.events.push(ev);
+      changed('events', ev);
+      return ev;
     },
 
     setSetting(key, value) {
       state.settings[key] = value;
-      persist();
+      changed('settings', { ...state.settings, shopId, updatedAt: stamp() });
+    },
+
+    /** Apply a record pulled from the server. Does not fire onChange (it must not be pushed back). */
+    applyRemote(table, record) {
+      if (table === 'settings') {
+        const { shopId: _s, updatedAt: _u, ...rest } = record;
+        state.settings = { ...state.settings, ...rest };
+        save();
+        return;
+      }
+      const list = state[table];
+      if (!Array.isArray(list)) return;
+      const idx = list.findIndex((x) => x.id === record.id);
+      if (idx >= 0) list[idx] = { ...list[idx], ...record };
+      else list.push(table === 'entries' ? { voidedAt: null, ...record } : record);
+      save();
     },
 
     reset() {
-      state = seedData(opts.now);
-      persist();
+      state = normaliseState(mode === 'pilot' ? emptyData() : seedData(opts.now));
+      save();
     },
 
     exportJSON() { return JSON.stringify(state, null, 2); },

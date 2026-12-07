@@ -418,7 +418,7 @@ export function createEngine({ store, parse } = {}) {
       }
       case 'undo': {
         if (quick.intent === 'confirm') {
-          const removed = store.removeEntry(s.undoId);
+          const removed = store.voidEntry(s.undoId, 'undo');
           reset();
           if (!removed) return reply('info', 'nothingToUndo', {});
           const c = store.customer(removed.customerId);
