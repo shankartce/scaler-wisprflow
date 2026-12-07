@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>BolKhata – Pilot admin</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    main { max-width: 900px; }
+    table.grid { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; }
+    table.grid th, table.grid td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    table.grid td.r, table.grid th.r { text-align: right; }
+    .subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+    .subtabs button.active { background: var(--green); color: #fff; }
+    textarea.csv { width: 100%; min-height: 140px; font-family: monospace; font-size: 13px; }
+    .err { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">₹</span>
+      <div><h1>BolKhata admin</h1><p class="tag">Pilot field staff</p></div>
+    </div>
+    <span id="who" class="badge" hidden></span>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

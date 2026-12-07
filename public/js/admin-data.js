@@ -1,0 +1,89 @@
+// Pure helpers for the staff admin page: customer CSV import, the Wispr Flow dictionary list
+// and the metrics CSV export. No DOM or network here, so they are unit-tested.
+
+import { parseSpokenDate } from './dates.js';
+
+const LANGS = ['ta', 'hi', 'en'];
+const HEADER = /^\s*name\s*,/i;
+
+/**
+ * Lines: name,honorific,phone,lang,opening,oldest_date(DD/MM/YYYY).
+ * Returns { customers, entries, errors: [{ line, error }] } — rows with an error are skipped and reported.
+ * Opening balances become `opening` entries dated by oldest_date, source 'typed', outcome 'first_time'.
+ */
+export function parseCustomerCsv(text, { shopId, now = Date.now(), uuid = () => crypto.randomUUID(), existing = [] } = {}) {
+  const customers = [];
+  const entries = [];
+  const errors = [];
+  const phones = new Set(existing.map((c) => String(c.phone || '').replace(/\D/g, '').slice(-10)).filter((p) => p.length === 10));
+  const lines = String(text || '').split(/\r?\n/);
+  lines.forEach((raw, i) => {
+    const line = i + 1;
+    if (!raw.trim() || HEADER.test(raw)) return;
+    const [name = '', honorific = '', phoneRaw = '', langRaw = '', openingRaw = '', dateRaw = ''] = raw.split(',').map((x) => x.trim());
+    const fail = (error) => errors.push({ line, error });
+    if (!name) return fail('name is missing');
+    const digits = phoneRaw.replace(/\D/g, '');
+    const phone = digits ? digits.slice(-10) : '';
+    if (digits && digits.length < 10) return fail('phone needs 10 digits');
+    if (phone && phones.has(phone)) return fail('a customer with this phone already exists');
+    const lang = (langRaw || 'ta').toLowerCase();
+    if (!LANGS.includes(lang)) return fail('lang must be ta, hi or en');
+    let opening = null;
+    let ts = null;
+    if (openingRaw) {
+      opening = Number(openingRaw);
+      if (!(opening > 0)) return fail('opening must be a number above 0');
+      if (!dateRaw) return fail('oldest_date is needed with an opening balance');
+      ts = /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateRaw) ? parseSpokenDate(dateRaw, now) : null;
+      if (ts == null) return fail('oldest_date must be a real date as DD/MM/YYYY');
+    }
+    const c = { id: uuid(), shopId, name, honorific: honorific.toLowerCase(), phone, lang, updatedAt: now };
+    customers.push(c);
+    if (phone) phones.add(phone);
+    if (opening != null) {
+      entries.push({
+        id: uuid(), shopId, customerId: c.id, type: 'opening', items: [], amount: opening, method: null, ts,
+        source: 'typed', outcome: 'first_time', transcript: null, confidence: null, parser: null,
+        deviceId: 'admin', recordedBy: 'staff', voidedAt: null, voidReason: null, note: 'admin CSV import', updatedAt: now,
+      });
+    }
+  });
+  return { customers, entries, errors };
+}
+
+/** Words for Wispr Flow's dictionary: customer display names, then item names and aliases. */
+export function wisprDictionary(customers, items) {
+  const out = [];
+  const seen = new Set();
+  const add = (w) => {
+    const v = String(w || '').trim();
+    if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push(v); }
+  };
+  for (const c of customers || []) add(c.honorific ? `${c.name} ${c.honorific}` : c.name);
+  for (const it of items || []) add(it.name);
+  for (const it of items || []) for (const a of it.aliases || []) add(a);
+  return out.join('\n');
+}
+
+const cell = (v) => {
+  if (v == null) return '';
+  const s = String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+const round = (v) => (v == null ? null : Math.round(v * 1000) / 1000);
+
+/** rows: [{ code, name, metrics: computeMetrics(...) }] → CSV text. */
+export function metricsCsv(rows) {
+  const head = ['code', 'name', 'entries', 'first_time_rate'];
+  for (const s of ['earpiece', 'wispr', 'typed', 'chip']) head.push(`${s}_count`, `${s}_rate`);
+  head.push('active_days_last7', 'overdue30_amount', 'overdue30_customers', 'recorded_rate', 'disputes_baseline', 'disputes_latest_week');
+  const lines = [head.join(',')];
+  for (const { code, name, metrics: m } of rows) {
+    const vals = [code, name, m.entries, round(m.firstTimeRate)];
+    for (const s of ['earpiece', 'wispr', 'typed', 'chip']) vals.push(m.bySource[s].count, round(m.bySource[s].firstTimeRate));
+    vals.push(m.dailyActiveLast7, m.overdue30.amount, m.overdue30.customers, round(m.recordedRate), m.disputes.baseline, m.disputes.latestWeek);
+    lines.push(vals.map(cell).join(','));
+  }
+  return lines.join('\n');
+}
