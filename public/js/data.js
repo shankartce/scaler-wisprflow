@@ -260,9 +260,12 @@ export function createStore(opts = {}) {
       return it;
     },
 
+    /** Removes the item here and syncs a tombstone (deletedAt) so it disappears everywhere. */
     removeItem(id) {
+      const it = store.item(id);
+      if (!it) return;
       state.items = state.items.filter((i) => i.id !== id);
-      save();
+      changed('items', { ...it, deletedAt: stamp(), updatedAt: stamp() });
     },
 
     addEvent({ type, source = null, ts }) {
@@ -287,6 +290,11 @@ export function createStore(opts = {}) {
       }
       const list = state[table];
       if (!Array.isArray(list)) return;
+      if (table === 'items' && record.deletedAt) {
+        state.items = list.filter((x) => x.id !== record.id);
+        save();
+        return;
+      }
       const idx = list.findIndex((x) => x.id === record.id);
       if (idx >= 0) list[idx] = { ...list[idx], ...record };
       else list.push(table === 'entries' ? { voidedAt: null, ...record } : record);

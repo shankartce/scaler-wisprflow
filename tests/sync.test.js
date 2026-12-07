@@ -5,24 +5,30 @@ import { createOutbox, createSync, mergeRecord, supabaseRemote, toRow, fromRow }
 
 const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
 
+// Fake server: like the real trigger, every write gets a server-assigned syncedAt from one clock.
 function fakeRemote() {
   const tables = { customers: [], items: [], entries: [], events: [], settings: [] };
+  let clock = 1000;
   return {
     tables,
     fail: false,
     upserts: 0,
+    before: null,
+    add(table, row) { tables[table].push({ ...row, syncedAt: ++clock }); },
     async upsert(table, rows) {
       if (this.fail) throw new Error('offline');
+      if (this.before) await this.before(table, rows);
       this.upserts++;
       for (const r of rows) {
         const key = table === 'settings' ? 'shopId' : 'id';
         const i = tables[table].findIndex((x) => x[key] === r[key]);
-        if (i >= 0) tables[table][i] = { ...r }; else tables[table].push({ ...r });
+        const row = { ...r, syncedAt: ++clock };
+        if (i >= 0) tables[table][i] = row; else tables[table].push(row);
       }
     },
     async since(table, after) {
       if (this.fail) throw new Error('offline');
-      return tables[table].filter((r) => (r.updatedAt || 0) > after).sort((a, b) => a.updatedAt - b.updatedAt);
+      return tables[table].filter((r) => r.syncedAt > after).sort((a, b) => a.syncedAt - b.syncedAt);
     },
   };
 }
@@ -70,17 +76,18 @@ test('outbox survives a reload', () => {
 
 test('pull applies remote rows without re-queuing them', async () => {
   const { store, remote, outbox, sync } = setup();
-  remote.tables.customers.push({ id: 'r1', shopId: 'S1', name: 'Selvi', honorific: 'akka', phone: '', lang: 'ta', updatedAt: 10 });
+  remote.add('customers', { id: 'r1', shopId: 'S1', name: 'Selvi', honorific: 'akka', phone: '', lang: 'ta', updatedAt: 10 });
   assert.equal(await sync.pullOnce(), 1);
   assert.equal(store.customer('r1').name, 'Selvi');
   assert.equal(outbox.size, 0);
 });
 
-test('cursor advances to max updatedAt pulled', async () => {
+test('cursor advances to the max server syncedAt pulled', async () => {
   const { remote, sync, cursor } = setup();
-  remote.tables.customers.push({ id: 'a', name: 'A', updatedAt: 10 }, { id: 'b', name: 'B', updatedAt: 30 });
+  remote.add('customers', { id: 'a', name: 'A', updatedAt: 10 });
+  remote.add('customers', { id: 'b', name: 'B', updatedAt: 30 });
   await sync.pullOnce();
-  assert.equal(JSON.parse(cursor.load()).customers, 30);
+  assert.equal(JSON.parse(cursor.load()).customers, remote.tables.customers[1].syncedAt);
   assert.equal(await sync.pullOnce(), 0, 'nothing new on the second pull');
 });
 
@@ -114,7 +121,7 @@ test('pulled older entry copy does not un-void a local void', async () => {
 test('syncNow pushes then pulls', async () => {
   const { store, remote, sync } = setup();
   store.addCustomer({ name: 'Local' });
-  remote.tables.items.push({ id: 'i9', name: 'Sugar', unit: 'kg', price: 45, priceStatus: 'confirmed', updatedAt: 1 });
+  remote.add('items', { id: 'i9', name: 'Sugar', unit: 'kg', price: 45, priceStatus: 'confirmed', updatedAt: 1 });
   const r = await sync.syncNow();
   assert.deepEqual(r, { pushed: 1, pulled: 2 }); // pulls back its own customer plus the new item
   assert.ok(store.item('i9'));
@@ -147,6 +154,114 @@ test('supabaseRemote upserts with merge-duplicates and pulls by updated_at', asy
   assert.match(calls[0].init.headers.prefer, /resolution=merge-duplicates/);
   assert.equal(calls[0].init.headers.authorization, 'Bearer TOKEN');
   const rows = await r.since('customers', 5);
-  assert.match(calls[1].url, /updated_at=gt\.5/);
+  assert.match(calls[1].url, /synced_at=gte\.0&/);
   assert.equal(rows[0].shopId, 'S1');
+});
+
+test('a record changed during an in-flight push is re-sent, and changes queued behind it are not lost', async () => {
+  const { store, remote, outbox } = setup();
+  const c = store.addCustomer({ name: 'Ravi' });
+  const e1 = store.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 100 });
+  const e0 = store.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 70 });
+  const small = createSync({ store: { onChange() {}, state: store.state, applyRemote() {} }, remote, outbox, cursor: mem(), batch: 2 });
+  let voided = false;
+  remote.before = async () => { if (!voided) { voided = true; store.voidEntry(e1.id, 'undo'); } };
+  await small.pushOnce(); // sends [customer, e1]; e1 is voided while that request is in flight
+  remote.before = null;
+  for (let i = 0; i < 5 && outbox.size; i++) await small.pushOnce();
+  assert.equal(outbox.size, 0);
+  assert.ok(remote.tables.entries.find((x) => x.id === e0.id), 'the ₹70 entry reached the server');
+  assert.ok(remote.tables.entries.find((x) => x.id === e1.id).voidedAt, 'the void reached the server');
+});
+
+test('rows written late with an old device clock are still pulled (cursor is server time)', async () => {
+  const { store, remote, sync } = setup();
+  remote.add('entries', { id: 'fast', customerId: 'a', type: 'credit', items: [], amount: 10, ts: 1, updatedAt: Date.now() + 600000, voidedAt: null }); // phone clock 10 min fast
+  await sync.pullOnce();
+  remote.add('entries', { id: 'late', customerId: 'a', type: 'credit', items: [], amount: 40, ts: 5, updatedAt: 5, voidedAt: null });
+  await sync.pullOnce();
+  assert.ok(store.state.entries.find((x) => x.id === 'late'), 'an entry synced late from an offline phone arrives');
+});
+
+test('a row the server rejects is set aside; the rest of the queue still syncs', async () => {
+  const { store, remote, outbox, sync } = setup();
+  const c = store.addCustomer({ name: 'Ravi' });
+  const bad = store.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 100 });
+  store.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 50 });
+  remote.before = async (table, rows) => {
+    if (rows.some((r) => r.id === bad.id)) { const err = new Error('HTTP 400 check violation'); err.status = 400; throw err; }
+  };
+  await sync.syncNow();
+  assert.equal(outbox.size, 0);
+  assert.equal(remote.tables.entries.length, 1);
+  assert.equal(remote.tables.customers.length, 1);
+  assert.equal(sync.status.rejected, 1);
+  assert.equal(outbox.rejected[0].record.id, bad.id);
+});
+
+test('an expired sign-in (401) keeps the outbox and reports authExpired', async () => {
+  const { store, remote, outbox, sync } = setup();
+  store.addCustomer({ name: 'Ravi' });
+  remote.before = async () => { const err = new Error('HTTP 401 JWT expired'); err.status = 401; throw err; };
+  await sync.syncNow();
+  assert.equal(outbox.size, 1);
+  assert.equal(sync.status.authExpired, true);
+  remote.before = null;
+  await sync.syncNow();
+  assert.equal(sync.status.authExpired, false);
+  assert.equal(outbox.size, 0);
+});
+
+test('deleting an item syncs a tombstone; a pulled tombstone removes the item', async () => {
+  const { store, remote, sync } = setup();
+  const it = store.addItem({ name: 'Sugar', unit: 'kg', price: 45 });
+  await sync.syncNow();
+  store.removeItem(it.id);
+  assert.equal(store.item(it.id), undefined);
+  await sync.syncNow();
+  assert.ok(remote.tables.items[0].deletedAt, 'server keeps the row, marked deleted');
+  const other = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D2' });
+  const sync2 = createSync({ store: other, remote, outbox: createOutbox(mem()), cursor: mem() });
+  await sync2.pullOnce();
+  assert.equal(other.item(it.id), undefined, 'a deleted item never appears on another phone');
+});
+
+test('a confirmed remote price beats a local unconfirmed item whatever the clocks say', () => {
+  const local = { id: 'i', name: 'Dal', price: null, priceStatus: 'unconfirmed', updatedAt: 9e12 };
+  const remote = { id: 'i', name: 'Dal', price: 120, priceStatus: 'confirmed', updatedAt: 5 };
+  const m = mergeRecord('items', local, remote);
+  assert.equal(m.price, 120);
+  assert.equal(m.priceStatus, 'confirmed');
+});
+
+test('supabaseRemote pulls by server synced_at with an overlap, paging past 1000 rows', async () => {
+  const calls = [];
+  const page = (n, from) => Array.from({ length: n }, (_, i) => ({ id: 'r' + (from + i), shop_id: 'S1', name: 'x', updated_at: 1, synced_at: 5000 }));
+  const fetch = async (url) => {
+    calls.push(url);
+    return { ok: true, status: 200, json: async () => (calls.length === 1 ? page(1000, 0) : page(2, 1000)), text: async () => '' };
+  };
+  const r = supabaseRemote({ url: 'https://x.supabase.co', anonKey: 'anon', getToken: async () => 'T', fetch });
+  const rows = await r.since('customers', 100000);
+  assert.equal(rows.length, 1002);
+  assert.match(calls[0], /synced_at=gte\.40000(&|$)/, 'starts 60 s before the cursor');
+  assert.match(calls[0], /order=synced_at\.asc,id\.asc/);
+  assert.match(decodeURIComponent(calls[1]), /or=\(synced_at\.gt\.5000,and\(synced_at\.eq\.5000,id\.gt\.r999\)\)/);
+  assert.equal(rows[0].syncedAt, 5000);
+});
+
+test('supabaseRemote errors carry the HTTP status', async () => {
+  const fetch = async () => ({ ok: false, status: 401, text: async () => 'JWT expired', json: async () => ({}) });
+  const r = supabaseRemote({ url: 'https://x.supabase.co', anonKey: 'anon', getToken: async () => 'T', fetch });
+  await assert.rejects(r.upsert('customers', [{ id: 'a' }]), (e) => e.status === 401);
+  await assert.rejects(r.since('customers', 0), (e) => e.status === 401);
+});
+
+test('an outbox saved by the previous version (plain array) still loads and pushes', async () => {
+  const backend = mem();
+  backend.save(JSON.stringify([{ table: 'customers', record: { id: 'old', name: 'Ravi', updatedAt: 1 } }]));
+  const outbox = createOutbox(backend);
+  assert.equal(outbox.size, 1);
+  outbox.ack(outbox.peek(1).map((c) => c.seq));
+  assert.equal(outbox.size, 0);
 });

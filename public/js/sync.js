@@ -4,12 +4,14 @@
 // change after creation is the void/outcome state, and a void is never undone by a merge.
 
 const TABLES = ['customers', 'items', 'entries', 'events', 'settings'];
+const PULL_OVERLAP_MS = 60000;
+const PAGE = 1000;
 const PULL_TABLES = ['customers', 'items', 'entries', 'settings'];
 
 /** Known columns per table (camelCase); anything else on a record stays local. */
 const COLUMNS = {
   customers: ['id', 'shopId', 'name', 'honorific', 'phone', 'lang', 'updatedAt'],
-  items: ['id', 'shopId', 'name', 'aliases', 'unit', 'price', 'priceStatus', 'updatedAt'],
+  items: ['id', 'shopId', 'name', 'aliases', 'unit', 'price', 'priceStatus', 'deletedAt', 'updatedAt'],
   entries: ['id', 'shopId', 'customerId', 'type', 'items', 'amount', 'method', 'ts', 'source', 'outcome',
     'transcript', 'confidence', 'parser', 'deviceId', 'recordedBy', 'voidedAt', 'voidReason', 'note', 'updatedAt'],
   events: ['id', 'shopId', 'type', 'source', 'ts', 'deviceId', 'updatedAt'],
@@ -44,23 +46,49 @@ export function fromRow(table, row) {
 
 const recordKey = (change) => change.table + ':' + (change.table === 'settings' ? 'settings' : change.record.id);
 
-/** Persistent queue of local changes. A newer change to the same record replaces the queued one. */
+/**
+ * Persistent queue of local changes. A newer change to the same record replaces the queued one and
+ * gets a new sequence number, so acknowledging a push removes only what was actually sent.
+ * Rows the server refuses for good are moved to `rejected` (kept, never silently lost).
+ */
 export function createOutbox(backend) {
   let items = [];
-  try { items = JSON.parse(backend.load() || '[]'); } catch { items = []; }
-  const save = () => backend.save(JSON.stringify(items));
+  let rejected = [];
+  let seq = 0;
+  try {
+    const raw = JSON.parse(backend.load() || '[]');
+    if (Array.isArray(raw)) items = raw; // format before sequence numbers
+    else { items = raw.items || []; rejected = raw.rejected || []; seq = raw.seq || 0; }
+  } catch { items = []; }
+  for (const c of items) if (!c.seq) c.seq = ++seq;
+  seq = Math.max(seq, ...items.map((c) => c.seq));
+  const save = () => backend.save(JSON.stringify({ items, rejected, seq }));
   return {
     push(change) {
       const key = recordKey(change);
       const i = items.findIndex((c) => recordKey(c) === key);
       if (i >= 0) items.splice(i, 1);
-      items.push({ table: change.table, record: JSON.parse(JSON.stringify(change.record)) });
+      items.push({ seq: ++seq, table: change.table, record: JSON.parse(JSON.stringify(change.record)) });
       save();
     },
     peek(n) { return items.slice(0, n); },
-    drop(n) { items.splice(0, n); save(); },
+    /** Remove the changes with these sequence numbers (a change re-queued meanwhile has a new one). */
+    ack(seqs) {
+      const done = new Set(seqs);
+      items = items.filter((c) => !done.has(c.seq));
+      save();
+    },
+    reject(s, error) {
+      const i = items.findIndex((c) => c.seq === s);
+      if (i < 0) return;
+      rejected.push({ ...items[i], error: String(error).slice(0, 300), at: Date.now() });
+      items.splice(i, 1);
+      if (rejected.length > 200) rejected = rejected.slice(-200);
+      save();
+    },
     has(table) { return items.some((c) => c.table === table); },
     get size() { return items.length; },
+    get rejected() { return rejected.slice(); },
   };
 }
 
@@ -69,6 +97,12 @@ export function mergeRecord(table, local, remote) {
   if (!local) return remote;
   if (!remote) return local;
   const newer = (remote.updatedAt || 0) > (local.updatedAt || 0) ? remote : local;
+  if (table === 'items') {
+    // A deletion, or a price staff confirmed, is never undone by a device whose clock runs ahead.
+    if (remote.deletedAt || (local.priceStatus === 'unconfirmed' && remote.priceStatus === 'confirmed' && remote.price > 0)) {
+      return { ...local, ...remote };
+    }
+  }
   if (table !== 'entries') return newer === remote ? { ...local, ...remote } : local;
   // Entries are immutable apart from void/outcome: keep the local body, the earliest void,
   // and the newest outcome.
@@ -80,31 +114,58 @@ export function mergeRecord(table, local, remote) {
   return merged;
 }
 
+const isAuthError = (err) => err && (err.status === 401 || err.status === 403);
+/** A 4xx that will fail the same way on every retry (bad row, too large), not a network or auth problem. */
+const isRowError = (err) => err && err.status >= 400 && err.status < 500 && ![401, 403, 408, 429].includes(err.status);
+
 export function createSync({ store, remote, outbox, cursor, batch = 100, onStatus = () => {} }) {
   let marks = {};
   try { marks = JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
-  const status = { pending: outbox.size, lastError: null, lastSyncAt: null, running: false };
-  const emit = () => { status.pending = outbox.size; onStatus({ ...status }); };
+  const status = { pending: outbox.size, lastError: null, lastSyncAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
+  const emit = () => { status.pending = outbox.size; status.rejected = outbox.rejected.length; onStatus({ ...status }); };
+  const fail = (err) => {
+    status.lastError = String(err && err.message || err);
+    if (isAuthError(err)) status.authExpired = true;
+    emit();
+  };
 
   store.onChange((change) => { outbox.push(change); emit(); });
 
-  async function pushOnce() {
-    const changes = outbox.peek(batch);
-    if (!changes.length) return 0;
+  async function send(changes) {
     const byTable = new Map();
     for (const c of changes) {
       if (!byTable.has(c.table)) byTable.set(c.table, []);
       byTable.get(c.table).push(c.record);
     }
+    for (const t of TABLES) if (byTable.has(t)) await remote.upsert(t, byTable.get(t));
+  }
+
+  async function pushOnce() {
+    const changes = outbox.peek(batch);
+    if (!changes.length) return 0;
     try {
-      for (const t of TABLES) if (byTable.has(t)) await remote.upsert(t, byTable.get(t));
+      await send(changes);
     } catch (err) {
-      status.lastError = String(err && err.message || err);
+      if (!isRowError(err)) { fail(err); return 0; }
+      // Something in the batch is refused: send one by one and set aside only the rows that fail.
+      let done = 0;
+      for (const c of changes) {
+        try {
+          await send([c]);
+          outbox.ack([c.seq]);
+        } catch (e) {
+          if (!isRowError(e)) { fail(e); return done; }
+          outbox.reject(c.seq, e && e.message || e);
+        }
+        done++;
+      }
+      status.lastError = null;
       emit();
-      return 0;
+      return done;
     }
-    outbox.drop(changes.length);
+    outbox.ack(changes.map((c) => c.seq));
     status.lastError = null;
+    status.authExpired = false;
     emit();
     return changes.length;
   }
@@ -115,7 +176,7 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
       for (const t of PULL_TABLES) {
         const rows = await remote.since(t, marks[t] || 0);
         for (const r of rows) {
-          marks[t] = Math.max(marks[t] || 0, r.updatedAt || 0);
+          marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
           if (t === 'settings') {
             if (!outbox.has('settings')) { store.applyRemote('settings', r); applied++; }
             continue;
@@ -127,8 +188,10 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
         cursor.save(JSON.stringify(marks));
       }
       status.lastError = null;
+      status.authExpired = false;
     } catch (err) {
       status.lastError = String(err && err.message || err);
+      if (isAuthError(err)) status.authExpired = true;
     }
     emit();
     return applied;
@@ -140,6 +203,7 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
     try {
       let pushed = 0;
       for (let n = await pushOnce(); n > 0; n = await pushOnce()) pushed += n;
+      if (status.authExpired) return { pushed, pulled: 0 }; // needs a fresh sign-in first
       const pulled = await pullOnce();
       if (!status.lastError) status.lastSyncAt = Date.now();
       return { pushed, pulled };
@@ -171,6 +235,11 @@ export function supabaseRemote({ url, anonKey, getToken, fetch = globalThis.fetc
     'content-type': 'application/json',
     ...extra,
   });
+  const httpError = async (what, res) => {
+    const err = new Error(`${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`.trim());
+    err.status = res.status;
+    return err;
+  };
   return {
     async upsert(table, records) {
       const key = table === 'settings' ? 'shop_id' : 'id';
@@ -179,14 +248,30 @@ export function supabaseRemote({ url, anonKey, getToken, fetch = globalThis.fetc
         headers: await headers({ prefer: 'resolution=merge-duplicates,return=minimal' }),
         body: JSON.stringify(records.map((r) => toRow(table, r))),
       });
-      if (!res.ok) throw new Error(`upsert ${table}: HTTP ${res.status} ${await res.text()}`);
+      if (!res.ok) throw await httpError(`upsert ${table}`, res);
     },
+    /**
+     * Rows changed since `after` by the server's clock (synced_at, set by a trigger), re-reading
+     * PULL_OVERLAP_MS before it so a slow transaction that committed late is not skipped. Pages
+     * by (synced_at, key) so rows sharing one timestamp are never cut off at a page boundary.
+     */
     async since(table, after) {
-      const res = await fetch(`${base}${table}?updated_at=gt.${Number(after) || 0}&order=updated_at.asc&limit=1000`, {
-        headers: await headers(),
-      });
-      if (!res.ok) throw new Error(`pull ${table}: HTTP ${res.status}`);
-      return (await res.json()).map((row) => fromRow(table, row));
+      const key = table === 'settings' ? 'shop_id' : 'id';
+      const from = Math.max(0, (Number(after) || 0) - PULL_OVERLAP_MS);
+      const out = [];
+      let last = null;
+      for (;;) {
+        const filter = last
+          ? 'or=' + encodeURIComponent(`(synced_at.gt.${last.at},and(synced_at.eq.${last.at},${key}.gt.${last.key}))`)
+          : `synced_at=gte.${from}`;
+        const res = await fetch(`${base}${table}?${filter}&order=synced_at.asc,${key}.asc&limit=${PAGE}`, { headers: await headers() });
+        if (!res.ok) throw await httpError(`pull ${table}`, res);
+        const rows = await res.json();
+        out.push(...rows.map((row) => fromRow(table, row)));
+        if (rows.length < PAGE) return out;
+        const tail = rows[rows.length - 1];
+        last = { at: tail.synced_at, key: tail[key] };
+      }
     },
   };
 }

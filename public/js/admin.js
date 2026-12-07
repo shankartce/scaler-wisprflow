@@ -59,7 +59,7 @@ async function load() {
     all('events?select=id,shop_id,type,source,ts&type=eq.command&order=id'),
     all('checkins?select=*&order=created_at'),
     all('customers?select=*&order=name'),
-    all('items?select=*&order=name'),
+    all('items?select=*&deleted_at=is.null&order=name'),
   ]);
   data = {
     shops,
