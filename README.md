@@ -95,6 +95,25 @@ Edge cases that are handled:
 desktop), plus one 6-second reply window right after the app asks a question, so the owner can say
 "sari" hands-free. That window can be switched off in Settings.
 
+## Pilot mode (50 shops)
+
+The same app runs a real pilot when the server has Supabase settings (see `.env.example`). Without them it stays the
+public demo above.
+
+- **Shop sign-in:** shop code + 4-digit PIN (Settings → Shop sign-in). A signed-in phone starts with an empty ledger,
+  saves every entry locally first, and syncs to Supabase through an outbox (works offline; the badge shows `n waiting`).
+- **Hands-free start:** **Start shop day 🎧** arms the Bluetooth earpiece button (Media Session API). One press listens, the next finishes.
+- **Wispr Flow:** text dictated into the command box submits itself after 0.7 s of quiet. Typed text waits for Enter.
+- **Low-confidence speech:** the recorded clip goes to Gemini (`/api/transcribe-parse`) for transcript + parse in one call.
+- **Reminders:** a one-customer-at-a-time queue: a text bill via wa.me, plus an optional TTS voice note shared via Web Share.
+- **Setup:** contacts import, an unpriced starter list of ~159 items, and old dues by voice ("Lakshmi akka old balance 1700" → "12 November").
+- **Admin** (`/admin`, staff only): create shops, import customers and old dues by CSV, fill prices, weekly check-ins,
+  pilot metrics by voice mode, the Wispr dictionary list, and a CSV export.
+- Entries are append-only (undo = void), every entry records its `source` and `outcome`, and nothing is sent without a tap.
+
+Field staff guide: [`docs/pilot-handbook.md`](docs/pilot-handbook.md). Database: [`supabase/migrations/001_pilot.sql`](supabase/migrations/001_pilot.sql).
+Design: [`docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md`](docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md).
+
 ## If a dependency gets costly or stops working
 
 | Dependency | Cost | If it fails |
