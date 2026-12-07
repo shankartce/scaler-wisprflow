@@ -40,7 +40,9 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     `whatsapp.js` (bill text plus a wa.me link), `speech.js` (Web Speech API push-to-talk and TTS).
   - `data.js`: `createStore({ backend, mode, shopId, deviceId })`. Demo mode seeds 5 customers and 15 items; pilot mode
     starts empty. Entries are append-only (`voidEntry`), and every write fires `onChange` for the sync outbox.
-  - `sync.js`: outbox, `mergeRecord` (LWW; entries keep the earliest void), `createSync`, `supabaseRemote`.
+  - `sync.js`: outbox (sequence-numbered; refused rows set aside), `mergeRecord` (LWW; entries keep the earliest void),
+    `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
+  - `serial.js`: one-at-a-time command queue (every voice/typed command goes through it).
   - `session.js` (shop session + refresh), `earpiece.js` (Media Session trigger), `dictation.js` (Wispr Flow
     auto-submit), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
     (contacts import, starter items from `public/data/starter-items.json`), `metrics.js` (pilot metrics),
