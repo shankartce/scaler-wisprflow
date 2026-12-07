@@ -8,6 +8,7 @@ import { parseRules } from './parser.js';
 import { rupees, formatQty, unitLabel } from './numbers.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { createClipRecorder } from './clip.js';
+import { createEarpieceTrigger } from './earpiece.js';
 import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
@@ -197,6 +198,27 @@ function stopListening() {
 
 const isListening = () => clipOnly || Boolean(recognizer && recognizer.active);
 
+// One earpiece press starts listening; a press while listening stops (and submits) it.
+const earpiece = createEarpieceTrigger({
+  onPress: () => {
+    if (!recognizer) return;
+    if (isListening()) return stopListening();
+    if (tab !== 'home') { tab = 'home'; detailId = null; render(); }
+    startListening('earpiece');
+  },
+});
+
+async function toggleShopDay() {
+  if (earpiece.armed) { earpiece.disarm(); renderHome(); return; }
+  try {
+    await earpiece.arm();
+    renderHome();
+    showReply({ status: 'info', ...say('earpieceArmed', uiLang()) }, true);
+  } catch {
+    showReply({ status: 'error', text: 'This browser cannot use the earpiece button. Tap the big button to speak.', en: 'This browser cannot use the earpiece button. Tap the big button to speak.', lang: 'en' }, false);
+  }
+}
+
 async function blobToBase64(blob) {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = '';
@@ -272,7 +294,7 @@ function paintMic() {
   if (!mic) return;
   mic.classList.toggle('listening', micState === 'listening');
   mic.classList.toggle('processing', micState === 'processing');
-  $('#mic-label').textContent = micState === 'listening' ? 'Listening…' : micState === 'processing' ? 'Thinking…' : 'Hold to speak';
+  $('#mic-label').textContent = micState === 'listening' ? 'Listening… tap to finish' : micState === 'processing' ? 'Thinking…' : 'Tap to speak';
 }
 
 /**
@@ -333,7 +355,7 @@ function bindMic() {
   const end = (e) => {
     e.preventDefault();
     if (!isListening() || toggleMode) return;
-    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (isListening() && toggleMode) { toggleMode = false; stopListening(); } }, 9000); return; }
+    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (isListening() && toggleMode) { toggleMode = false; stopListening(); } }, 15000); return; }
     stopListening();
   };
   mic.addEventListener('pointerdown', start);
@@ -358,7 +380,7 @@ document.addEventListener('keyup', (e) => {
 function replyCard(r) {
   if (!r) {
     return `<section class="reply" id="reply"><span class="state">Ready</span>
-      <p class="main">Hold the mic and say: "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</p></section>`;
+      <p class="main">Tap the mic (or press the earpiece) and say: "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</p></section>`;
   }
   const label = { saved: 'Saved', pending: 'Waiting for confirmation', info: 'Answer', error: 'Not understood' }[r.status] || '';
   let html = `<section class="reply ${r.status}" id="reply" data-status="${r.status}">
@@ -413,8 +435,9 @@ function renderHome() {
     ${replyCard(lastReply)}
     ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
     <div class="mic-wrap">
-      <button class="mic" id="mic" aria-label="Hold to speak">${MIC_SVG}<span id="mic-label">Hold to speak</span></button>
-      <p class="mic-hint">Push-to-talk · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
+      ${earpiece.supported && !noMic ? `<button class="btn earpiece-btn ${earpiece.armed ? 'armed' : ''}" id="shopday">${earpiece.armed ? '🎧 Earpiece ready · tap to stop' : 'Start shop day 🎧'}</button>` : ''}
+      <button class="mic" id="mic" aria-label="Tap to speak">${MIC_SVG}<span id="mic-label">Tap to speak</span></button>
+      <p class="mic-hint">Tap to talk, tap again to finish · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
       <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
     </div>
     <form class="typebox" id="typeform" autocomplete="off">
@@ -431,6 +454,7 @@ function renderHome() {
   `;
   bindMic();
   paintMic();
+  $('#shopday')?.addEventListener('click', toggleShopDay);
   $('#typeform').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#typein').value.trim();

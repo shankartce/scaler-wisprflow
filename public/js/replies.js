@@ -35,6 +35,11 @@ const T = {
     ta: 'மன்னிக்கவும், மீண்டும் சொல்லுங்கள்?',
     hi: 'माफ़ कीजिए, फिर से बोलिए?',
   },
+  earpieceArmed: {
+    en: 'Earpiece ready. Press its button and speak.',
+    ta: 'இயர்பீஸ் தயார். பட்டனை அழுத்திப் பேசுங்கள்.',
+    hi: 'ईयरपीस तैयार. बटन दबाकर बोलिए.',
+  },
   micBusy: {
     en: 'The mic was busy. Press and say it again.',
     ta: 'மைக் பிஸியாக இருந்தது. மீண்டும் அழுத்திச் சொல்லுங்கள்.',
