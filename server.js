@@ -6,6 +6,7 @@
 //                        503 { error: "key not set" } when GEMINI_API_KEY is empty;
 //                        the browser then uses its built-in rule-based parser.
 //   POST /api/login   -> shop code + PIN sign-in (503 when Supabase is not configured)
+//   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
 
 import http from 'node:http';
 import { resolve } from 'node:path';
@@ -51,6 +52,9 @@ const server = http.createServer(async (req, res) => {
         console.warn('[parse] Gemini failed, client will fall back to rules:', err.message);
         return send(res, 502, { error: 'llm failed', detail: err.message });
       }
+    }
+    if (pathname === '/api/config') {
+      return send(res, 200, supabase ? { supabaseUrl: process.env.SUPABASE_URL, supabaseAnonKey: process.env.SUPABASE_ANON_KEY } : {});
     }
     if (pathname === '/api/login') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });

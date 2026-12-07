@@ -1,15 +1,86 @@
 // BolKhata UI: five screens, push-to-talk mic, spoken read-back, colour-coded reply card.
 
-import { createStore } from './data.js';
+import { createStore, localBackend } from './data.js';
+import { loadSession, saveSession, login, refreshIfNeeded, logout } from './session.js';
+import { createSync, createOutbox, supabaseRemote } from './sync.js';
 import { createEngine } from './engine.js';
 import { parseRules } from './parser.js';
 import { rupees, formatQty, unitLabel } from './numbers.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
-const store = createStore();
-if (!store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
+// ------------------------------------------------------------------ boot
+// No session → the public demo (seeded data in this browser). A shop session → pilot mode: an
+// empty per-shop store on this phone, synced to Supabase in the background through an outbox.
+function deviceId() {
+  let id = null;
+  try { id = localStorage.getItem('bolkhata.device'); } catch { /* no storage */ }
+  if (!id) {
+    id = crypto.randomUUID();
+    try { localStorage.setItem('bolkhata.device', id); } catch { /* keep in memory */ }
+  }
+  return id;
+}
+
+let session = loadSession(localStorage);
+const store = session
+  ? createStore({ mode: 'pilot', shopId: session.shopId, deviceId: deviceId(), backend: localBackend('bolkhata.pilot.' + session.shopId) })
+  : createStore();
+if (store.mode === 'demo' && !store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
 if (store.state.settings.autoListen == null) store.state.settings.autoListen = true;
+
+let sync = null;
+let syncStatus = null;
+if (store.mode === 'pilot') {
+  // The outbox subscribes now, so nothing written before the server config arrives is missed.
+  let remoteImpl = null;
+  const notReady = () => Promise.reject(new Error('offline'));
+  const remote = {
+    upsert: (t, rows) => (remoteImpl ? remoteImpl.upsert(t, rows) : notReady()),
+    since: (t, after) => (remoteImpl ? remoteImpl.since(t, after) : notReady()),
+  };
+  sync = createSync({
+    store, remote,
+    outbox: createOutbox(localBackend('bolkhata.outbox.' + session.shopId)),
+    cursor: localBackend('bolkhata.cursor.' + session.shopId),
+    onStatus: (st) => { syncStatus = st; paintSync(); },
+  });
+  store.addEvent({ type: 'app_open' });
+  loadConfig().then((cfg) => {
+    if (!cfg.supabaseUrl) return;
+    const getToken = async () => {
+      session = await refreshIfNeeded(session, { supabaseUrl: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey });
+      saveSession(localStorage, session);
+      return session.accessToken;
+    };
+    remoteImpl = supabaseRemote({ url: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey, getToken });
+    sync.start();
+  });
+  window.addEventListener('online', () => sync.syncNow());
+  window.addEventListener('offline', paintSync);
+}
+
+/** Server config (Supabase URL + anon key), cached so a pilot phone can boot offline. */
+async function loadConfig() {
+  try {
+    const res = await fetch('/api/config');
+    const cfg = await res.json();
+    localStorage.setItem('bolkhata.config', JSON.stringify(cfg));
+    return cfg;
+  } catch {
+    try { return JSON.parse(localStorage.getItem('bolkhata.config') || '{}'); } catch { return {}; }
+  }
+}
+
+function paintSync() {
+  const b = document.getElementById('sync-badge');
+  if (!b) return;
+  b.hidden = store.mode !== 'pilot';
+  const pending = sync ? sync.status.pending : 0;
+  const offline = !navigator.onLine || (syncStatus && syncStatus.lastError);
+  b.textContent = pending > 0 ? `${pending} waiting` : offline ? 'offline' : 'synced';
+  b.classList.toggle('on', pending === 0 && !offline);
+}
 
 let llm = { on: false, model: null };
 
@@ -100,7 +171,11 @@ function paintMic() {
   $('#mic-label').textContent = micState === 'listening' ? 'Listening…' : micState === 'processing' ? 'Thinking…' : 'Hold to speak';
 }
 
-async function run(text, alts = [], fromMic = false) {
+/**
+ * Handle one utterance or typed command. `source` says how it arrived (earpiece | wispr | typed | chip);
+ * the on-screen mic counts as 'earpiece' (the built-in speech mode).
+ */
+async function run(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed') {
   if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
   transcript = text;
   let input = text;
@@ -110,7 +185,8 @@ async function run(text, alts = [], fromMic = false) {
     if (better) input = better;
   }
   micState = 'processing'; paintMic();
-  const reply = await engine.handle(input);
+  if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
+  const reply = await engine.handle(input, { source });
   micState = 'idle';
   reply.heard = input;
   showReply(reply, true);
@@ -414,11 +490,13 @@ function renderSettings() {
     <div class="list" style="padding:14px">
       <p class="note" id="llm-status">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (works offline from the AI, no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
     </div>
+    ${shopCard()}
     <h2>Data</h2>
     <div class="list" style="padding:14px">
-      <p class="note">All data stays on this phone (localStorage). No login.</p>
-      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button><button class="btn danger" id="s-reset">Reset demo data</button></div>
+      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the BolKhata server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
+      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
     </div>`;
+  bindShopCard();
   $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
   $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
   $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
@@ -431,7 +509,7 @@ function renderSettings() {
     a.download = `bolkhata-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   });
-  $('#s-reset').addEventListener('click', () => {
+  $('#s-reset')?.addEventListener('click', () => {
     if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
     store.reset();
     store.state.settings.shopName = 'Annai Stores';
@@ -439,6 +517,56 @@ function renderSettings() {
     engine.reset();
     lastReply = null; transcript = '';
     renderSettings();
+  });
+}
+
+// ------------------------------------------------------------------ shop sign-in
+const LOGIN_ERRORS = {
+  'wrong-pin': 'Wrong shop code or PIN.',
+  locked: 'Too many tries. Wait 15 minutes and try again.',
+  'not-a-shop': 'This account is not a shop account.',
+  'bad-request': 'Shop code is 3–12 letters or digits; PIN is 4 digits.',
+  offline: 'No internet. Sign-in needs a connection once.',
+  unavailable: 'Shop sign-in is not available on this server yet.',
+};
+
+function shopCard() {
+  if (store.mode === 'pilot') {
+    const pending = sync ? sync.status.pending : 0;
+    return `<h2>Shop</h2><div class="list" style="padding:14px">
+      <p class="note">Signed in as a pilot shop. ${pending ? `${pending} change(s) waiting to sync.` : 'Everything is synced.'}</p>
+      <div class="actions"><button class="btn secondary" id="s-sync">Sync now</button><button class="btn secondary" id="s-logout">Sign out</button></div></div>`;
+  }
+  return `<h2>Shop sign-in</h2>
+    <form id="s-login" class="list" style="padding:14px" autocomplete="off">
+      <p class="note">Pilot shops: sign in with the shop code and PIN from your BolKhata field staff.</p>
+      <div class="field"><label for="s-code">Shop code</label><input id="s-code" autocapitalize="none" required></div>
+      <div class="field"><label for="s-pin">PIN</label><input id="s-pin" type="password" inputmode="numeric" maxlength="4" required></div>
+      <p class="note" id="s-login-msg"></p>
+      <button class="btn" type="submit">Sign in</button>
+    </form>`;
+}
+
+function bindShopCard() {
+  $('#s-login')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#s-login-msg');
+    msg.textContent = 'Signing in…';
+    try {
+      const s = await login($('#s-code').value.trim().toLowerCase(), $('#s-pin').value.trim());
+      saveSession(localStorage, s);
+      location.reload();
+    } catch (err) {
+      msg.textContent = LOGIN_ERRORS[err.message] || 'Sign-in failed.';
+    }
+  });
+  $('#s-sync')?.addEventListener('click', async () => { await sync.syncNow(); renderSettings(); });
+  $('#s-logout')?.addEventListener('click', () => {
+    const pending = sync ? sync.status.pending : 0;
+    if (!confirm(pending ? `${pending} change(s) have not synced yet. They stay on this phone and sync after you sign in again. Sign out?` : 'Sign out of this shop?')) return;
+    sync && sync.stop();
+    logout(localStorage);
+    location.reload();
   });
 }
 
@@ -462,7 +590,7 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
 // Delegated clicks: spoken-command chips, yes/no buttons, customer links.
 document.getElementById('view').addEventListener('click', (e) => {
   const say = e.target.closest('[data-say]');
-  if (say) { e.preventDefault(); stopSpeaking(); run(say.dataset.say); return; }
+  if (say) { e.preventDefault(); stopSpeaking(); run(say.dataset.say, [], false, 'chip'); return; }
   const open = e.target.closest('[data-open]');
   if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
 });
@@ -476,6 +604,7 @@ fetch('/api/health').then((r) => r.json()).then((h) => {
 }).catch(() => {});
 
 render();
+paintSync();
 
 // Keep the app shell available offline (service workers need localhost or HTTPS).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -483,4 +612,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // Expose for automated browser tests and debugging.
-window.bolkhata = { store, engine, run };
+window.bolkhata = { store, engine, run, sync };
