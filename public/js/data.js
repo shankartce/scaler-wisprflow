@@ -73,7 +73,7 @@ export function normaliseState(raw) {
   s.customers = (s.customers || []).map((c) => ({ ...c, updatedAt: c.updatedAt ?? 0 }));
   s.items = (s.items || []).map((i) => ({
     ...i,
-    priceStatus: i.priceStatus || (i.price == null ? 'unconfirmed' : 'confirmed'),
+    priceStatus: Number(i.price) > 0 ? i.priceStatus || 'confirmed' : 'unconfirmed',
     updatedAt: i.updatedAt ?? 0,
   }));
   s.entries = (s.entries || []).map((e) => ({
@@ -182,10 +182,14 @@ export function createStore(opts = {}) {
         .reduce((s, e) => s + e.amount, 0);
     },
 
-    /** The most recently recorded live entry (including a back-dated opening balance), for "cancel last entry". */
+    /**
+     * The most recently recorded live entry made on this phone (including a back-dated opening balance), for
+     * "cancel last entry". Entries pulled from staff or another phone are never picked.
+     */
     lastEntry() {
       let last = null;
       for (const e of state.entries) {
+        if (e.deviceId != null && e.deviceId !== deviceId) continue;
         if (live(e) && (!last || (e.updatedAt ?? e.ts) >= (last.updatedAt ?? last.ts))) last = e;
       }
       return last;
@@ -238,10 +242,10 @@ export function createStore(opts = {}) {
     },
 
     addItem({ name, aliases = [], unit = 'kg', price, priceStatus = 'confirmed' }) {
-      const unconfirmed = priceStatus === 'unconfirmed';
+      const unconfirmed = priceStatus === 'unconfirmed' || !(Number(price) > 0); // never a ₹0 confirmed item
       const it = {
         id: uuid(), name, aliases, unit,
-        price: unconfirmed ? null : Number(price) || 0,
+        price: unconfirmed ? null : Number(price),
         priceStatus: unconfirmed ? 'unconfirmed' : 'confirmed',
         ...meta(),
       };

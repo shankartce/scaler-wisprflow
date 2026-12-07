@@ -142,7 +142,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     if (d.kind === 'credit') {
       for (const line of d.lines) {
         const it = line.itemId ? store.item(line.itemId) : resolveItem(line.name, store.state.items);
-        if (it && it.priceStatus !== 'unconfirmed') { line.itemId = it.id; continue; }
+        if (it && it.priceStatus !== 'unconfirmed' && it.price > 0) { line.itemId = it.id; continue; }
         if (it) {
           // Known item without a confirmed price: ask for it and confirm it in place.
           line.itemId = null; line.confirmItemId = it.id; line.newUnit = it.unit;

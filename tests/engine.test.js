@@ -336,3 +336,17 @@ test('"cancel last entry" undoes a just-recorded opening balance', async () => {
   assert.equal(r.status, 'saved');
   assert.equal(store.balance('c3'), before);
 });
+
+test('an item priced ₹0 (or with no price) asks for its price instead of billing ₹0', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} }, mode: 'pilot' });
+  const engine = createEngine({ store });
+  const c = store.addCustomer({ name: 'Lakshmi', honorific: 'akka' });
+  const dal = store.addItem({ name: 'Dal', aliases: [], unit: 'kg', price: 100 });
+  store.updateItem(dal.id, { price: 0 }); // e.g. a ₹0 copy synced from elsewhere, still marked confirmed
+  const r = await engine.handle('Lakshmi akka one kilo dal udhaar');
+  assert.equal(r.status, 'pending');
+  assert.match(r.en, /Price for Dal, per kilo\?/);
+  await engine.handle('120');
+  await engine.handle('sari');
+  assert.equal(store.balance(c.id), 120);
+});

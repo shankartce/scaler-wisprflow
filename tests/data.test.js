@@ -125,3 +125,29 @@ test('unconfirmed item has null price until confirmPrice', () => {
   const plain = s.addItem({ name: 'Sugar', unit: 'kg', price: 45 });
   assert.equal(plain.priceStatus, 'confirmed');
 });
+
+test('an item added without a price (or ₹0) is unconfirmed, not a ₹0 confirmed item', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot' });
+  for (const price of ['', 0, '0', undefined, -5]) {
+    const it = s.addItem({ name: 'X' + price, unit: 'kg', price });
+    assert.equal(it.priceStatus, 'unconfirmed', `price ${JSON.stringify(price)}`);
+    assert.equal(it.price, null);
+  }
+  assert.equal(s.addItem({ name: 'Rice', unit: 'kg', price: '48' }).price, 48);
+});
+
+test('old saved items with a ₹0 price load as unconfirmed', () => {
+  const backend = mem();
+  backend.save(JSON.stringify({ customers: [], items: [{ id: 'i1', name: 'Dal', unit: 'kg', price: 0 }], entries: [], settings: {} }));
+  const s = createStore({ backend });
+  assert.equal(s.item('i1').priceStatus, 'unconfirmed');
+});
+
+test('"last entry" is this phone\'s own: an entry pulled from staff or another phone is never picked', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  const c = s.addCustomer({ name: 'Ravi' });
+  const mine = s.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 100 });
+  s.applyRemote('entries', { id: 'staff1', customerId: c.id, type: 'opening', items: [], amount: 1700, ts: 1, deviceId: 'admin', updatedAt: Date.now() + 5000, voidedAt: null });
+  s.applyRemote('entries', { id: 'p2', customerId: c.id, type: 'credit', items: [], amount: 30, ts: Date.now(), deviceId: 'D2', updatedAt: Date.now() + 9000, voidedAt: null });
+  assert.equal(s.lastEntry().id, mine.id);
+});
