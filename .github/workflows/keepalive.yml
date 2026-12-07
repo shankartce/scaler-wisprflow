@@ -1,0 +1,19 @@
+# Keeps the free Render instance awake during shop hours (about 06:30–22:30 IST),
+# so the first voice command of the morning doesn't wait 30–60 s for a cold start.
+# Set the repository variable BOLKHATA_URL (Settings → Secrets and variables → Actions → Variables).
+name: keep-awake
+on:
+  schedule:
+    - cron: '*/10 1-16 * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping health endpoint
+        env:
+          BOLKHATA_URL: ${{ vars.BOLKHATA_URL }}
+        run: |
+          if [ -z "$BOLKHATA_URL" ]; then echo "BOLKHATA_URL not set; skipping"; exit 0; fi
+          curl -fsS --max-time 90 "$BOLKHATA_URL/api/health"

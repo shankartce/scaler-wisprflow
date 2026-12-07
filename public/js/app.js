@@ -477,5 +477,10 @@ fetch('/api/health').then((r) => r.json()).then((h) => {
 
 render();
 
+// Keep the app shell available offline (service workers need localhost or HTTPS).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
 // Expose for automated browser tests and debugging.
 window.bolkhata = { store, engine, run };
