@@ -6,7 +6,7 @@ const CACHE = 'bolkhata-shell-v1';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/icon.svg', '/manifest.webmanifest',
   '/js/app.js', '/js/data.js', '/js/engine.js', '/js/match.js', '/js/numbers.js', '/js/parser.js',
-  '/js/replies.js', '/js/speech.js', '/js/sync.js', '/js/translit.js', '/js/whatsapp.js',
+  '/js/replies.js', '/js/speech.js', '/js/sync.js', '/js/session.js', '/js/clip.js', '/js/translit.js', '/js/whatsapp.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -86,3 +86,46 @@ export async function callGemini(transcript, customers, items) {
     clearTimeout(timer);
   }
 }
+
+const AUDIO_EXTRA = `
+The attached audio clip IS the owner's command (ignore the "Transcript" line above).
+Also return "transcript": what the owner said, written in Latin script (Tanglish/Hinglish, e.g.
+"Lakshmi akka rendu kilo ponni arisi udhaar"), not in Tamil or Devanagari script.`;
+
+/**
+ * Transcribe and parse one short audio clip in a single Gemini call (used when the browser's own
+ * recognition gives a low-confidence parse). Same shape as sanitize() plus `transcript`.
+ */
+export async function callGeminiAudio({
+  audioBase64, mimeType, customers, items,
+  apiKey = GEMINI_API_KEY, model = GEMINI_MODEL, fetch = globalThis.fetch, timeoutMs = LLM_TIMEOUT_MS,
+}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [
+            { inline_data: { mime_type: String(mimeType || 'audio/webm').split(';')[0].trim(), data: audioBase64 } },
+            { text: buildPrompt('(see the attached audio)', customers, items) + AUDIO_EXTRA },
+          ],
+        }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 768 },
+      }),
+    });
+    if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+    const json = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim());
+    const transcript = typeof json.transcript === 'string' ? json.transcript.trim().slice(0, 500) : '';
+    return { ...sanitize(json), transcript, source: 'gemini-audio' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

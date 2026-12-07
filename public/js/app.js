@@ -7,6 +7,8 @@ import { createEngine } from './engine.js';
 import { parseRules } from './parser.js';
 import { rupees, formatQty, unitLabel } from './numbers.js';
 import { buildBill, waLink } from './whatsapp.js';
+import { createClipRecorder } from './clip.js';
+import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -145,18 +147,120 @@ const TRY = [
 ];
 
 // ------------------------------------------------------------------ voice
+// A short audio clip is recorded with each new spoken command (when Gemini is on). If the browser's
+// transcript parses with low confidence, the clip goes to /api/transcribe-parse instead.
+// clipMode 'concurrent': record alongside recognition. 'retry': this phone cannot share the mic, so
+// a low-confidence command gets "say again" and the next press records a clip only.
+const clip = typeof MediaRecorder !== 'undefined' && navigator.mediaDevices ? createClipRecorder() : null;
+let listenSource = 'earpiece';
+let retryClipNext = false;
+let clipOnly = false; // a retry-mode clip is recording without recognition
+let clipOnlyTimer = null;
+const clipMode = () => store.state.settings.clipMode || 'concurrent';
+const uiLang = () => ({ 'ta-IN': 'ta', 'hi-IN': 'hi' }[store.state.settings.recogLang] || 'en');
+const lowConfidence = (texts) => !texts.some((t) => t && parseRules(t, store.state).confidence >= 0.7);
+
+/** Start listening for a new command (mic button, space bar or earpiece). */
+function startListening(source = 'earpiece') {
+  if (!recognizer || recognizer.active || clipOnly) return;
+  stopSpeaking();
+  beep();
+  autoWindow = false;
+  listenSource = source;
+  if (retryClipNext && clip && llm.on) {
+    retryClipNext = false;
+    clipOnly = true;
+    micState = 'listening'; paintMic();
+    clip.start().then(() => { clipOnlyTimer = setTimeout(stopListening, 7000); })
+      .catch(() => { clipOnly = false; micState = 'idle'; paintMic(); });
+    return;
+  }
+  recognizer.start();
+  if (clip && llm.on && engine.mode === 'idle' && clipMode() === 'concurrent') clip.start().catch(() => {});
+}
+
+function stopListening() {
+  if (clipOnly) {
+    clearTimeout(clipOnlyTimer);
+    clipOnly = false;
+    micState = 'processing'; paintMic();
+    clip.stop().then(async (blob) => {
+      const r = blob ? await transcribeParse(blob) : null;
+      if (r && r.transcript) return run(r.transcript, [], true, listenSource, r);
+      micState = 'idle';
+      showReply({ status: 'error', ...say('sorry', uiLang()) }, true);
+    });
+    return;
+  }
+  if (recognizer && recognizer.active) recognizer.stop();
+}
+
+const isListening = () => clipOnly || Boolean(recognizer && recognizer.active);
+
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Send a clip to Gemini for transcript + parse. Resolves null on any failure (rules stay in charge). */
+async function transcribeParse(blob) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const res = await fetch('/api/transcribe-parse', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        audio: await blobToBase64(blob),
+        mimeType: blob.type,
+        customers: store.state.customers.map((c) => ({ name: c.name, honorific: c.honorific })),
+        items: store.state.items.map((i) => ({ name: i.name, aliases: i.aliases, unit: i.unit })),
+      }),
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const r = await res.json();
+    r.lang = parseRules(r.transcript || '', store.state).lang;
+    return r;
+  } catch { return null; }
+}
+
 const recognizer = createRecognizer({
   getLang: () => store.state.settings.recogLang || 'en-IN',
   onInterim: (t) => { transcript = t; const el = $('#transcript'); if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); } },
-  onFinal: (t, alts) => {
+  onFinal: async (t, alts) => {
     const wasAuto = autoWindow;
     autoWindow = false;
+    const blob = clip && clip.active ? await clip.stop() : null;
     if (!t && wasAuto) { micState = 'idle'; paintMic(); return; } // reply window closed in silence
-    run(t, alts, true);
+    if (!wasAuto && engine.mode === 'idle' && llm.on && lowConfidence([t, ...alts])) {
+      if (blob) {
+        micState = 'processing'; paintMic();
+        const r = await transcribeParse(blob);
+        if (r && r.transcript) return run(r.transcript, [], true, listenSource, r);
+      } else if (clip && clipMode() === 'retry') {
+        retryClipNext = true;
+        micState = 'idle';
+        transcript = t;
+        const lang = parseRules(t || '', store.state).lang || 'en';
+        return showReply({ status: 'error', heard: t, ...say('sorry', lang) }, true);
+      }
+    }
+    run(t, alts, true, listenSource);
   },
   onState: (st) => { micState = st; paintMic(); },
   onError: (err) => {
     micState = 'idle'; paintMic();
+    if (err === 'audio-capture' && clip && clip.active) {
+      // This phone cannot record and recognise at once: switch to retry mode for good.
+      clip.abort();
+      store.setSetting('clipMode', 'retry');
+      showReply({ status: 'error', ...say('micBusy', uiLang()) }, true);
+      return;
+    }
     const msg = err === 'not-allowed' ? 'Microphone permission was denied. Allow it in the browser, or type below.'
       : err === 'network' ? 'Speech recognition needs internet. Type below meanwhile.' : `Mic error: ${err}`;
     showReply({ status: 'error', text: msg, en: msg, lang: 'en' }, false);
@@ -175,8 +279,9 @@ function paintMic() {
  * Handle one utterance or typed command. `source` says how it arrived (earpiece | wispr | typed | chip);
  * the on-screen mic counts as 'earpiece' (the built-in speech mode).
  */
-async function run(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed') {
+async function run(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null) {
   if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
+  if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
   transcript = text;
   let input = text;
   // If the top guess makes no sense, try the recogniser's other guesses before giving up.
@@ -186,7 +291,7 @@ async function run(text, alts = [], fromMic = false, source = fromMic ? 'earpiec
   }
   micState = 'processing'; paintMic();
   if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
-  const reply = await engine.handle(input, { source });
+  const reply = await engine.handle(input, parsed ? { source, parsed } : { source });
   micState = 'idle';
   reply.heard = input;
   showReply(reply, true);
@@ -218,20 +323,18 @@ function bindMic() {
   const start = (e) => {
     e.preventDefault();
     stopSpeaking();
-    if (recognizer.active) {
-      if (toggleMode) { toggleMode = false; recognizer.stop(); }
+    if (isListening()) {
+      if (toggleMode) { toggleMode = false; stopListening(); }
       return;
     }
     downAt = Date.now();
-    autoWindow = false;
-    beep();
-    recognizer.start();
+    startListening('earpiece');
   };
   const end = (e) => {
     e.preventDefault();
-    if (!recognizer.active || toggleMode) return;
-    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (recognizer.active && toggleMode) { toggleMode = false; recognizer.stop(); } }, 9000); return; }
-    recognizer.stop();
+    if (!isListening() || toggleMode) return;
+    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (isListening() && toggleMode) { toggleMode = false; stopListening(); } }, 9000); return; }
+    stopListening();
   };
   mic.addEventListener('pointerdown', start);
   mic.addEventListener('pointerup', end);
@@ -243,12 +346,12 @@ function bindMic() {
 document.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || e.repeat || tab !== 'home' || !recognizer) return;
   if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
-  e.preventDefault(); stopSpeaking(); beep(); recognizer.start();
+  e.preventDefault(); startListening('earpiece');
 });
 document.addEventListener('keyup', (e) => {
-  if (e.code !== 'Space' || !recognizer || !recognizer.active) return;
+  if (e.code !== 'Space' || !isListening()) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-  e.preventDefault(); recognizer.stop();
+  e.preventDefault(); stopListening();
 });
 
 // ------------------------------------------------------------------ home
@@ -584,6 +687,7 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   if (!b) return;
   tab = b.dataset.tab; detailId = null;
   if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
+  if (clip && clip.active) { clip.abort(); clipOnly = false; micState = 'idle'; }
   render();
 });
 

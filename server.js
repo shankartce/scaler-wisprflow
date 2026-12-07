@@ -6,13 +6,15 @@
 //                        503 { error: "key not set" } when GEMINI_API_KEY is empty;
 //                        the browser then uses its built-in rule-based parser.
 //   POST /api/login   -> shop code + PIN sign-in (503 when Supabase is not configured)
+//   POST /api/transcribe-parse -> { audio (base64), mimeType, customers, items } → parse + transcript
+//                        (503 no key, 413 over 1.5 MB, 502 Gemini failure)
 //   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
 
 import http from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { send, readBody, serveStatic } from './server/http.js';
-import { LLM_ON, GEMINI_MODEL, callGemini } from './server/gemini.js';
+import { LLM_ON, GEMINI_MODEL, callGemini, callGeminiAudio } from './server/gemini.js';
 import { createSupabase, supabaseConfigured } from './server/supabase.js';
 import { createLimiter, createLoginHandler } from './server/auth.js';
 
@@ -50,6 +52,22 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, parsed);
       } catch (err) {
         console.warn('[parse] Gemini failed, client will fall back to rules:', err.message);
+        return send(res, 502, { error: 'llm failed', detail: err.message });
+      }
+    }
+    if (pathname === '/api/transcribe-parse') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      if (!LLM_ON) return send(res, 503, { error: 'key not set' });
+      if (Number(req.headers['content-length']) > 1_500_000) return send(res, 413, { error: 'clip too large' }, { connection: 'close' });
+      let body;
+      try { body = await readJson(req, 1_500_000); } catch { return send(res, 413, { error: 'clip too large' }); }
+      if (!body || typeof body.audio !== 'string' || !body.audio) return send(res, 400, { error: 'audio required' });
+      try {
+        return send(res, 200, await callGeminiAudio({
+          audioBase64: body.audio, mimeType: body.mimeType, customers: body.customers, items: body.items,
+        }));
+      } catch (err) {
+        console.warn('[transcribe-parse] Gemini failed:', err.message);
         return send(res, 502, { error: 'llm failed', detail: err.message });
       }
     }

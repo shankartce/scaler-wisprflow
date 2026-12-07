@@ -35,6 +35,11 @@ const T = {
     ta: 'மன்னிக்கவும், மீண்டும் சொல்லுங்கள்?',
     hi: 'माफ़ कीजिए, फिर से बोलिए?',
   },
+  micBusy: {
+    en: 'The mic was busy. Press and say it again.',
+    ta: 'மைக் பிஸியாக இருந்தது. மீண்டும் அழுத்திச் சொல்லுங்கள்.',
+    hi: 'माइक व्यस्त था. फिर से दबाकर बोलिए.',
+  },
   sorryEdit: {
     en: 'Sorry, I did not get that. Fix the text or tap a suggestion.',
     ta: 'புரியவில்லை. எழுத்தைத் திருத்துங்கள் அல்லது தட்டுங்கள்.',
