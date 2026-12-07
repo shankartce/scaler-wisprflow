@@ -182,8 +182,13 @@ export function createStore(opts = {}) {
         .reduce((s, e) => s + e.amount, 0);
     },
 
+    /** The most recently recorded live entry (including a back-dated opening balance), for "cancel last entry". */
     lastEntry() {
-      return store.recentEntries(1)[0] || null;
+      let last = null;
+      for (const e of state.entries) {
+        if (live(e) && (!last || (e.updatedAt ?? e.ts) >= (last.updatedAt ?? last.ts))) last = e;
+      }
+      return last;
     },
 
     addEntry({ customerId, type, items = [], amount, method, ts, source, outcome, transcript, confidence, parser, note }) {

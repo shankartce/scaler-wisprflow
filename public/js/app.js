@@ -10,6 +10,7 @@ import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js'
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
+import { importContacts, loadStarterItems } from './onboarding.js';
 import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
@@ -380,6 +381,55 @@ document.addEventListener('keyup', (e) => {
   e.preventDefault(); stopListening();
 });
 
+// ------------------------------------------------------------------ setup (pilot shops start empty)
+const contactsSupported = () => 'contacts' in navigator && 'select' in navigator.contacts;
+
+async function pickContacts() {
+  const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+  return importContacts(store, picked);
+}
+
+async function addStarterList() {
+  const res = await fetch('/data/starter-items.json');
+  return loadStarterItems(store, await res.json());
+}
+
+function setupCard() {
+  if (store.mode !== 'pilot' || store.state.settings.onboarded) return '';
+  const nc = store.state.customers.length;
+  const ni = store.state.items.length;
+  return `<section class="reply" id="setup"><span class="state">Set up your shop</span>
+    <p class="main">Three quick steps. You can also do them later from Settings.</p>
+    <div class="actions">
+      ${contactsSupported() ? `<button class="btn" id="setup-contacts">1. Pick customers from contacts${nc ? ` (${nc})` : ''}</button>` : ''}
+      <button class="btn ${ni ? 'secondary' : ''}" id="setup-items">${contactsSupported() ? '2' : '1'}. Add starter item list${ni ? ` (${ni})` : ''}</button>
+    </div>
+    <p class="note">Old dues: say "<b>Lakshmi akka old balance 1700</b>" and then when it is from ("12 November" or "3 maasam munnaadi").
+      Prices: the first time an item is used, BolKhata asks its price once.</p>
+    <p class="note" id="setup-msg"></p>
+    <div class="actions"><button class="btn secondary" id="setup-done">Done with setup</button></div>
+  </section>`;
+}
+
+function bindSetup(rerender) {
+  const msg = () => $('#setup-msg');
+  $('#setup-contacts')?.addEventListener('click', async () => {
+    try {
+      const r = await pickContacts();
+      rerender();
+      if (msg()) msg().textContent = `Added ${r.added} customer(s)${r.skipped ? `, skipped ${r.skipped} (already saved or no name)` : ''}.`;
+    } catch { if (msg()) msg().textContent = 'Contacts were not shared.'; }
+  });
+  $('#setup-items')?.addEventListener('click', async () => {
+    try {
+      const r = await addStarterList();
+      rerender();
+      if (msg()) msg().textContent = `Added ${r.added} items without prices.`;
+    } catch { if (msg()) msg().textContent = 'Could not load the starter list. Try again when online.'; }
+  });
+  $('#setup-done')?.addEventListener('click', () => { store.setSetting('onboarded', true); rerender(); });
+}
+
 // ------------------------------------------------------------------ home
 function replyCard(r) {
   if (!r) {
@@ -439,6 +489,7 @@ function renderHome() {
   const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
   const noMic = !speechSupported;
   $('#view').innerHTML = `
+    ${setupCard()}
     ${replyCard(lastReply)}
     ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
     <div class="mic-wrap">
@@ -462,6 +513,7 @@ function renderHome() {
   bindMic();
   paintMic();
   $('#shopday')?.addEventListener('click', toggleShopDay);
+  bindSetup(renderHome);
   // Dictated text (Wispr Flow) submits itself after 700 ms of quiet; typed text waits for Enter / Go.
   if (dictationWatcher) dictationWatcher.dispose();
   dictationWatcher = createDictationWatcher({
@@ -635,14 +687,15 @@ function renderPrices() {
   const units = ['kg', 'litre', 'packet', 'piece'];
   $('#view').innerHTML = `
     <h2>Price list</h2>
+    ${store.state.items.some((i) => i.priceStatus === 'unconfirmed') ? `<p class="note">${store.state.items.filter((i) => i.priceStatus === 'unconfirmed').length} item(s) have no price yet. Fill them here, or BolKhata asks the first time each is used.</p>` : ''}
     <p class="note">Aliases are the words people actually say: Tamil, Hindi, English or brand names. Changes save instantly.</p>
     <div class="list" id="prices">${store.state.items.map((it) => `
       <div class="price-row" data-id="${esc(it.id)}">
         <input class="name" data-f="name" value="${esc(it.name)}" aria-label="Item name">
-        <input data-f="price" type="number" min="0" step="0.5" value="${esc(it.price)}" aria-label="Price">
+        <input data-f="price" type="number" min="0" step="0.5" value="${esc(it.price)}" placeholder="price?" aria-label="Price">
         <input class="aliases" data-f="aliases" value="${esc((it.aliases || []).join(', '))}" aria-label="Aliases" placeholder="aliases, comma separated">
         <div class="meta"><select data-f="unit" aria-label="Unit">${units.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
-          <span class="note">₹${esc(it.price)} per ${esc(it.unit)}</span>
+          <span class="note">${it.priceStatus === 'unconfirmed' ? `<b>price not set</b> · per ${esc(it.unit)}` : `₹${esc(it.price)} per ${esc(it.unit)}`}</span>
           <button class="btn danger small" data-del="${esc(it.id)}" aria-label="Delete ${esc(it.name)}">Delete</button></div>
       </div>`).join('')}</div>
     <h2>Add item</h2>
@@ -658,7 +711,12 @@ function renderPrices() {
     const f = e.target.dataset.f;
     if (!row || !f) return;
     let v = e.target.value;
-    if (f === 'price') v = Number(v) || 0;
+    if (f === 'price') {
+      const p = Number(v);
+      if (p > 0) store.confirmPrice(row.dataset.id, p);
+      renderPrices();
+      return;
+    }
     if (f === 'aliases') v = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
     store.updateItem(row.dataset.id, { [f]: v });
     renderPrices();
@@ -744,7 +802,10 @@ const LOGIN_ERRORS = {
 function shopCard() {
   if (store.mode === 'pilot') {
     const pending = sync ? sync.status.pending : 0;
-    return `<h2>Shop</h2><div class="list" style="padding:14px">
+    return `<h2>Setup</h2><div class="list" style="padding:14px">
+      <div class="actions">${contactsSupported() ? '<button class="btn secondary" id="setup-contacts">Pick customers from contacts</button>' : ''}
+      <button class="btn secondary" id="setup-items">Add starter item list</button></div><p class="note" id="setup-msg"></p></div>
+      <h2>Shop</h2><div class="list" style="padding:14px">
       <p class="note">Signed in as a pilot shop. ${pending ? `${pending} change(s) waiting to sync.` : 'Everything is synced.'}</p>
       <div class="actions"><button class="btn secondary" id="s-sync">Sync now</button><button class="btn secondary" id="s-logout">Sign out</button></div></div>`;
   }
@@ -759,6 +820,7 @@ function shopCard() {
 }
 
 function bindShopCard() {
+  bindSetup(renderSettings);
   $('#s-login')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = $('#s-login-msg');

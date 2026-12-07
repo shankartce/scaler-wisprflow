@@ -9,6 +9,7 @@ import { resolveCustomer, resolveItem, rankCustomers, rankItems, tokens, HONORIF
 import { extractDigits, UNIT_WORDS, rupees } from './numbers.js';
 import { say, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
+import { parseSpokenDate, formatSpokenDate } from './dates.js';
 
 export const LARGE_AMOUNT = 3000;
 export const MIN_CONFIDENCE = 0.7;
@@ -21,7 +22,7 @@ const ORDINALS = [
 const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
   .map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
-export function createEngine({ store, parse } = {}) {
+export function createEngine({ store, parse, now = Date.now } = {}) {
   const rules = (text) => parseRules(text, store.state);
   const parseFn = parse || (async (text) => rules(text));
 
@@ -103,7 +104,7 @@ export function createEngine({ store, parse } = {}) {
   }
 
   function computeDraft(d) {
-    if (d.kind === 'payment') return { lines: [], total: Number(d.amount) };
+    if (d.kind === 'payment' || d.kind === 'opening') return { lines: [], total: Number(d.amount) };
     const lines = d.lines.map((l) => priceLine(l, store.item(l.itemId)));
     if (!lines.length && d.amount != null) {
       lines.push({ itemId: null, name: 'Items', qty: 1, unit: '', price: Number(d.amount), amount: Math.round(Number(d.amount)) });
@@ -124,7 +125,7 @@ export function createEngine({ store, parse } = {}) {
         s.mode = 'choose'; s.options = r.options.slice(0, 3); markCorrected();
         return withPrefix(prefix, reply('pending', 'which', { a: name(s.options[0]), b: name(s.options[1]) },
           { chips: s.options.map((c) => ({ from: null, to: name(c), replaceAll: true })) }));
-      } else if (r.status === 'unknown' && d.kind === 'credit') {
+      } else if (r.status === 'unknown' && (d.kind === 'credit' || d.kind === 'opening')) {
         s.mode = 'newCustomer'; d.newName = r.name;
         return withPrefix(prefix, reply('pending', 'newCustomer', { name: r.name }));
       } else {
@@ -159,6 +160,16 @@ export function createEngine({ store, parse } = {}) {
         return withPrefix(prefix, reply('pending', 'askItems', { name: name(d.customer) }));
       }
     }
+    if (d.kind === 'opening') {
+      if (d.amount == null || !(Number(d.amount) > 0)) {
+        s.mode = 'askAmount'; markCorrected();
+        return withPrefix(prefix, reply('pending', 'askOpeningAmount', { name: name(d.customer) }));
+      }
+      if (d.ts == null) {
+        s.mode = 'askOpeningDate'; s.tries = 0;
+        return withPrefix(prefix, reply('pending', 'askOpeningDate', { name: name(d.customer) }));
+      }
+    }
     if (d.kind === 'payment' && (d.amount == null || !(Number(d.amount) > 0))) {
       s.mode = 'askAmount'; markCorrected();
       return withPrefix(prefix, reply('pending', 'askAmount', { name: name(d.customer) }));
@@ -169,6 +180,11 @@ export function createEngine({ store, parse } = {}) {
     d.computed = { lines, total };
     const bal = store.balance(d.customer.id);
     s.mode = 'confirm';
+    if (d.kind === 'opening') {
+      return withPrefix(prefix, reply('pending', 'openingReadback', {
+        name: name(d.customer), amount: total, date: formatSpokenDate(d.ts, lang, now()), total: bal + total,
+      }, { draft: preview() }));
+    }
     if (d.kind === 'payment') {
       return withPrefix(prefix, reply('pending', 'paymentReadback',
         { name: name(d.customer), amount: total, total: bal - total }, { draft: preview() }));
@@ -193,6 +209,7 @@ export function createEngine({ store, parse } = {}) {
     const t = d.track || {};
     const entry = store.addEntry({
       customerId: d.customer.id, type: d.kind, items: lines, amount: total, method: d.method,
+      ...(d.kind === 'opening' ? { ts: d.ts } : {}),
       source: t.source, outcome: t.corrected ? 'corrected' : 'first_time',
       transcript: t.transcript, confidence: t.confidence, parser: t.parser,
     });
@@ -286,6 +303,10 @@ export function createEngine({ store, parse } = {}) {
         failures = 0;
         return proceed();
       }
+      case 'opening':
+        s.draft = { kind: 'opening', customerPhrase: parsed.customer, amount: parsed.amount ?? null, ts: null, track: track(parsed, text) };
+        failures = 0;
+        return proceed();
       case 'payment':
         s.draft = { kind: 'payment', customerPhrase: parsed.customer, amount: parsed.amount, method: parsed.method || 'cash', track: track(parsed, text) };
         failures = 0;
@@ -357,7 +378,11 @@ export function createEngine({ store, parse } = {}) {
           return commit();
         }
         if (quick.intent === 'deny') { markCorrected(); return reply('pending', 'askChange', {}, { draft: preview() }); }
-        if (quick.intent === 'number' && s.draft.kind === 'payment') { s.draft.amount = quick.amount; return proceed(); }
+        if (s.draft.kind === 'opening') {
+          const ts = parseSpokenDate(text, now());
+          if (ts != null) { markCorrected(); s.draft.ts = ts; return proceed(); }
+        }
+        if (quick.intent === 'number' && (s.draft.kind === 'payment' || s.draft.kind === 'opening')) { markCorrected(); s.draft.amount = quick.amount; return proceed(); }
         const p = quick.intent === 'correction' || quick.intent === 'credit' || quick.intent === 'payment' ? quick : await parseFn(text);
         if (p.customer && (p.intent === 'credit' || p.intent === 'payment')) {
           const r = resolveCustomer(p.customer, store.state.customers);
@@ -421,6 +446,17 @@ export function createEngine({ store, parse } = {}) {
         line.itemId = it.id;
         s.priceLine = null;
         return proceed(say('priceSaved', lang, { item: it.name, price: it.price, unit: unit === 'kg' ? 'kilo' : unit }));
+      }
+      case 'askOpeningDate': {
+        let ts = parseSpokenDate(text, now());
+        if (ts == null && s.tries < 1) {
+          s.tries++; markCorrected();
+          return reply('pending', 'askOpeningDate', { name: name(s.draft.customer) });
+        }
+        let prefix = null;
+        if (ts == null) { ts = now(); prefix = say('dateDefaulted', lang); }
+        s.draft.ts = ts;
+        return proceed(prefix);
       }
       case 'askCustomer': {
         const phrase = quick.customer || text;

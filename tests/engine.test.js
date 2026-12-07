@@ -267,3 +267,72 @@ test('a correction adding an unconfirmed item still asks its price', async () =>
   assert.doesNotMatch(r.en, /NaN/);
   assert.match(r.en, /Price for Sugar/);
 });
+
+// ---------------------------------------------------------------- opening balances (pilot onboarding)
+test('opening balance by voice: asks the date, reads back, saves a dated opening entry', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  const before = store.balance('c1');
+  let r = await engine.handle('Lakshmi akka old balance 1700', { source: 'earpiece' });
+  assert.equal(r.status, 'pending');
+  assert.equal(engine.mode, 'askOpeningDate');
+  assert.match(r.en, /Since when/);
+  r = await engine.handle('12 November');
+  assert.equal(engine.mode, 'confirm');
+  assert.match(r.en, /old balance ₹1,700 from 12 November/);
+  r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  const e = store.lastEntry();
+  assert.equal(e.type, 'opening');
+  assert.equal(e.amount, 1700);
+  assert.equal(new Date(e.ts + 330 * 60000).toISOString().slice(5, 10), '11-12');
+  assert.equal(e.source, 'earpiece');
+  assert.equal(e.outcome, 'first_time');
+  assert.equal(store.balance('c1'), before + 1700);
+});
+
+test('opening balance: unclear date re-asks once, then uses today with a warning', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  await engine.handle('Ravi pazhaya baaki 500');
+  let r = await engine.handle('blah');
+  assert.equal(engine.mode, 'askOpeningDate');
+  r = await engine.handle('blah blah');
+  assert.equal(engine.mode, 'confirm');
+  assert.match(r.en, /used today/);
+  r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  assert.equal(store.lastEntry().outcome, 'corrected', 're-asking counts as not first time');
+});
+
+test('opening balance over ₹3000 needs the second confirmation', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  await engine.handle('Fatima didi purana baki 4500');
+  await engine.handle('2 mahine pehle');
+  let r = await engine.handle('haan');
+  assert.equal(engine.mode, 'large');
+  r = await engine.handle('haan');
+  assert.equal(r.status, 'saved');
+  assert.equal(store.lastEntry().amount, 4500);
+});
+
+test('"cancel last entry" undoes a just-recorded opening balance', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} } });
+  const engine = createEngine({ store });
+  const before = store.balance('c3');
+  await engine.handle('Ravi anna old balance 800');
+  await engine.handle('10 days ago');
+  await engine.handle('sari');
+  assert.equal(store.balance('c3'), before + 800);
+  await engine.handle('Cancel last entry');
+  const r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  assert.equal(store.balance('c3'), before);
+});

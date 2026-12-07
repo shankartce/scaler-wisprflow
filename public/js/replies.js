@@ -40,6 +40,26 @@ const T = {
     ta: 'இயர்பீஸ் தயார். பட்டனை அழுத்திப் பேசுங்கள்.',
     hi: 'ईयरपीस तैयार. बटन दबाकर बोलिए.',
   },
+  askOpeningDate: {
+    en: 'Since when has {name} owed this? Say a date or how long ago.',
+    ta: '{name} இந்த பாக்கி எப்போதிலிருந்து? தேதி அல்லது எத்தனை நாள் முன்பு என்று சொல்லுங்கள்.',
+    hi: '{name} का यह बाकी कब से है? तारीख या कितने दिन पहले, बताइए.',
+  },
+  askOpeningAmount: {
+    en: "How much is {name}'s old balance?",
+    ta: '{name} பழைய பாக்கி எவ்வளவு?',
+    hi: '{name} का पुराना बाकी कितना है?',
+  },
+  openingReadback: {
+    en: '{name}, old balance {amount} from {date}. Total due {total}. Correct?',
+    ta: '{name}, பழைய பாக்கி {amount}, {date} முதல். மொத்த பாக்கி {total}. சரியா?',
+    hi: '{name}, पुराना बाकी {amount}, {date} से. कुल बाकी {total}. ठीक है?',
+  },
+  dateDefaulted: {
+    en: 'I did not get the date, so I used today.',
+    ta: 'தேதி புரியவில்லை, இன்றைய தேதியை வைத்தேன்.',
+    hi: 'तारीख समझ नहीं आई, आज की तारीख रखी.',
+  },
   micBusy: {
     en: 'The mic was busy. Press and say it again.',
     ta: 'மைக் பிஸியாக இருந்தது. மீண்டும் அழுத்திச் சொல்லுங்கள்.',

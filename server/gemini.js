@@ -5,7 +5,7 @@ export const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').tri
 export const LLM_TIMEOUT_MS = 6000;
 export const LLM_ON = GEMINI_API_KEY.length > 0 && !/your-gemini-api-key/i.test(GEMINI_API_KEY);
 
-export const INTENTS = ['credit', 'payment', 'query', 'undo', 'reminder', 'confirm', 'deny', 'cancel', 'correction', 'name', 'number', 'unknown'];
+export const INTENTS = ['credit', 'payment', 'opening', 'query', 'undo', 'reminder', 'confirm', 'deny', 'cancel', 'correction', 'name', 'number', 'unknown'];
 export const UNITS = ['kg', 'g', 'litre', 'ml', 'packet', 'piece', 'dozen'];
 
 export function buildPrompt(transcript, customers, items) {
@@ -33,6 +33,7 @@ Return ONLY a JSON object with these keys:
  "confidence": 0 to 1}
 
 Intent guide: credit = items/amount given on credit ("udhaar", "kadan", "likh do", or just items for a customer);
+opening = an old balance from before BolKhata ("old balance", "pazhaya baaki", "purana baki"), amount = that balance;
 payment = customer paid ("paid", "kuduthaan", "diya", "jama"); query = balances ("evvalavu baaki", "kitna baaki",
 "who owes more than 2000"); undo = cancel/delete the last entry ("last entry delete pannu");
 reminder = send WhatsApp reminder/bill; confirm = yes/sari/haan/ok; deny = no/illa/nahi;
