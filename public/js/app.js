@@ -10,6 +10,7 @@ import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js'
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
+import { createSerial } from './serial.js';
 import { importContacts, loadStarterItems } from './onboarding.js';
 import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
@@ -83,8 +84,13 @@ function paintSync() {
   b.hidden = store.mode !== 'pilot';
   const pending = sync ? sync.status.pending : 0;
   const offline = !navigator.onLine || (syncStatus && syncStatus.lastError);
-  b.textContent = pending > 0 ? `${pending} waiting` : offline ? 'offline' : 'synced';
-  b.classList.toggle('on', pending === 0 && !offline);
+  const expired = syncStatus && syncStatus.authExpired;
+  const rejected = syncStatus ? syncStatus.rejected || 0 : 0;
+  b.textContent = expired ? 'sign in again' : pending > 0 ? `${pending} waiting` : offline ? 'offline' : rejected ? `${rejected} not synced` : 'synced';
+  b.title = expired ? 'Your shop sign-in expired. Settings → Shop sign-in (entries are kept on this phone).'
+    : rejected ? 'Some entries were refused by the server. They are kept on this phone; tell field staff.' : 'Sync';
+  b.classList.toggle('on', pending === 0 && !offline && !expired && !rejected);
+  b.onclick = expired ? () => document.querySelector('.tabs button[data-tab="settings"]')?.click() : null;
 }
 
 let llm = { on: false, model: null };
@@ -305,7 +311,13 @@ function paintMic() {
  * Handle one utterance or typed command. `source` says how it arrived (earpiece | wispr | typed | chip);
  * the on-screen mic counts as 'earpiece' (the built-in speech mode).
  */
-async function run(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null) {
+const serial = createSerial();
+/** Commands are queued: one finishes (reply shown) before the next one starts. */
+function run(...args) {
+  return serial(() => runNow(...args));
+}
+
+async function runNow(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null) {
   if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
   if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
   transcript = text;
@@ -485,6 +497,8 @@ let lastSource = null;
 function renderHome() {
   // Keep the command box focused across re-renders in Wispr mode, so its bubble stays available.
   const keepFocus = document.activeElement?.id === 'typein' || lastSource === 'wispr';
+  // Text dictated or typed while the previous command was being handled survives the re-render.
+  const resume = dictationWatcher ? dictationWatcher.snapshot() : null;
   const recent = store.recentEntries(5);
   const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
   const noMic = !speechSupported;
@@ -520,6 +534,7 @@ function renderHome() {
     input: $('#typein'),
     onSubmit: (text, source) => run(text, [], false, source),
     pollMs: 250,
+    resume,
   });
   $('#typeform').addEventListener('submit', (e) => {
     e.preventDefault();

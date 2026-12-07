@@ -13,11 +13,13 @@ export function createDictationWatcher({
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => clearTimeout(id),
   pollMs = 0,
+  resume = null, // snapshot() of the watcher this one replaces (the screen re-rendered the box)
 }) {
   let lastKey = -Infinity;
+  if (resume && resume.value) input.value = resume.value;
   let lastSeen = input.value;
   let timer = null;
-  let dictated = false; // some of the current text came from dictation
+  let dictated = Boolean(resume && resume.dictated); // some of the current text came from dictation
   let poller = null;
 
   const cancel = () => { if (timer != null) clearTimer(timer); timer = null; };
@@ -68,8 +70,12 @@ export function createDictationWatcher({
     }, pollMs);
   }
 
+  if (resume && resume.pending && input.value.trim()) dictation(); // restart the quiet timer
+
   return {
     submit: () => submit(),
+    /** Text in the box and whether it is waiting to auto-submit, to carry across a re-render. */
+    snapshot: () => ({ value: input.value, dictated, pending: timer != null }),
     dispose() {
       cancel();
       if (poller) clearInterval(poller);

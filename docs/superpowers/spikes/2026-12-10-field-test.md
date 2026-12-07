@@ -73,3 +73,16 @@ Listen to every reply in Tamil (Settings → recognition ta-IN). Note any phrasi
 | Reply | What it said | Better wording |
 |---|---|---|
 | | | |
+
+## 7. Supabase checks (when the project is set up, Task 4)
+Done by Claude with the Supabase tools after the migration is applied, and listed here so nothing is skipped:
+
+| # | Check | Expected | Result |
+|---|---|---|---|
+| 1 | Auth settings: **disable email sign-ups** | nobody can register `<code>@shops.bolkhata.app` before staff create the shop | |
+| 2 | As a shop user, PATCH an entry's `amount`, or set `voided_at` back to null on a voided entry | the row is unchanged (append-only trigger) | |
+| 3 | Insert a row with another shop's `shop_id` | refused by RLS | |
+| 4 | Insert an item with `price_status = 'confirmed'` and price 0 or null | refused (check constraint) | |
+| 5 | Any write | `synced_at` is set to the server time | |
+| 6 | 5 wrong PINs for one code, then the right PIN | 429; rows in `login_failures` | |
+| 7 | Security and performance advisors | no errors | |

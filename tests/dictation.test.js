@@ -125,3 +125,33 @@ test('keyboard composition (suggestion taps) counts as typing, not dictation', (
   mock.timers.tick(2000);
   assert.equal(calls.length, 0);
 });
+
+test('text in the box survives a screen re-render: dictation still auto-submits once, as wispr', (t) => {
+  t.after(() => mock.timers.reset());
+  const { input, calls, w } = setup();
+  type(input, 'Ravi 500 kuduthaan'); // dictated while the previous command was still "Thinking…"
+  mock.timers.tick(300);
+  const snap = w.snapshot();
+  w.dispose();
+  const fresh = new FakeInput(); // renderHome() replaced the box
+  createDictationWatcher({ input: fresh, onSubmit: (text, source) => calls.push({ text, source }), resume: snap });
+  assert.equal(fresh.value, 'Ravi 500 kuduthaan');
+  mock.timers.tick(700);
+  assert.deepEqual(calls, [{ text: 'Ravi 500 kuduthaan', source: 'wispr' }]);
+  assert.equal(fresh.value, '');
+});
+
+test('typed text survives a re-render and still waits for Enter', (t) => {
+  t.after(() => mock.timers.reset());
+  const { input, calls, w } = setup();
+  key(input); type(input, 'Ravi 5');
+  const snap = w.snapshot();
+  w.dispose();
+  const fresh = new FakeInput();
+  createDictationWatcher({ input: fresh, onSubmit: (text, source) => calls.push({ text, source }), resume: snap, pollMs: 250 });
+  assert.equal(fresh.value, 'Ravi 5');
+  mock.timers.tick(5000);
+  assert.equal(calls.length, 0, 'the restored value is not mistaken for dictation');
+  key(fresh, 'Enter', 13);
+  assert.deepEqual(calls, [{ text: 'Ravi 5', source: 'typed' }]);
+});
