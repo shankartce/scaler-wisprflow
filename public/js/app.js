@@ -1,15 +1,97 @@
 // BolKhata UI: five screens, push-to-talk mic, spoken read-back, colour-coded reply card.
 
-import { createStore } from './data.js';
+import { createStore, localBackend } from './data.js';
+import { loadSession, saveSession, login, refreshIfNeeded, logout } from './session.js';
+import { createSync, createOutbox, supabaseRemote } from './sync.js';
 import { createEngine } from './engine.js';
 import { parseRules } from './parser.js';
 import { rupees, formatQty, unitLabel } from './numbers.js';
-import { buildBill, waLink } from './whatsapp.js';
+import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js';
+import { createClipRecorder } from './clip.js';
+import { createEarpieceTrigger } from './earpiece.js';
+import { createDictationWatcher } from './dictation.js';
+import { createSerial } from './serial.js';
+import { importContacts, loadStarterItems } from './onboarding.js';
+import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
-const store = createStore();
-if (!store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
+// ------------------------------------------------------------------ boot
+// No session → the public demo (seeded data in this browser). A shop session → pilot mode: an
+// empty per-shop store on this phone, synced to Supabase in the background through an outbox.
+function deviceId() {
+  let id = null;
+  try { id = localStorage.getItem('bolkhata.device'); } catch { /* no storage */ }
+  if (!id) {
+    id = crypto.randomUUID();
+    try { localStorage.setItem('bolkhata.device', id); } catch { /* keep in memory */ }
+  }
+  return id;
+}
+
+let session = loadSession(localStorage);
+const store = session
+  ? createStore({ mode: 'pilot', shopId: session.shopId, deviceId: deviceId(), backend: localBackend('bolkhata.pilot.' + session.shopId) })
+  : createStore();
+if (store.mode === 'demo' && !store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
 if (store.state.settings.autoListen == null) store.state.settings.autoListen = true;
+
+let sync = null;
+let syncStatus = null;
+if (store.mode === 'pilot') {
+  // The outbox subscribes now, so nothing written before the server config arrives is missed.
+  let remoteImpl = null;
+  const notReady = () => Promise.reject(new Error('offline'));
+  const remote = {
+    upsert: (t, rows) => (remoteImpl ? remoteImpl.upsert(t, rows) : notReady()),
+    since: (t, after) => (remoteImpl ? remoteImpl.since(t, after) : notReady()),
+  };
+  sync = createSync({
+    store, remote,
+    outbox: createOutbox(localBackend('bolkhata.outbox.' + session.shopId)),
+    cursor: localBackend('bolkhata.cursor.' + session.shopId),
+    onStatus: (st) => { syncStatus = st; paintSync(); },
+  });
+  store.addEvent({ type: 'app_open' });
+  loadConfig().then((cfg) => {
+    if (!cfg.supabaseUrl) return;
+    const getToken = async () => {
+      session = await refreshIfNeeded(session, { supabaseUrl: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey });
+      saveSession(localStorage, session);
+      return session.accessToken;
+    };
+    remoteImpl = supabaseRemote({ url: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey, getToken });
+    sync.start();
+  });
+  window.addEventListener('online', () => sync.syncNow());
+  window.addEventListener('offline', paintSync);
+}
+
+/** Server config (Supabase URL + anon key), cached so a pilot phone can boot offline. */
+async function loadConfig() {
+  try {
+    const res = await fetch('/api/config');
+    const cfg = await res.json();
+    localStorage.setItem('bolkhata.config', JSON.stringify(cfg));
+    return cfg;
+  } catch {
+    try { return JSON.parse(localStorage.getItem('bolkhata.config') || '{}'); } catch { return {}; }
+  }
+}
+
+function paintSync() {
+  const b = document.getElementById('sync-badge');
+  if (!b) return;
+  b.hidden = store.mode !== 'pilot';
+  const pending = sync ? sync.status.pending : 0;
+  const offline = !navigator.onLine || (syncStatus && syncStatus.lastError);
+  const expired = syncStatus && syncStatus.authExpired;
+  const rejected = syncStatus ? syncStatus.rejected || 0 : 0;
+  b.textContent = expired ? 'sign in again' : pending > 0 ? `${pending} waiting` : offline ? 'offline' : rejected ? `${rejected} not synced` : 'synced';
+  b.title = expired ? 'Your shop sign-in expired. Settings → Shop sign-in (entries are kept on this phone).'
+    : rejected ? 'Some entries were refused by the server. They are kept on this phone; tell field staff.' : 'Sync';
+  b.classList.toggle('on', pending === 0 && !offline && !expired && !rejected);
+  b.onclick = expired ? () => document.querySelector('.tabs button[data-tab="settings"]')?.click() : null;
+}
 
 let llm = { on: false, model: null };
 
@@ -57,6 +139,7 @@ let detailId = null;
 let lastReply = null;
 let transcript = '';
 let micState = 'idle';
+let dictationWatcher = null;
 let autoWindow = false; // true while the mic is open only for a short "sari / no" reply
 
 const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
@@ -74,18 +157,142 @@ const TRY = [
 ];
 
 // ------------------------------------------------------------------ voice
+// A short audio clip is recorded with each new spoken command (when Gemini is on). If the browser's
+// transcript parses with low confidence, the clip goes to /api/transcribe-parse instead.
+// clipMode 'concurrent': record alongside recognition. 'retry': this phone cannot share the mic, so
+// a low-confidence command gets "say again" and the next press records a clip only.
+const clip = typeof MediaRecorder !== 'undefined' && navigator.mediaDevices ? createClipRecorder() : null;
+let listenSource = 'earpiece';
+let retryClipNext = false;
+let clipOnly = false; // a retry-mode clip is recording without recognition
+let clipOnlyTimer = null;
+const clipMode = () => store.state.settings.clipMode || 'concurrent';
+const uiLang = () => ({ 'ta-IN': 'ta', 'hi-IN': 'hi' }[store.state.settings.recogLang] || 'en');
+const lowConfidence = (texts) => !texts.some((t) => t && parseRules(t, store.state).confidence >= 0.7);
+
+/** Start listening for a new command (mic button, space bar or earpiece). */
+function startListening(source = 'earpiece') {
+  if (!recognizer || recognizer.active || clipOnly) return;
+  stopSpeaking();
+  beep();
+  autoWindow = false;
+  listenSource = source;
+  if (retryClipNext && clip && llm.on) {
+    retryClipNext = false;
+    clipOnly = true;
+    micState = 'listening'; paintMic();
+    clip.start().then(() => { clipOnlyTimer = setTimeout(stopListening, 7000); })
+      .catch(() => { clipOnly = false; micState = 'idle'; paintMic(); });
+    return;
+  }
+  recognizer.start();
+  if (clip && llm.on && engine.mode === 'idle' && clipMode() === 'concurrent') clip.start().catch(() => {});
+}
+
+function stopListening() {
+  if (clipOnly) {
+    clearTimeout(clipOnlyTimer);
+    clipOnly = false;
+    micState = 'processing'; paintMic();
+    clip.stop().then(async (blob) => {
+      const r = blob ? await transcribeParse(blob) : null;
+      if (r && r.transcript) return run(r.transcript, [], true, listenSource, r);
+      micState = 'idle';
+      showReply({ status: 'error', ...say('sorry', uiLang()) }, true);
+    });
+    return;
+  }
+  if (recognizer && recognizer.active) recognizer.stop();
+}
+
+const isListening = () => clipOnly || Boolean(recognizer && recognizer.active);
+
+// One earpiece press starts listening; a press while listening stops (and submits) it.
+const earpiece = createEarpieceTrigger({
+  onPress: () => {
+    if (!recognizer) return;
+    if (isListening()) return stopListening();
+    if (tab !== 'home') { tab = 'home'; detailId = null; render(); }
+    startListening('earpiece');
+  },
+});
+
+async function toggleShopDay() {
+  if (earpiece.armed) { earpiece.disarm(); renderHome(); return; }
+  try {
+    await earpiece.arm();
+    renderHome();
+    showReply({ status: 'info', ...say('earpieceArmed', uiLang()) }, true);
+  } catch {
+    showReply({ status: 'error', text: 'This browser cannot use the earpiece button. Tap the big button to speak.', en: 'This browser cannot use the earpiece button. Tap the big button to speak.', lang: 'en' }, false);
+  }
+}
+
+async function blobToBase64(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Send a clip to Gemini for transcript + parse. Resolves null on any failure (rules stay in charge). */
+async function transcribeParse(blob) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const res = await fetch('/api/transcribe-parse', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        audio: await blobToBase64(blob),
+        mimeType: blob.type,
+        customers: store.state.customers.map((c) => ({ name: c.name, honorific: c.honorific })),
+        items: store.state.items.map((i) => ({ name: i.name, aliases: i.aliases, unit: i.unit })),
+      }),
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const r = await res.json();
+    r.lang = parseRules(r.transcript || '', store.state).lang;
+    return r;
+  } catch { return null; }
+}
+
 const recognizer = createRecognizer({
   getLang: () => store.state.settings.recogLang || 'en-IN',
   onInterim: (t) => { transcript = t; const el = $('#transcript'); if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); } },
-  onFinal: (t, alts) => {
+  onFinal: async (t, alts) => {
     const wasAuto = autoWindow;
     autoWindow = false;
+    const blob = clip && clip.active ? await clip.stop() : null;
     if (!t && wasAuto) { micState = 'idle'; paintMic(); return; } // reply window closed in silence
-    run(t, alts, true);
+    if (!wasAuto && engine.mode === 'idle' && llm.on && lowConfidence([t, ...alts])) {
+      if (blob) {
+        micState = 'processing'; paintMic();
+        const r = await transcribeParse(blob);
+        if (r && r.transcript) return run(r.transcript, [], true, listenSource, r);
+      } else if (clip && clipMode() === 'retry') {
+        retryClipNext = true;
+        micState = 'idle';
+        transcript = t;
+        const lang = parseRules(t || '', store.state).lang || 'en';
+        return showReply({ status: 'error', heard: t, ...say('sorry', lang) }, true);
+      }
+    }
+    run(t, alts, true, listenSource);
   },
   onState: (st) => { micState = st; paintMic(); },
   onError: (err) => {
     micState = 'idle'; paintMic();
+    if (autoWindow) { autoWindow = false; return; } // reply window lost the mic (e.g. Wispr Flow is recording): stay quiet
+    if (err === 'audio-capture' && clip && clip.active) {
+      // This phone cannot record and recognise at once: switch to retry mode for good.
+      clip.abort();
+      store.setSetting('clipMode', 'retry');
+      showReply({ status: 'error', ...say('micBusy', uiLang()) }, true);
+      return;
+    }
     const msg = err === 'not-allowed' ? 'Microphone permission was denied. Allow it in the browser, or type below.'
       : err === 'network' ? 'Speech recognition needs internet. Type below meanwhile.' : `Mic error: ${err}`;
     showReply({ status: 'error', text: msg, en: msg, lang: 'en' }, false);
@@ -97,11 +304,22 @@ function paintMic() {
   if (!mic) return;
   mic.classList.toggle('listening', micState === 'listening');
   mic.classList.toggle('processing', micState === 'processing');
-  $('#mic-label').textContent = micState === 'listening' ? 'Listening…' : micState === 'processing' ? 'Thinking…' : 'Hold to speak';
+  $('#mic-label').textContent = micState === 'listening' ? 'Listening… tap to finish' : micState === 'processing' ? 'Thinking…' : 'Tap to speak';
 }
 
-async function run(text, alts = [], fromMic = false) {
+/**
+ * Handle one utterance or typed command. `source` says how it arrived (earpiece | wispr | typed | chip);
+ * the on-screen mic counts as 'earpiece' (the built-in speech mode).
+ */
+const serial = createSerial();
+/** Commands are queued: one finishes (reply shown) before the next one starts. */
+function run(...args) {
+  return serial(() => runNow(...args));
+}
+
+async function runNow(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null) {
   if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
+  if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
   transcript = text;
   let input = text;
   // If the top guess makes no sense, try the recogniser's other guesses before giving up.
@@ -110,7 +328,9 @@ async function run(text, alts = [], fromMic = false) {
     if (better) input = better;
   }
   micState = 'processing'; paintMic();
-  const reply = await engine.handle(input);
+  lastSource = source;
+  if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
+  const reply = await engine.handle(input, parsed ? { source, parsed } : { source });
   micState = 'idle';
   reply.heard = input;
   showReply(reply, true);
@@ -142,20 +362,18 @@ function bindMic() {
   const start = (e) => {
     e.preventDefault();
     stopSpeaking();
-    if (recognizer.active) {
-      if (toggleMode) { toggleMode = false; recognizer.stop(); }
+    if (isListening()) {
+      if (toggleMode) { toggleMode = false; stopListening(); }
       return;
     }
     downAt = Date.now();
-    autoWindow = false;
-    beep();
-    recognizer.start();
+    startListening('earpiece');
   };
   const end = (e) => {
     e.preventDefault();
-    if (!recognizer.active || toggleMode) return;
-    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (recognizer.active && toggleMode) { toggleMode = false; recognizer.stop(); } }, 9000); return; }
-    recognizer.stop();
+    if (!isListening() || toggleMode) return;
+    if (Date.now() - downAt < 350) { toggleMode = true; setTimeout(() => { if (isListening() && toggleMode) { toggleMode = false; stopListening(); } }, 15000); return; }
+    stopListening();
   };
   mic.addEventListener('pointerdown', start);
   mic.addEventListener('pointerup', end);
@@ -167,19 +385,68 @@ function bindMic() {
 document.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || e.repeat || tab !== 'home' || !recognizer) return;
   if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
-  e.preventDefault(); stopSpeaking(); beep(); recognizer.start();
+  e.preventDefault(); startListening('earpiece');
 });
 document.addEventListener('keyup', (e) => {
-  if (e.code !== 'Space' || !recognizer || !recognizer.active) return;
+  if (e.code !== 'Space' || !isListening()) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-  e.preventDefault(); recognizer.stop();
+  e.preventDefault(); stopListening();
 });
+
+// ------------------------------------------------------------------ setup (pilot shops start empty)
+const contactsSupported = () => 'contacts' in navigator && 'select' in navigator.contacts;
+
+async function pickContacts() {
+  const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+  return importContacts(store, picked);
+}
+
+async function addStarterList() {
+  const res = await fetch('/data/starter-items.json');
+  return loadStarterItems(store, await res.json());
+}
+
+function setupCard() {
+  if (store.mode !== 'pilot' || store.state.settings.onboarded) return '';
+  const nc = store.state.customers.length;
+  const ni = store.state.items.length;
+  return `<section class="reply" id="setup"><span class="state">Set up your shop</span>
+    <p class="main">Three quick steps. You can also do them later from Settings.</p>
+    <div class="actions">
+      ${contactsSupported() ? `<button class="btn" id="setup-contacts">1. Pick customers from contacts${nc ? ` (${nc})` : ''}</button>` : ''}
+      <button class="btn ${ni ? 'secondary' : ''}" id="setup-items">${contactsSupported() ? '2' : '1'}. Add starter item list${ni ? ` (${ni})` : ''}</button>
+    </div>
+    <p class="note">Old dues: say "<b>Lakshmi akka old balance 1700</b>" and then when it is from ("12 November" or "3 maasam munnaadi").
+      Prices: the first time an item is used, BolKhata asks its price once.</p>
+    <p class="note" id="setup-msg"></p>
+    <div class="actions"><button class="btn secondary" id="setup-done">Done with setup</button></div>
+  </section>`;
+}
+
+function bindSetup(rerender) {
+  const msg = () => $('#setup-msg');
+  $('#setup-contacts')?.addEventListener('click', async () => {
+    try {
+      const r = await pickContacts();
+      rerender();
+      if (msg()) msg().textContent = `Added ${r.added} customer(s)${r.skipped ? `, skipped ${r.skipped} (already saved or no name)` : ''}.`;
+    } catch { if (msg()) msg().textContent = 'Contacts were not shared.'; }
+  });
+  $('#setup-items')?.addEventListener('click', async () => {
+    try {
+      const r = await addStarterList();
+      rerender();
+      if (msg()) msg().textContent = `Added ${r.added} items without prices.`;
+    } catch { if (msg()) msg().textContent = 'Could not load the starter list. Try again when online.'; }
+  });
+  $('#setup-done')?.addEventListener('click', () => { store.setSetting('onboarded', true); rerender(); });
+}
 
 // ------------------------------------------------------------------ home
 function replyCard(r) {
   if (!r) {
     return `<section class="reply" id="reply"><span class="state">Ready</span>
-      <p class="main">Hold the mic and say: "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</p></section>`;
+      <p class="main">Tap the mic (or press the earpiece) and say: "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</p></section>`;
   }
   const label = { saved: 'Saved', pending: 'Waiting for confirmation', info: 'Answer', error: 'Not understood' }[r.status] || '';
   let html = `<section class="reply ${r.status}" id="reply" data-status="${r.status}">
@@ -226,20 +493,27 @@ function replyCard(r) {
   return html + '</section>';
 }
 
+let lastSource = null;
 function renderHome() {
+  // Keep the command box focused across re-renders in Wispr mode, so its bubble stays available.
+  const keepFocus = document.activeElement?.id === 'typein' || lastSource === 'wispr';
+  // Text dictated or typed while the previous command was being handled survives the re-render.
+  const resume = dictationWatcher ? dictationWatcher.snapshot() : null;
   const recent = store.recentEntries(5);
   const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
   const noMic = !speechSupported;
   $('#view').innerHTML = `
+    ${setupCard()}
     ${replyCard(lastReply)}
     ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
     <div class="mic-wrap">
-      <button class="mic" id="mic" aria-label="Hold to speak">${MIC_SVG}<span id="mic-label">Hold to speak</span></button>
-      <p class="mic-hint">Push-to-talk · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
+      ${earpiece.supported && !noMic ? `<button class="btn earpiece-btn ${earpiece.armed ? 'armed' : ''}" id="shopday">${earpiece.armed ? '🎧 Earpiece ready · tap to stop' : 'Start shop day 🎧'}</button>` : ''}
+      <button class="mic" id="mic" aria-label="Tap to speak">${MIC_SVG}<span id="mic-label">Tap to speak</span></button>
+      <p class="mic-hint">Tap to talk, tap again to finish · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
       <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
     </div>
     <form class="typebox" id="typeform" autocomplete="off">
-      <input id="typein" placeholder="Or type a command…" aria-label="Type a command">
+      <input id="typein" type="text" inputmode="text" autocomplete="off" placeholder="Type, or dictate with Wispr Flow…" aria-label="Type or dictate a command">
       <button class="btn" type="submit">Go</button>
     </form>
     <div class="stats">
@@ -252,13 +526,21 @@ function renderHome() {
   `;
   bindMic();
   paintMic();
+  $('#shopday')?.addEventListener('click', toggleShopDay);
+  bindSetup(renderHome);
+  // Dictated text (Wispr Flow) submits itself after 700 ms of quiet; typed text waits for Enter / Go.
+  if (dictationWatcher) dictationWatcher.dispose();
+  dictationWatcher = createDictationWatcher({
+    input: $('#typein'),
+    onSubmit: (text, source) => run(text, [], false, source),
+    pollMs: 250,
+    resume,
+  });
   $('#typeform').addEventListener('submit', (e) => {
     e.preventDefault();
-    const v = $('#typein').value.trim();
-    if (!v) return;
-    $('#typein').value = '';
-    run(v);
+    dictationWatcher.submit();
   });
+  if (keepFocus) $('#typein').focus({ preventScroll: true });
   const editRun = $('#edit-run');
   if (editRun) editRun.addEventListener('click', () => run($('#edit-box').value));
   document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
@@ -284,10 +566,80 @@ function entryRow(e) {
 
 const langLabel = (l) => ({ 'en-IN': 'English (India)', 'ta-IN': 'Tamil', 'hi-IN': 'Hindi' }[l] || l);
 
+// ------------------------------------------------------------------ reminders
+// One customer at a time; nothing is sent without the owner's tap (wa.me text, optional voice note via Web Share).
+let reminders = null; // { list: dueCustomers(), i, voice: { [customerId]: File } }
+const track = (type) => { if (store.mode === 'pilot') store.addEvent({ type }); };
+const canShareFiles = () => {
+  try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'bill.wav', { type: 'audio/wav' })] })); } catch { return false; }
+};
+
+function renderReminders() {
+  const { list, i } = reminders;
+  const item = list[i];
+  if (!item) {
+    $('#view').innerHTML = `<button class="back" id="back">← Customers</button>
+      <div class="detail-head"><div class="t" style="font-size:20px;font-weight:750">All reminders done</div>
+      <div class="s">${list.length} customer(s) in the queue.</div></div>`;
+    $('#back').addEventListener('click', () => { reminders = null; renderCustomers(); });
+    return;
+  }
+  const c = item.customer;
+  const voiceReady = reminders.voice[c.id];
+  const voiceOk = llm.on && canShareFiles();
+  $('#view').innerHTML = `
+    <button class="back" id="back">← Customers</button>
+    <div class="detail-head">
+      <div class="s">Reminder ${i + 1} of ${list.length}</div>
+      <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
+      <div class="big">${rupees(item.balance)}</div><div class="s">balance due · bill in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
+      <div class="actions">
+        ${item.hasPhone
+          ? `<a class="btn wa" id="rq-text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">Send bill</a>
+             ${voiceOk ? `<button class="btn secondary" id="rq-voice">${voiceReady ? 'Share voice note' : '+ Voice note'}</button>` : ''}`
+          : '<button class="btn secondary" id="rq-add">Add number</button>'}
+        <button class="btn secondary" id="rq-next">Next →</button>
+      </div>
+      <p class="note" id="rq-msg"></p>
+    </div>`;
+  $('#back').addEventListener('click', () => { reminders = null; renderCustomers(); });
+  $('#rq-next').addEventListener('click', () => { reminders.i++; renderReminders(); });
+  $('#rq-text')?.addEventListener('click', () => track('reminder_text'));
+  $('#rq-add')?.addEventListener('click', () => { reminders = null; detailId = c.id; renderDetail(); });
+  $('#rq-voice')?.addEventListener('click', async () => {
+    const msg = $('#rq-msg');
+    // Two taps: the first prepares the audio, the second shares it (sharing needs a fresh tap).
+    if (!reminders.voice[c.id]) {
+      msg.textContent = 'Preparing the voice note…';
+      try {
+        const res = await fetch('/api/tts', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: buildBillSpeech(store, c), lang: c.lang }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        reminders.voice[c.id] = new File([await res.blob()], `bill-${c.name.replace(/\W+/g, '-')}.wav`, { type: 'audio/wav' });
+        renderReminders();
+        $('#rq-msg').textContent = 'Ready. Tap "Share voice note" and pick the customer in WhatsApp.';
+      } catch {
+        msg.textContent = 'Voice note is not available right now. The text bill still works.';
+      }
+      return;
+    }
+    try {
+      await navigator.share({ files: [reminders.voice[c.id]] });
+      track('reminder_voice');
+      msg.textContent = 'Shared.';
+    } catch { msg.textContent = 'Not shared.'; }
+  });
+}
+
 // ------------------------------------------------------------------ customers
 function renderCustomers() {
+  if (reminders) return renderReminders();
   const list = store.customersByDue();
+  const due = dueCustomers(store);
   $('#view').innerHTML = `
+    ${due.length ? `<div class="actions" style="margin-bottom:10px"><button class="btn wa" id="send-reminders">Send reminders (${due.length})</button></div>` : ''}
     <h2>Customers · highest due first</h2>
     <div class="list">${list.map((c) => `
       <div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
@@ -301,6 +653,7 @@ function renderCustomers() {
       <div class="field"><label for="nc-lang">Bill language</label><select id="nc-lang"><option value="ta">Tamil</option><option value="hi">Hindi</option><option value="en">English</option></select></div>
       <button class="btn" type="submit">Add customer</button>
     </form>`;
+  $('#send-reminders')?.addEventListener('click', () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); });
   $('#addcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.addCustomer({ name: $('#nc-name').value.trim(), honorific: $('#nc-hon').value.trim().toLowerCase(), phone: $('#nc-phone').value.replace(/\D/g, ''), lang: $('#nc-lang').value });
@@ -320,7 +673,7 @@ function renderDetail() {
       <div class="s">${esc(c.phone || 'no phone')} · bills in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
       <div class="big">${rupees(bal)}</div><div class="s">balance due</div>
       <div class="actions">
-        ${bal > 0 && c.phone ? `<a class="btn wa" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
+        ${bal > 0 && c.phone ? `<a class="btn wa" data-track="reminder_text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
       </div>
     </div>
     <h2>Entries and payments</h2>
@@ -336,6 +689,7 @@ function renderDetail() {
       <button class="btn" type="submit">Save</button>
     </form>`;
   $('#back').addEventListener('click', () => { detailId = null; renderCustomers(); });
+  document.querySelector('[data-track]')?.addEventListener('click', (e) => track(e.currentTarget.dataset.track));
   $('#editcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.updateCustomer(c.id, { phone: $('#ec-phone').value.replace(/\D/g, ''), lang: $('#ec-lang').value });
@@ -348,14 +702,15 @@ function renderPrices() {
   const units = ['kg', 'litre', 'packet', 'piece'];
   $('#view').innerHTML = `
     <h2>Price list</h2>
+    ${store.state.items.some((i) => i.priceStatus === 'unconfirmed') ? `<p class="note">${store.state.items.filter((i) => i.priceStatus === 'unconfirmed').length} item(s) have no price yet. Fill them here, or BolKhata asks the first time each is used.</p>` : ''}
     <p class="note">Aliases are the words people actually say: Tamil, Hindi, English or brand names. Changes save instantly.</p>
     <div class="list" id="prices">${store.state.items.map((it) => `
       <div class="price-row" data-id="${esc(it.id)}">
         <input class="name" data-f="name" value="${esc(it.name)}" aria-label="Item name">
-        <input data-f="price" type="number" min="0" step="0.5" value="${esc(it.price)}" aria-label="Price">
+        <input data-f="price" type="number" min="0" step="0.5" value="${esc(it.price)}" placeholder="price?" aria-label="Price">
         <input class="aliases" data-f="aliases" value="${esc((it.aliases || []).join(', '))}" aria-label="Aliases" placeholder="aliases, comma separated">
         <div class="meta"><select data-f="unit" aria-label="Unit">${units.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
-          <span class="note">₹${esc(it.price)} per ${esc(it.unit)}</span>
+          <span class="note">${it.priceStatus === 'unconfirmed' ? `<b>price not set</b> · per ${esc(it.unit)}` : `₹${esc(it.price)} per ${esc(it.unit)}`}</span>
           <button class="btn danger small" data-del="${esc(it.id)}" aria-label="Delete ${esc(it.name)}">Delete</button></div>
       </div>`).join('')}</div>
     <h2>Add item</h2>
@@ -371,7 +726,12 @@ function renderPrices() {
     const f = e.target.dataset.f;
     if (!row || !f) return;
     let v = e.target.value;
-    if (f === 'price') v = Number(v) || 0;
+    if (f === 'price') {
+      const p = Number(v);
+      if (p > 0) store.confirmPrice(row.dataset.id, p);
+      renderPrices();
+      return;
+    }
     if (f === 'aliases') v = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
     store.updateItem(row.dataset.id, { [f]: v });
     renderPrices();
@@ -414,11 +774,13 @@ function renderSettings() {
     <div class="list" style="padding:14px">
       <p class="note" id="llm-status">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (works offline from the AI, no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
     </div>
+    ${shopCard()}
     <h2>Data</h2>
     <div class="list" style="padding:14px">
-      <p class="note">All data stays on this phone (localStorage). No login.</p>
-      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button><button class="btn danger" id="s-reset">Reset demo data</button></div>
+      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the BolKhata server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
+      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
     </div>`;
+  bindShopCard();
   $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
   $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
   $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
@@ -431,7 +793,7 @@ function renderSettings() {
     a.download = `bolkhata-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   });
-  $('#s-reset').addEventListener('click', () => {
+  $('#s-reset')?.addEventListener('click', () => {
     if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
     store.reset();
     store.state.settings.shopName = 'Annai Stores';
@@ -442,9 +804,64 @@ function renderSettings() {
   });
 }
 
+// ------------------------------------------------------------------ shop sign-in
+const LOGIN_ERRORS = {
+  'wrong-pin': 'Wrong shop code or PIN.',
+  locked: 'Too many tries. Wait 15 minutes and try again.',
+  'not-a-shop': 'This account is not a shop account.',
+  'bad-request': 'Shop code is 3–12 letters or digits; PIN is 4 digits.',
+  offline: 'No internet. Sign-in needs a connection once.',
+  unavailable: 'Shop sign-in is not available on this server yet.',
+};
+
+function shopCard() {
+  if (store.mode === 'pilot') {
+    const pending = sync ? sync.status.pending : 0;
+    return `<h2>Setup</h2><div class="list" style="padding:14px">
+      <div class="actions">${contactsSupported() ? '<button class="btn secondary" id="setup-contacts">Pick customers from contacts</button>' : ''}
+      <button class="btn secondary" id="setup-items">Add starter item list</button></div><p class="note" id="setup-msg"></p></div>
+      <h2>Shop</h2><div class="list" style="padding:14px">
+      <p class="note">Signed in as a pilot shop. ${pending ? `${pending} change(s) waiting to sync.` : 'Everything is synced.'}</p>
+      <div class="actions"><button class="btn secondary" id="s-sync">Sync now</button><button class="btn secondary" id="s-logout">Sign out</button></div></div>`;
+  }
+  return `<h2>Shop sign-in</h2>
+    <form id="s-login" class="list" style="padding:14px" autocomplete="off">
+      <p class="note">Pilot shops: sign in with the shop code and PIN from your BolKhata field staff.</p>
+      <div class="field"><label for="s-code">Shop code</label><input id="s-code" autocapitalize="none" required></div>
+      <div class="field"><label for="s-pin">PIN</label><input id="s-pin" type="password" inputmode="numeric" maxlength="4" required></div>
+      <p class="note" id="s-login-msg"></p>
+      <button class="btn" type="submit">Sign in</button>
+    </form>`;
+}
+
+function bindShopCard() {
+  bindSetup(renderSettings);
+  $('#s-login')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#s-login-msg');
+    msg.textContent = 'Signing in…';
+    try {
+      const s = await login($('#s-code').value.trim().toLowerCase(), $('#s-pin').value.trim());
+      saveSession(localStorage, s);
+      location.reload();
+    } catch (err) {
+      msg.textContent = LOGIN_ERRORS[err.message] || 'Sign-in failed.';
+    }
+  });
+  $('#s-sync')?.addEventListener('click', async () => { await sync.syncNow(); renderSettings(); });
+  $('#s-logout')?.addEventListener('click', () => {
+    const pending = sync ? sync.status.pending : 0;
+    if (!confirm(pending ? `${pending} change(s) have not synced yet. They stay on this phone and sync after you sign in again. Sign out?` : 'Sign out of this shop?')) return;
+    sync && sync.stop();
+    logout(localStorage);
+    location.reload();
+  });
+}
+
 // ------------------------------------------------------------------ routing
 function render() {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  if (tab !== 'home' && dictationWatcher) { dictationWatcher.dispose(); dictationWatcher = null; }
   if (tab === 'home') return renderHome();
   if (tab === 'customers') return detailId ? renderDetail() : renderCustomers();
   if (tab === 'prices') return renderPrices();
@@ -454,15 +871,16 @@ function render() {
 document.querySelector('.tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;
-  tab = b.dataset.tab; detailId = null;
+  tab = b.dataset.tab; detailId = null; reminders = null;
   if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
+  if (clip && clip.active) { clip.abort(); clipOnly = false; micState = 'idle'; }
   render();
 });
 
 // Delegated clicks: spoken-command chips, yes/no buttons, customer links.
 document.getElementById('view').addEventListener('click', (e) => {
   const say = e.target.closest('[data-say]');
-  if (say) { e.preventDefault(); stopSpeaking(); run(say.dataset.say); return; }
+  if (say) { e.preventDefault(); stopSpeaking(); run(say.dataset.say, [], false, 'chip'); return; }
   const open = e.target.closest('[data-open]');
   if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
 });
@@ -476,6 +894,12 @@ fetch('/api/health').then((r) => r.json()).then((h) => {
 }).catch(() => {});
 
 render();
+paintSync();
+
+// Keep the app shell available offline (service workers need localhost or HTTPS).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 
 // Expose for automated browser tests and debugging.
-window.bolkhata = { store, engine, run };
+window.bolkhata = { store, engine, run, sync };

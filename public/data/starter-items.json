@@ -1,0 +1,1320 @@
+[
+ {
+  "name": "Ponni rice",
+  "aliases": [
+   "rice",
+   "arisi",
+   "chawal",
+   "chaval",
+   "ponni"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Raw rice",
+  "aliases": [
+   "pachai arisi",
+   "pacharisi",
+   "kacha chawal"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Idli rice",
+  "aliases": [
+   "idli arisi",
+   "puzhungal arisi",
+   "boiled rice"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Basmati rice",
+  "aliases": [
+   "basmati"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Seeraga samba rice",
+  "aliases": [
+   "seeraga samba",
+   "jeeraga samba",
+   "samba arisi"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Broken rice",
+  "aliases": [
+   "noi arisi",
+   "kurunai",
+   "tukda chawal"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Aavin milk",
+  "aliases": [
+   "milk",
+   "paal",
+   "pal",
+   "doodh",
+   "aavin",
+   "avin"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Curd",
+  "aliases": [
+   "thayir",
+   "dahi",
+   "yogurt"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Paneer",
+  "aliases": [
+   "panir"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Ghee",
+  "aliases": [
+   "nei",
+   "ghee aavin",
+   "desi ghee"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Amul butter",
+  "aliases": [
+   "butter",
+   "amul",
+   "makhan",
+   "vennai"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Atta",
+  "aliases": [
+   "wheat flour",
+   "godhumai maavu",
+   "godhumai",
+   "aata",
+   "gehun"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Maida",
+  "aliases": [
+   "maida maavu",
+   "all purpose flour"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Rava",
+  "aliases": [
+   "sooji",
+   "suji",
+   "semolina",
+   "ravai"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Ragi flour",
+  "aliases": [
+   "ragi",
+   "kezhvaragu",
+   "keppai",
+   "nachni"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Rice flour",
+  "aliases": [
+   "arisi maavu",
+   "chawal ka atta"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Besan",
+  "aliases": [
+   "kadalai maavu",
+   "gram flour",
+   "besan atta"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Idli batter",
+  "aliases": [
+   "idli maavu",
+   "dosa maavu",
+   "batter"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Toor dal",
+  "aliases": [
+   "thuvaram paruppu",
+   "thuvaram",
+   "toor",
+   "tuvar dal",
+   "arhar dal",
+   "arhar"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Moong dal",
+  "aliases": [
+   "pasi paruppu",
+   "paasi paruppu",
+   "moong",
+   "mung dal"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Urad dal",
+  "aliases": [
+   "ulundhu",
+   "ulundu",
+   "urad",
+   "udad dal"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Chana dal",
+  "aliases": [
+   "kadalai paruppu",
+   "chana",
+   "bengal gram"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Masoor dal",
+  "aliases": [
+   "masoor",
+   "red lentil"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Roasted gram",
+  "aliases": [
+   "pottukadalai",
+   "pottu kadalai",
+   "bhuna chana"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Green gram",
+  "aliases": [
+   "pachai payaru",
+   "sabut moong"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Black chana",
+  "aliases": [
+   "karuppu kondakadalai",
+   "kala chana"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Kabuli chana",
+  "aliases": [
+   "vellai kondakadalai",
+   "chole",
+   "chickpeas"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Rajma",
+  "aliases": [
+   "kidney beans"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Groundnut",
+  "aliases": [
+   "verkadalai",
+   "kadalai",
+   "moongphali",
+   "peanut",
+   "peanuts"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Sugar",
+  "aliases": [
+   "sakkarai",
+   "sakkara",
+   "cheeni",
+   "chini",
+   "shakkar"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Jaggery",
+  "aliases": [
+   "vellam",
+   "gud",
+   "gur",
+   "karupatti"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Salt",
+  "aliases": [
+   "uppu",
+   "namak",
+   "tata salt"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Sunflower oil",
+  "aliases": [
+   "oil",
+   "ennai",
+   "ennei",
+   "tel",
+   "tael",
+   "gold winner"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Groundnut oil",
+  "aliases": [
+   "kadalai ennai",
+   "moongphali tel",
+   "peanut oil"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Gingelly oil",
+  "aliases": [
+   "nallennai",
+   "nalla ennai",
+   "til tel",
+   "sesame oil",
+   "idhayam"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Coconut oil",
+  "aliases": [
+   "thengai ennai",
+   "nariyal tel",
+   "parachute"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Palm oil",
+  "aliases": [
+   "palm",
+   "palmolein"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Mustard oil",
+  "aliases": [
+   "kadugu ennai",
+   "sarson tel"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Tea powder",
+  "aliases": [
+   "tea",
+   "chai patti",
+   "chai",
+   "theyilai",
+   "tea thool",
+   "3 roses",
+   "three roses"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Coffee powder",
+  "aliases": [
+   "coffee",
+   "kaapi",
+   "kaapi thool",
+   "filter coffee"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Bru coffee",
+  "aliases": [
+   "bru",
+   "instant coffee"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Horlicks",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Boost",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Bournvita",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Parle-G",
+  "aliases": [
+   "parle g",
+   "parle",
+   "biscuit",
+   "biscuits"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Good Day",
+  "aliases": [
+   "goodday"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Marie biscuit",
+  "aliases": [
+   "marie",
+   "mari biscuit"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Bourbon",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Rusk",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Bread",
+  "aliases": [
+   "pav",
+   "roti bread"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Bun",
+  "aliases": [
+   "banu"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Maggi",
+  "aliases": [
+   "maggie",
+   "noodles"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Yippee noodles",
+  "aliases": [
+   "yippee"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Vermicelli",
+  "aliases": [
+   "semiya",
+   "semiyan",
+   "sevai"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Poha",
+  "aliases": [
+   "aval",
+   "avalakki",
+   "chivda"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Sago",
+  "aliases": [
+   "javvarisi",
+   "sabudana"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Oats",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Cornflakes",
+  "aliases": [
+   "corn flakes",
+   "kelloggs"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Eggs",
+  "aliases": [
+   "egg",
+   "muttai",
+   "mutta",
+   "anda",
+   "ande"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Onion",
+  "aliases": [
+   "onions",
+   "vengayam",
+   "vengaayam",
+   "pyaaz",
+   "pyaz",
+   "kanda"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Small onion",
+  "aliases": [
+   "chinna vengayam",
+   "sambar onion",
+   "shallots"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Tomato",
+  "aliases": [
+   "tomatoes",
+   "thakkali",
+   "takkali",
+   "tamatar"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Potato",
+  "aliases": [
+   "potatoes",
+   "urulaikizhangu",
+   "urulai",
+   "aloo",
+   "alu"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Garlic",
+  "aliases": [
+   "poondu",
+   "lahsun"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Ginger",
+  "aliases": [
+   "inji",
+   "adrak"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Green chilli",
+  "aliases": [
+   "pachai milagai",
+   "hari mirch"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Curry leaves",
+  "aliases": [
+   "kariveppilai",
+   "karuveppilai",
+   "kadi patta"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Coriander leaves",
+  "aliases": [
+   "kothamalli",
+   "kothamalli ilai",
+   "dhaniya patta"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Mint",
+  "aliases": [
+   "pudina",
+   "puthina"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Lemon",
+  "aliases": [
+   "elumichai",
+   "nimbu",
+   "lime"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Coconut",
+  "aliases": [
+   "thengai",
+   "nariyal"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Banana",
+  "aliases": [
+   "vazhaipazham",
+   "pazham",
+   "kela"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Carrot",
+  "aliases": [
+   "carrots",
+   "gajar"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Beans",
+  "aliases": [
+   "french beans"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Cabbage",
+  "aliases": [
+   "muttaikose",
+   "patta gobhi"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Brinjal",
+  "aliases": [
+   "kathirikai",
+   "baingan"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Ladies finger",
+  "aliases": [
+   "vendakkai",
+   "bhindi",
+   "okra"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Drumstick",
+  "aliases": [
+   "murungakkai",
+   "drumsticks"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Red chilli",
+  "aliases": [
+   "vara milagai",
+   "kaanja milagai",
+   "lal mirch",
+   "dry chilli"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Chilli powder",
+  "aliases": [
+   "milagai thool",
+   "mirchi powder",
+   "lal mirch powder"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Turmeric powder",
+  "aliases": [
+   "manjal",
+   "manjal thool",
+   "haldi"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Coriander powder",
+  "aliases": [
+   "malli thool",
+   "dhaniya powder"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Sambar powder",
+  "aliases": [
+   "sambar podi",
+   "sambar masala"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Rasam powder",
+  "aliases": [
+   "rasam podi"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Garam masala",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Chicken masala",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Pepper",
+  "aliases": [
+   "milagu",
+   "kali mirch"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Cumin",
+  "aliases": [
+   "jeeragam",
+   "seeragam",
+   "jeera"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Mustard seeds",
+  "aliases": [
+   "kadugu",
+   "rai",
+   "sarson"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Fenugreek",
+  "aliases": [
+   "vendhayam",
+   "methi"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Fennel",
+  "aliases": [
+   "sombu",
+   "saunf"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Asafoetida",
+  "aliases": [
+   "perungayam",
+   "hing"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Tamarind",
+  "aliases": [
+   "puli",
+   "imli"
+  ],
+  "unit": "kg"
+ },
+ {
+  "name": "Cardamom",
+  "aliases": [
+   "elakkai",
+   "elaichi"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Cloves",
+  "aliases": [
+   "kirambu",
+   "laung"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Cinnamon",
+  "aliases": [
+   "pattai",
+   "dalchini"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Coriander seeds",
+  "aliases": [
+   "malli",
+   "kothamalli vidhai",
+   "dhaniya"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Cashew",
+  "aliases": [
+   "munthiri",
+   "mundhiri",
+   "kaju"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Raisins",
+  "aliases": [
+   "kismis",
+   "dry grapes",
+   "kishmish"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Badam",
+  "aliases": [
+   "almond",
+   "almonds"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Pickle",
+  "aliases": [
+   "oorugai",
+   "achar",
+   "mango pickle"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Papad",
+  "aliases": [
+   "appalam",
+   "papadam"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Ketchup",
+  "aliases": [
+   "sauce",
+   "tomato sauce",
+   "kissan"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Jam",
+  "aliases": [
+   "kissan jam",
+   "mixed fruit jam"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Honey",
+  "aliases": [
+   "shahad"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Vinegar",
+  "aliases": [
+   "sirkka",
+   "sirka"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Soap",
+  "aliases": [
+   "sopu",
+   "saabun",
+   "bath soap"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Lifebuoy",
+  "aliases": [],
+  "unit": "piece"
+ },
+ {
+  "name": "Lux",
+  "aliases": [],
+  "unit": "piece"
+ },
+ {
+  "name": "Hamam",
+  "aliases": [],
+  "unit": "piece"
+ },
+ {
+  "name": "Detergent powder",
+  "aliases": [
+   "surf",
+   "washing powder",
+   "soap powder"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Surf Excel",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Rin",
+  "aliases": [
+   "rin bar"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Tide",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Washing soap",
+  "aliases": [
+   "bar soap",
+   "turf soap",
+   "detergent bar"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Vim bar",
+  "aliases": [
+   "vim",
+   "dishwash",
+   "paathiram soap"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Shampoo",
+  "aliases": [],
+  "unit": "packet"
+ },
+ {
+  "name": "Clinic Plus",
+  "aliases": [
+   "clinic"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Toothpaste",
+  "aliases": [
+   "paste",
+   "colgate",
+   "pepsodent",
+   "close up"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Toothbrush",
+  "aliases": [
+   "brush",
+   "pallu brush"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Hair oil",
+  "aliases": [
+   "thalai ennai",
+   "bajaj almond"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Talcum powder",
+  "aliases": [
+   "ponds",
+   "cuticura"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Agarbatti",
+  "aliases": [
+   "oodhuvathi",
+   "incense",
+   "sambrani"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Camphor",
+  "aliases": [
+   "karpooram",
+   "kapoor"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Match box",
+  "aliases": [
+   "theepetti",
+   "matchbox",
+   "machis"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Candle",
+  "aliases": [
+   "mezhuguvarthi",
+   "mombatti"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Mosquito coil",
+  "aliases": [
+   "kosuvathi",
+   "good knight",
+   "all out"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Phenyl",
+  "aliases": [
+   "floor cleaner"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Harpic",
+  "aliases": [
+   "toilet cleaner"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Lizol",
+  "aliases": [],
+  "unit": "piece"
+ },
+ {
+  "name": "Sanitary pads",
+  "aliases": [
+   "whisper",
+   "stayfree",
+   "pads"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Diapers",
+  "aliases": [
+   "pampers",
+   "diaper"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Cool drink",
+  "aliases": [
+   "cool drinks",
+   "soft drink",
+   "coke",
+   "pepsi",
+   "sprite",
+   "goli soda"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Water bottle",
+  "aliases": [
+   "thanni bottle",
+   "bisleri",
+   "aquafina"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Chips",
+  "aliases": [
+   "lays",
+   "kurkure",
+   "chips packet"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Mixture",
+  "aliases": [
+   "namkeen"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Murukku",
+  "aliases": [
+   "chakli"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Chocolate",
+  "aliases": [
+   "dairy milk",
+   "five star",
+   "kitkat",
+   "munch"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Ice cream",
+  "aliases": [
+   "kulfi"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Cigarette",
+  "aliases": [
+   "gold flake",
+   "kings"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Beedi",
+  "aliases": [
+   "bidi"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Betel leaves",
+  "aliases": [
+   "vethalai",
+   "paan",
+   "betel"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Areca nut",
+  "aliases": [
+   "paakku",
+   "supari"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Rose water",
+  "aliases": [
+   "panneer",
+   "gulab jal"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Gas lighter",
+  "aliases": [
+   "lighter"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Bucket",
+  "aliases": [
+   "vaali",
+   "balti"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Broom",
+  "aliases": [
+   "thudaippam",
+   "jhadu",
+   "vilakkumaaru"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Notebook",
+  "aliases": [],
+  "unit": "piece"
+ },
+ {
+  "name": "Pen",
+  "aliases": [
+   "reynolds"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Battery",
+  "aliases": [
+   "cell",
+   "batteries",
+   "eveready"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Bulb",
+  "aliases": [
+   "led bulb"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Kerosene",
+  "aliases": [
+   "mannennai",
+   "mitti tel"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Rice bran oil",
+  "aliases": [
+   "rice bran"
+  ],
+  "unit": "litre"
+ },
+ {
+  "name": "Dates",
+  "aliases": [
+   "pericham pazham",
+   "khajoor",
+   "kharjur"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Sweet",
+  "aliases": [
+   "sweets",
+   "mithai",
+   "laddu",
+   "mysore pak"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Peanut candy",
+  "aliases": [
+   "kadalai mittai",
+   "chikki"
+  ],
+  "unit": "piece"
+ },
+ {
+  "name": "Ghee biscuit",
+  "aliases": [
+   "nei biscuit"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Dosa mix",
+  "aliases": [
+   "mtr",
+   "rava dosa"
+  ],
+  "unit": "packet"
+ },
+ {
+  "name": "Pasta",
+  "aliases": [
+   "macaroni"
+  ],
+  "unit": "packet"
+ }
+]

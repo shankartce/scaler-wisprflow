@@ -39,6 +39,9 @@ const FILLER = set(`and aur um also plus for to ku kku ko ka ki ke the of please
   at today innaiku inniki aaj now a an this that it its put write entry entries ah va la le
   um umm uh hmm then next one's sir`);
 const SEP_WORDS = set(`and aur um also plus comma`);
+// "old balance" / "pazhaya baaki" / "purana baki": an opening balance during shop setup.
+const OPENING_WORDS = set(`old pazhaya pazhaiya palaya pazaya pazhaya purana purani puraana opening`);
+const OPENING_DUE = set(`balance baaki baki bakhi due dues udhaar udhar kadan khata`);
 const RUPEE_WORDS = set(`rs rupees rupee rupay rupaye rupiya rubai roobai rubaai rupai ruppees`);
 
 const TA_MARKERS = set(`sari seri rendu moonu onnu naalu arai kuduthaan kuduthanga evvalavu evlo
@@ -111,7 +114,7 @@ function isKeyword(t) {
   return CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
     LAST_WORDS.has(t) || REMIND_WORDS.has(t) || QUERY_WORDS.has(t) || THRESHOLD_WORDS.has(t) ||
     PAY_WORDS.has(t) || CREDIT_WORDS.has(t) || FILLER.has(t) || t in METHOD_WORDS ||
-    t === 'entry' || t === 'send' || t === 'paid';
+    OPENING_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
 }
 
 /** First contiguous run of name-like tokens (WORD/HON that aren't keywords). */
@@ -247,6 +250,13 @@ export function parseRules(text, ctx = {}) {
       ...base, intent: 'reminder', customer: run ? run.phrase : null, all,
       confidence: run || all ? 0.9 : 0.6,
     };
+  }
+
+  // --- Opening balance ----------------------------------------------------------
+  if (has(OPENING_WORDS) && has(OPENING_DUE) && !has(PAY_WORDS)) {
+    const run = findCustomerRun(tagged);
+    const amount = nums.length ? Math.max(...nums.map((n) => n.value)) : null;
+    return { ...base, intent: 'opening', customer: run ? run.phrase : null, amount, confidence: run ? 0.9 : 0.75 };
   }
 
   // --- Query ------------------------------------------------------------------

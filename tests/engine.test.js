@@ -152,3 +152,201 @@ test('quantity without unit uses the item default unit', async () => {
   const r = await engine.handle('Selvi three eggs');
   assert.match(r.en, /3 Eggs, ₹21/);
 });
+
+// ---------------------------------------------------------------- pilot tracking (Task 3)
+const lastSaved = (store) => store.state.entries.filter((e) => e.type !== 'opening').at(-1);
+
+test('first-time confirm records outcome, source and transcript', async () => {
+  const { engine } = setup();
+  await engine.handle('Lakshmi akka two kilo ponni rice one aavin milk udhaar', { source: 'earpiece' });
+  const r = await engine.handle('sari');
+  assert.equal(r.entry.outcome, 'first_time');
+  assert.equal(r.entry.source, 'earpiece');
+  assert.equal(r.entry.transcript, 'Lakshmi akka two kilo ponni rice one aavin milk udhaar');
+  assert.equal(r.entry.parser, 'rules');
+  assert.equal(typeof r.entry.confidence, 'number');
+});
+
+test('voice correction before sari counts as corrected', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Lakshmi akka two kilo ponni rice one aavin milk', { source: 'wispr' });
+  await engine.handle('no, milk two');
+  await engine.handle('haan');
+  const e = lastSaved(store);
+  assert.equal(e.outcome, 'corrected');
+  assert.equal(e.source, 'wispr', 'source comes from the first command of the draft');
+});
+
+test('saying no before confirming counts as corrected', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Ravi paid 500 cash');
+  await engine.handle('no');
+  await engine.handle('400');
+  await engine.handle('sari');
+  assert.equal(lastSaved(store).outcome, 'corrected');
+});
+
+test('disambiguation counts as corrected', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Lakshmi one kilo sugar');
+  await engine.handle('Murugan');
+  await engine.handle('yes');
+  assert.equal(lastSaved(store).outcome, 'corrected');
+});
+
+test('new item price question does not count as corrected', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Lakshmi akka half kilo kadalai paruppu');
+  await engine.handle('120');
+  await engine.handle('sari');
+  assert.equal(lastSaved(store).outcome, 'first_time');
+});
+
+test('large-amount second confirmation does not count as corrected', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Fatima 50 kilo rice udhaar');
+  await engine.handle('sari');
+  await engine.handle('sari');
+  assert.equal(lastSaved(store).outcome, 'first_time');
+});
+
+test('undo voids instead of deleting', async () => {
+  const { engine, store, bal } = setup();
+  await engine.handle('Ravi paid 500 cash');
+  await engine.handle('sari');
+  assert.equal(bal('c3'), 740);
+  await engine.handle('cancel last entry');
+  await engine.handle('sari');
+  const e = store.state.entries.find((x) => x.type === 'payment');
+  assert.ok(e, 'entry is kept');
+  assert.ok(e.voidedAt);
+  assert.equal(e.outcome, 'undone');
+  assert.equal(bal('c3'), 1240);
+});
+
+test('a parse passed in meta is used instead of parsing again', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} } });
+  let calls = 0;
+  const engine = createEngine({ store, parse: async () => { calls++; return { intent: 'unknown', confidence: 0 }; } });
+  const parsed = { intent: 'payment', customer: 'Ravi', items: [], amount: 300, method: 'cash', confidence: 0.9, source: 'gemini-audio' };
+  const r = await engine.handle('ravi three hundred', { source: 'earpiece', parsed });
+  assert.equal(calls, 0);
+  assert.equal(r.status, 'pending');
+  const s = await engine.handle('sari');
+  assert.equal(s.entry.parser, 'gemini-audio');
+  assert.equal(s.entry.amount, 300);
+});
+
+test('unconfirmed item asks price and confirms it in place', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} }, mode: 'pilot' });
+  const engine = createEngine({ store });
+  const c = store.addCustomer({ name: 'Lakshmi', honorific: 'akka' });
+  const sugar = store.addItem({ name: 'Sugar', aliases: ['sakkarai'], unit: 'kg', price: null, priceStatus: 'unconfirmed' });
+  const r = await engine.handle('Lakshmi akka two kilo sugar udhaar');
+  assert.equal(r.status, 'pending');
+  assert.match(r.en, /Price for Sugar, per kilo\?/);
+  const r2 = await engine.handle('45');
+  assert.match(r2.en, /₹90/);
+  assert.doesNotMatch(r2.en, /NaN/);
+  assert.equal(store.item(sugar.id).priceStatus, 'confirmed');
+  assert.equal(store.item(sugar.id).price, 45);
+  assert.equal(store.state.items.length, 1, 'no duplicate item created');
+  await engine.handle('sari');
+  assert.equal(store.balance(c.id), 90);
+  assert.equal(lastSaved(store).outcome, 'first_time');
+});
+
+test('a correction adding an unconfirmed item still asks its price', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} }, mode: 'pilot' });
+  const engine = createEngine({ store });
+  store.addCustomer({ name: 'Ravi', honorific: 'anna' });
+  store.addItem({ name: 'Atta', aliases: [], unit: 'kg', price: 55 });
+  store.addItem({ name: 'Sugar', aliases: [], unit: 'kg', price: null, priceStatus: 'unconfirmed' });
+  await engine.handle('Ravi anna one kilo atta udhaar');
+  const r = await engine.handle('add one kilo sugar');
+  assert.doesNotMatch(r.en, /NaN/);
+  assert.match(r.en, /Price for Sugar/);
+});
+
+// ---------------------------------------------------------------- opening balances (pilot onboarding)
+test('opening balance by voice: asks the date, reads back, saves a dated opening entry', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  const before = store.balance('c1');
+  let r = await engine.handle('Lakshmi akka old balance 1700', { source: 'earpiece' });
+  assert.equal(r.status, 'pending');
+  assert.equal(engine.mode, 'askOpeningDate');
+  assert.match(r.en, /Since when/);
+  r = await engine.handle('12 November');
+  assert.equal(engine.mode, 'confirm');
+  assert.match(r.en, /old balance ₹1,700 from 12 November/);
+  r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  const e = store.lastEntry();
+  assert.equal(e.type, 'opening');
+  assert.equal(e.amount, 1700);
+  assert.equal(new Date(e.ts + 330 * 60000).toISOString().slice(5, 10), '11-12');
+  assert.equal(e.source, 'earpiece');
+  assert.equal(e.outcome, 'first_time');
+  assert.equal(store.balance('c1'), before + 1700);
+});
+
+test('opening balance: unclear date re-asks once, then uses today with a warning', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  await engine.handle('Ravi pazhaya baaki 500');
+  let r = await engine.handle('blah');
+  assert.equal(engine.mode, 'askOpeningDate');
+  r = await engine.handle('blah blah');
+  assert.equal(engine.mode, 'confirm');
+  assert.match(r.en, /used today/);
+  r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  assert.equal(store.lastEntry().outcome, 'corrected', 're-asking counts as not first time');
+});
+
+test('opening balance over ₹3000 needs the second confirmation', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  await engine.handle('Fatima didi purana baki 4500');
+  await engine.handle('2 mahine pehle');
+  let r = await engine.handle('haan');
+  assert.equal(engine.mode, 'large');
+  r = await engine.handle('haan');
+  assert.equal(r.status, 'saved');
+  assert.equal(store.lastEntry().amount, 4500);
+});
+
+test('"cancel last entry" undoes a just-recorded opening balance', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} } });
+  const engine = createEngine({ store });
+  const before = store.balance('c3');
+  await engine.handle('Ravi anna old balance 800');
+  await engine.handle('10 days ago');
+  await engine.handle('sari');
+  assert.equal(store.balance('c3'), before + 800);
+  await engine.handle('Cancel last entry');
+  const r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  assert.equal(store.balance('c3'), before);
+});
+
+test('an item priced ₹0 (or with no price) asks for its price instead of billing ₹0', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} }, mode: 'pilot' });
+  const engine = createEngine({ store });
+  const c = store.addCustomer({ name: 'Lakshmi', honorific: 'akka' });
+  const dal = store.addItem({ name: 'Dal', aliases: [], unit: 'kg', price: 100 });
+  store.updateItem(dal.id, { price: 0 }); // e.g. a ₹0 copy synced from elsewhere, still marked confirmed
+  const r = await engine.handle('Lakshmi akka one kilo dal udhaar');
+  assert.equal(r.status, 'pending');
+  assert.match(r.en, /Price for Dal, per kilo\?/);
+  await engine.handle('120');
+  await engine.handle('sari');
+  assert.equal(store.balance(c.id), 120);
+});

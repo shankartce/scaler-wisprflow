@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore, seedData, emptyData, normaliseState } from '../public/js/data.js';
+
+const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+test('new entries get UUIDs and pilot metadata', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  const c = s.addCustomer({ name: 'Lakshmi', honorific: 'akka' });
+  assert.match(c.id, UUID);
+  assert.equal(c.shopId, 'S1');
+  const e = s.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 100, source: 'earpiece', outcome: 'first_time' });
+  assert.match(e.id, UUID);
+  assert.equal(e.shopId, 'S1');
+  assert.equal(e.deviceId, 'D1');
+  assert.equal(e.recordedBy, 'D1');
+  assert.equal(e.voidedAt, null);
+  assert.equal(e.source, 'earpiece');
+  assert.equal(e.outcome, 'first_time');
+  assert.equal(typeof e.updatedAt, 'number');
+});
+
+test('pilot mode starts empty; demo mode seeds', () => {
+  const p = createStore({ backend: mem(), mode: 'pilot' });
+  assert.equal(p.mode, 'pilot');
+  assert.equal(p.state.customers.length, 0);
+  assert.equal(p.state.items.length, 0);
+  assert.equal(p.state.settings.recogLang, 'ta-IN');
+  const d = createStore({ backend: mem() });
+  assert.equal(d.mode, 'demo');
+  assert.equal(d.state.customers.length, 5);
+});
+
+test('emptyData has no records', () => {
+  const e = emptyData();
+  assert.deepEqual([e.customers.length, e.items.length, e.entries.length, e.events.length], [0, 0, 0, 0]);
+});
+
+test('voided entries are kept but excluded from balance and lists', () => {
+  const s = createStore({ backend: mem() });
+  const e = s.addEntry({ customerId: 'c1', type: 'credit', items: [], amount: 147 });
+  assert.equal(s.balance('c1'), 1865);
+  const v = s.voidEntry(e.id, 'undo');
+  assert.ok(v.voidedAt);
+  assert.equal(v.voidReason, 'undo');
+  assert.equal(s.balance('c1'), 1718);
+  assert.ok(s.state.entries.find((x) => x.id === e.id), 'entry is kept');
+  assert.equal(s.entriesFor('c1').some((x) => x.id === e.id), false);
+  assert.notEqual(s.lastEntry()?.id, e.id);
+  assert.equal(s.todaysCredit(), 0);
+  assert.equal(s.voidEntry('nope', 'undo'), null);
+});
+
+test('removeEntry no longer exists', () => {
+  const s = createStore({ backend: mem() });
+  assert.equal(s.removeEntry, undefined);
+});
+
+test('setEntryOutcome updates outcome', () => {
+  const s = createStore({ backend: mem() });
+  const e = s.addEntry({ customerId: 'c1', type: 'credit', items: [], amount: 10, outcome: 'first_time' });
+  s.setEntryOutcome(e.id, 'undone');
+  assert.equal(s.state.entries.find((x) => x.id === e.id).outcome, 'undone');
+});
+
+test('old-format state loads and normalises', () => {
+  const old = JSON.stringify(seedData()); // sequential ids, no new fields
+  const s = createStore({ backend: { load: () => old, save() {} } });
+  assert.equal(s.balance('c1'), 1718);
+  const e = s.addEntry({ customerId: 'c1', type: 'credit', items: [], amount: 1 });
+  assert.match(e.id, UUID);
+  assert.ok(s.state.entries.every((x) => 'voidedAt' in x && typeof x.updatedAt === 'number'));
+  assert.ok(s.state.items.every((i) => i.priceStatus === 'confirmed'));
+  assert.ok(Array.isArray(s.state.events));
+});
+
+test('normaliseState fills defaults without changing ids', () => {
+  const n = normaliseState(seedData());
+  assert.equal(n.entries[0].id, 'e1');
+  assert.equal(n.entries[0].voidedAt, null);
+});
+
+test('onChange fires for writes but not for applyRemote', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot' });
+  const seen = [];
+  const off = s.onChange((ch) => seen.push(ch));
+  const c = s.addCustomer({ name: 'Ravi' });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].table, 'customers');
+  assert.equal(seen[0].record.id, c.id);
+  s.applyRemote('customers', { id: 'remote-1', name: 'Selvi', honorific: 'akka', phone: '', lang: 'ta', updatedAt: 5 });
+  assert.equal(seen.length, 1);
+  assert.equal(s.customer('remote-1').name, 'Selvi');
+  s.applyRemote('customers', { id: c.id, name: 'Ravi anna', updatedAt: c.updatedAt + 1000 });
+  assert.equal(s.customer(c.id).name, 'Ravi anna', 'applyRemote replaces an existing record');
+  s.setSetting('speak', false);
+  assert.equal(seen.at(-1).table, 'settings');
+  off();
+  s.addCustomer({ name: 'X' });
+  assert.equal(seen.length, 2);
+});
+
+test('addEvent records events and fires onChange', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  const seen = [];
+  s.onChange((ch) => seen.push(ch.table));
+  const ev = s.addEvent({ type: 'command', source: 'wispr' });
+  assert.match(ev.id, UUID);
+  assert.equal(ev.type, 'command');
+  assert.equal(ev.source, 'wispr');
+  assert.equal(ev.deviceId, 'D1');
+  assert.equal(s.state.events.length, 1);
+  assert.deepEqual(seen, ['events']);
+});
+
+test('unconfirmed item has null price until confirmPrice', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot' });
+  const it = s.addItem({ name: 'Kadalai Paruppu', unit: 'kg', price: null, priceStatus: 'unconfirmed' });
+  assert.equal(it.price, null);
+  assert.equal(it.priceStatus, 'unconfirmed');
+  s.confirmPrice(it.id, 120);
+  assert.equal(s.item(it.id).priceStatus, 'confirmed');
+  assert.equal(s.item(it.id).price, 120);
+  const plain = s.addItem({ name: 'Sugar', unit: 'kg', price: 45 });
+  assert.equal(plain.priceStatus, 'confirmed');
+});
+
+test('an item added without a price (or ₹0) is unconfirmed, not a ₹0 confirmed item', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot' });
+  for (const price of ['', 0, '0', undefined, -5]) {
+    const it = s.addItem({ name: 'X' + price, unit: 'kg', price });
+    assert.equal(it.priceStatus, 'unconfirmed', `price ${JSON.stringify(price)}`);
+    assert.equal(it.price, null);
+  }
+  assert.equal(s.addItem({ name: 'Rice', unit: 'kg', price: '48' }).price, 48);
+});
+
+test('old saved items with a ₹0 price load as unconfirmed', () => {
+  const backend = mem();
+  backend.save(JSON.stringify({ customers: [], items: [{ id: 'i1', name: 'Dal', unit: 'kg', price: 0 }], entries: [], settings: {} }));
+  const s = createStore({ backend });
+  assert.equal(s.item('i1').priceStatus, 'unconfirmed');
+});
+
+test('"last entry" is this phone\'s own: an entry pulled from staff or another phone is never picked', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  const c = s.addCustomer({ name: 'Ravi' });
+  const mine = s.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 100 });
+  s.applyRemote('entries', { id: 'staff1', customerId: c.id, type: 'opening', items: [], amount: 1700, ts: 1, deviceId: 'admin', updatedAt: Date.now() + 5000, voidedAt: null });
+  s.applyRemote('entries', { id: 'p2', customerId: c.id, type: 'credit', items: [], amount: 30, ts: Date.now(), deviceId: 'D2', updatedAt: Date.now() + 9000, voidedAt: null });
+  assert.equal(s.lastEntry().id, mine.id);
+});
