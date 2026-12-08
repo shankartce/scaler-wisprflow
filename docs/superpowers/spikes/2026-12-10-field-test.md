@@ -79,10 +79,10 @@ Done by Claude with the Supabase tools after the migration is applied, and liste
 
 | # | Check | Expected | Result |
 |---|---|---|---|
-| 1 | Auth settings: **disable email sign-ups** | nobody can register `<code>@shops.bolkhata.app` before staff create the shop | |
-| 2 | As a shop user, PATCH an entry's `amount`, or set `voided_at` back to null on a voided entry | the row is unchanged (append-only trigger) | |
-| 3 | Insert a row with another shop's `shop_id` | refused by RLS | |
-| 4 | Insert an item with `price_status = 'confirmed'` and price 0 or null | refused (check constraint) | |
-| 5 | Any write | `synced_at` is set to the server time | |
-| 6 | 5 wrong PINs for one code, then the right PIN | 429; rows in `login_failures` | |
-| 7 | Security and performance advisors | no errors | |
+| 1 | Auth settings: **disable email sign-ups** | nobody can register `<code>@shops.bolkhata.app` before staff create the shop | **open:** dashboard setting, for the user (not visible to SQL) |
+| 2 | As a shop user, PATCH an entry's `amount`, or set `voided_at` back to null on a voided entry | the row is unchanged (append-only trigger) | **pass** 2026-12-08: amount stayed 100; voided_at stayed set; outcome change kept; staff can't change amounts either |
+| 3 | Insert a row with another shop's `shop_id` | refused by RLS | **pass**: 42501; A sees 0 of B's rows; updating B's rows touches 0; deletes touch 0; anon sees nothing |
+| 4 | Insert an item with `price_status = 'confirmed'` and price 0 or null | refused (check constraint) | **pass**: both refused; an unpriced starter item is accepted |
+| 5 | Any write | `synced_at` is set to the server time | **pass**: set on insert, moves on update |
+| 6 | 5 wrong PINs for one code, then the right PIN | 429; rows in `login_failures` | **open:** needs the deployed server with `PIN_PEPPER` (unit-tested) |
+| 7 | Security and performance advisors | no errors | **pass**: info only (login_failures has no policies by design; indexes unused on an empty database) |

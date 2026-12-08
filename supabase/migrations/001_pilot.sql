@@ -10,10 +10,12 @@ create extension if not exists pgcrypto;
 -- ---------------------------------------------------------------- helpers
 create or replace function public.auth_shop_id() returns uuid
 language sql stable
+set search_path = ''
 as $$ select nullif(auth.jwt() -> 'app_metadata' ->> 'shop_id', '')::uuid $$;
 
 create or replace function public.is_staff() returns boolean
 language sql stable
+set search_path = ''
 as $$ select coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'staff', false) $$;
 
 -- ---------------------------------------------------------------- tables
@@ -111,33 +113,35 @@ create index events_sync on public.events (shop_id, synced_at, id);
 
 -- A confirmed price must be a real price: a ₹0 or missing price never reaches a bill.
 alter table public.items add constraint items_price_confirmed
-  check (price_status = 'unconfirmed' or price > 0);
+  check (price_status = 'unconfirmed' or coalesce(price, 0) > 0);
 
 -- ---------------------------------------------------------------- triggers
 -- Server clock for the pull cursor (clock_timestamp, not now(), so rows in one long transaction differ).
 create or replace function public.set_synced_at() returns trigger
 language plpgsql
-as $
+set search_path = ''
+as $$
 begin
   new.synced_at := (extract(epoch from clock_timestamp()) * 1000)::bigint;
   return new;
-end $;
+end $$;
 
-do $
+do $$
 declare t text;
 begin
   foreach t in array array['customers', 'items', 'entries', 'events', 'settings'] loop
     execute format('create trigger %1$s_synced_at before insert or update on public.%1$s
       for each row execute function public.set_synced_at()', t);
   end loop;
-end $;
+end $$;
 
 -- Entries are append-only for everyone (shops and staff): after insert only the outcome and the void
 -- can change, and a void is permanent. Changed values are quietly kept as they were (not raised as an
 -- error), so a stale copy pushed by an offline phone can never un-void or rewrite an entry.
 create or replace function public.entries_append_only() returns trigger
 language plpgsql
-as $
+set search_path = ''
+as $$
 begin
   new.shop_id := old.shop_id;
   new.customer_id := old.customer_id;
@@ -158,7 +162,7 @@ begin
     new.void_reason := old.void_reason;
   end if;
   return new;
-end $;
+end $$;
 
 create trigger entries_append_only before update on public.entries
   for each row execute function public.entries_append_only();
@@ -184,26 +188,26 @@ alter table public.settings enable row level security;
 alter table public.checkins enable row level security;
 
 create policy shops_read on public.shops for select to authenticated
-  using (id = public.auth_shop_id() or public.is_staff());
+  using (id = (select public.auth_shop_id()) or (select public.is_staff()));
 create policy shops_staff_update on public.shops for update to authenticated
-  using (public.is_staff()) with check (public.is_staff());
+  using ((select public.is_staff())) with check ((select public.is_staff()));
 
 do $$
 declare t text;
 begin
   foreach t in array array['customers', 'items', 'entries', 'events', 'settings'] loop
     execute format('create policy %1$s_read on public.%1$s for select to authenticated
-      using (shop_id = public.auth_shop_id() or public.is_staff())', t);
+      using (shop_id = (select public.auth_shop_id()) or (select public.is_staff()))', t);
     execute format('create policy %1$s_insert on public.%1$s for insert to authenticated
-      with check (shop_id = public.auth_shop_id() or public.is_staff())', t);
+      with check (shop_id = (select public.auth_shop_id()) or (select public.is_staff()))', t);
     execute format('create policy %1$s_update on public.%1$s for update to authenticated
-      using (shop_id = public.auth_shop_id() or public.is_staff())
-      with check (shop_id = public.auth_shop_id() or public.is_staff())', t);
+      using (shop_id = (select public.auth_shop_id()) or (select public.is_staff()))
+      with check (shop_id = (select public.auth_shop_id()) or (select public.is_staff()))', t);
   end loop;
 end $$;
 
 -- Check-ins are filled in by field staff only.
-create policy checkins_staff_read on public.checkins for select to authenticated using (public.is_staff());
-create policy checkins_staff_insert on public.checkins for insert to authenticated with check (public.is_staff());
+create policy checkins_staff_read on public.checkins for select to authenticated using ((select public.is_staff()));
+create policy checkins_staff_insert on public.checkins for insert to authenticated with check ((select public.is_staff()));
 create policy checkins_staff_update on public.checkins for update to authenticated
-  using (public.is_staff()) with check (public.is_staff());
+  using ((select public.is_staff())) with check ((select public.is_staff()));
