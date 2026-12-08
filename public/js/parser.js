@@ -313,3 +313,14 @@ export function parseRules(text, ctx = {}) {
 }
 
 export { toLatin };
+
+/**
+ * Replace the first whole-word, case-insensitive match of `from` in `text` with `to`; null if absent.
+ * `from` is literal text (a heard word or contact name may hold "(" or "+"), and word edges are
+ * Unicode letters, marks and digits, so Tamil and Devanagari words work too.
+ */
+export function replaceWord(text, from, to) {
+  const lit = String(from).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${lit}(?![\\p{L}\\p{M}\\p{N}])`, 'iu');
+  return re.test(text) ? text.replace(re, () => to) : null;
+}

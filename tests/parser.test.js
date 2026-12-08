@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRules } from '../public/js/parser.js';
+import { parseRules, replaceWord } from '../public/js/parser.js';
 import { seedData } from '../public/js/data.js';
 import { resolveCustomer, resolveItem } from '../public/js/match.js';
 import { readNumber, extractDigits } from '../public/js/numbers.js';
@@ -106,4 +106,18 @@ test('native script from ta-IN / hi-IN recognisers', () => {
 
 test('phone digits spoken as words', () => {
   assert.equal(extractDigits('nine eight seven six five double four three two one'.split(' ')), '9876544321');
+});
+
+test('replaceWord (tap-to-fix chips): regex characters in a heard word are literal', () => {
+  assert.equal(replaceWord('Ravi (milk) two', 'Ravi (milk)', 'Ravi anna'), 'Ravi anna two');
+  assert.equal(replaceWord('add C++ oil', 'c++', 'coconut'), 'add coconut oil');
+  assert.equal(replaceWord('Lakshmi+1 rice', 'Lakshmi+1', 'Lakshmi akka'), 'Lakshmi akka rice');
+});
+
+test('replaceWord matches whole words only, also in Tamil script, and returns null when absent', () => {
+  assert.equal(replaceWord('ravindran rice ravi', 'ravi', 'Ravi anna'), 'ravindran rice Ravi anna');
+  assert.equal(replaceWord('லட்சுமி அரிசி', 'அரிசி', 'rice'), 'லட்சுமி rice');
+  assert.equal(replaceWord('அரிசிமா', 'அரிசி', 'rice'), null, 'part of a longer Tamil word');
+  assert.equal(replaceWord('milk two', 'sugar', 'x'), null);
+  assert.equal(replaceWord('a.c milk', '.', 'x'), null, 'a lone dot is not a word');
 });

@@ -4,7 +4,7 @@ import { createStore, localBackend } from './data.js';
 import { loadSession, saveSession, login, refreshIfNeeded, logout } from './session.js';
 import { createSync, createOutbox, supabaseRemote } from './sync.js';
 import { createEngine } from './engine.js';
-import { parseRules } from './parser.js';
+import { parseRules, replaceWord } from './parser.js';
 import { rupees, formatQty, unitLabel } from './numbers.js';
 import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js';
 import { createClipRecorder } from './clip.js';
@@ -554,9 +554,8 @@ function renderHome() {
   document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
     const chip = lastReply.chips[Number(b.dataset.chip)];
     const box = $('#edit-box');
-    if (chip.from && new RegExp(`\\b${chip.from}\\b`, 'i').test(box.value)) {
-      box.value = box.value.replace(new RegExp(`\\b${chip.from}\\b`, 'i'), chip.to);
-    } else box.value = `${box.value} ${chip.to}`.trim();
+    const fixed = chip.from ? replaceWord(box.value, chip.from, chip.to) : null;
+    box.value = fixed ?? `${box.value} ${chip.to}`.trim();
   }));
 }
 
