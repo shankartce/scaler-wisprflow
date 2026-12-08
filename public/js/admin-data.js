@@ -36,7 +36,7 @@ export function parseCustomerCsv(text, { shopId, now = Date.now(), uuid = () => 
       if (!(opening > 0)) return fail('opening must be a number above 0');
       if (!dateRaw) return fail('oldest_date is needed with an opening balance');
       ts = /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateRaw) ? parseSpokenDate(dateRaw, now) : null;
-      if (ts == null) return fail('oldest_date must be a real date as DD/MM/YYYY');
+      if (ts == null) return fail('oldest_date must be a past date as DD/MM/YYYY');
     }
     const c = { id: uuid(), shopId, name, honorific: honorific.toLowerCase(), phone, lang, updatedAt: now };
     customers.push(c);

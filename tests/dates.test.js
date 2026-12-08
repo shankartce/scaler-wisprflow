@@ -35,6 +35,13 @@ test('a future date resolves to the previous year', () => {
   assert.equal(d('7 December'), '2026-12-07', 'today stays this year');
 });
 
+test('a date with an explicit future year is refused (dues cannot start in the future)', () => {
+  assert.equal(d('31/12/2026'), null);
+  assert.equal(d('8/12/2026'), null, 'tomorrow');
+  assert.equal(d('12 November 2027'), null);
+  assert.equal(d('7/12/2026'), '2026-12-07', 'today is fine');
+});
+
 test('nonsense, bare numbers and impossible dates give null', () => {
   assert.equal(d('sari'), null);
   assert.equal(d('1500'), null);

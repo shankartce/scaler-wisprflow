@@ -309,6 +309,26 @@ test('opening balance: unclear date re-asks once, then uses today with a warning
   assert.equal(store.lastEntry().outcome, 'corrected', 're-asking counts as not first time');
 });
 
+test('opening balance: a future date is not accepted, it re-asks', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  const before = store.balance('c1');
+  await engine.handle('Lakshmi akka old balance 1700');
+  let r = await engine.handle('12/11/2099');
+  assert.equal(engine.mode, 'askOpeningDate');
+  assert.match(r.en, /Since when/);
+  r = await engine.handle('12 November');
+  assert.equal(engine.mode, 'confirm');
+  r = await engine.handle('31/12/2099');
+  assert.equal(engine.mode, 'confirm', 'a future date is not taken as a correction');
+  r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  assert.equal(new Date(store.lastEntry().ts + 330 * 60000).toISOString().slice(5, 10), '11-12', 'kept 12 November');
+  assert.equal(store.balance('c1'), before + 1700);
+});
+
 test('opening balance over ₹3000 needs the second confirmation', async () => {
   const { createStore: mk } = await import('../public/js/data.js');
   const { createEngine: eng } = await import('../public/js/engine.js');

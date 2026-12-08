@@ -47,6 +47,12 @@ Babu,,,ta,,`;
   assert.equal(r.entries.length, 0);
 });
 
+test('an oldest_date in the future is refused', () => {
+  const r = parseCustomerCsv('Selvi,akka,9876500001,ta,500,31/12/2026', { shopId: 'S1', now: NOW, uuid });
+  assert.deepEqual(r.errors, [{ line: 1, error: 'oldest_date must be a past date as DD/MM/YYYY' }]);
+  assert.equal(r.entries.length, 0);
+});
+
 test('duplicate phones inside one paste are rejected after the first', () => {
   const r = parseCustomerCsv('A,,9876500001,ta,,\nB,,9876500001,ta,,', { shopId: 'S1', now: NOW, uuid });
   assert.equal(r.customers.length, 1);
