@@ -22,7 +22,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   - `/api/tts` (voice-note WAV, rate-limited per IP), `/api/config` (Supabase URL + anon key, or `{}`)
   - `/api/login` (shop code + PIN → Supabase session), `/api/admin/shops` (staff only), and `/admin` → `public/admin.html`
 
-  Each returns 503 when its env vars are unset. LLM calls time out after 6 s.
+  Each returns 503 when its env vars are unset. LLM calls time out after 6 s. `/api/parse` and `/api/transcribe-parse`
+  share a per-IP limit (`LLM_RATE_LIMIT` per 15 min, default 600); a 429 makes the phone fall back to the rules.
 - `server/`: `http.js` (send, readBody, serveStatic), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
   (Gemini TTS, `pcmToWav`), `supabase.js` (GoTrue + PostgREST over fetch), `auth.js` (PIN → HMAC password with
   `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete).
@@ -40,6 +41,7 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     `whatsapp.js` (bill text plus a wa.me link), `speech.js` (Web Speech API push-to-talk and TTS).
   - `data.js`: `createStore({ backend, mode, shopId, deviceId })`. Demo mode seeds 5 customers and 15 items; pilot mode
     starts empty. Entries are append-only (`voidEntry`), and every write fires `onChange` for the sync outbox.
+    Phone-only settings (`DEVICE_SETTINGS`: language, voice, mic, clip mode) are saved locally and never synced.
   - `sync.js`: outbox (sequence-numbered; refused rows set aside), `mergeRecord` (LWW; entries keep the earliest void),
     `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
   - `serial.js`: one-at-a-time command queue (every voice/typed command goes through it).
@@ -85,7 +87,7 @@ Pilot invariants (from the design; apply to all new code):
 
 ## Env
 Optional: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_TTS_MODEL` (default
-`gemini-3.8-flash-lite-tts`), `GEMINI_TTS_VOICE` (default `Kore`), `PORT` (default 3000).
+`gemini-3.8-flash-lite-tts`), `GEMINI_TTS_VOICE` (default `Kore`), `LLM_RATE_LIMIT` (default 600), `PORT` (default 3000).
 Pilot: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server only, never sent to the browser) and
 `PIN_PEPPER` (never change it mid-pilot: every shop's password depends on it). The app must still start with none of
 them set (demo mode).

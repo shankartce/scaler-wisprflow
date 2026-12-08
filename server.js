@@ -7,7 +7,7 @@
 //                        the browser then uses its built-in rule-based parser.
 //   POST /api/login   -> shop code + PIN sign-in (503 when Supabase is not configured)
 //   POST /api/transcribe-parse -> { audio (base64), mimeType, customers, items } → parse + transcript
-//                        (503 no key, 413 over 1.5 MB, 502 Gemini failure)
+//                        (503 no key, 429 rate limit, 413 over 1.5 MB, 502 Gemini failure)
 //   POST /api/tts     -> { text, lang } → audio/wav voice-note bill (503 no key, 429 rate limit, 502 failure)
 //   POST /api/admin/shops -> staff only (Bearer token): create a shop + its sign-in (201/400/403/409/503)
 //   GET  /admin       -> staff admin page
@@ -35,6 +35,9 @@ const supabase = supabaseConfigured()
   })
   : null;
 const ttsLimiter = createLimiter({ max: 60 }); // voice notes per IP per 15 min (each call costs money)
+// Gemini parses per IP per 15 min, shared by /api/parse and /api/transcribe-parse. Generous, because many shops can sit behind one
+// carrier NAT address; over the limit the phone silently uses its rule parser.
+const llmLimiter = createLimiter({ max: Number(process.env.LLM_RATE_LIMIT) || 600 });
 const createShop = createAdminHandler({ supabase, pepper: PIN_PEPPER });
 // Wrong-PIN log lives in Supabase (survives restarts and free-tier sleeps); in memory only without it.
 const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, failures: supabase ? supabaseFailures(supabase) : memoryFailures() });
@@ -59,6 +62,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/parse') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       if (!LLM_ON) return send(res, 503, { error: 'key not set', detail: 'GEMINI_API_KEY is not set; using the built-in rule parser.' });
+      if (!llmLimiter.hit(clientIp(req))) return send(res, 429, { error: 'too many requests, using the rule parser' });
       const body = await readJson(req);
       if (!body || !body.transcript) return send(res, 400, { error: 'transcript required' });
       try {
@@ -72,6 +76,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/transcribe-parse') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       if (!LLM_ON) return send(res, 503, { error: 'key not set' });
+      if (!llmLimiter.hit(clientIp(req))) return send(res, 429, { error: 'too many requests, using the rule parser' });
       if (Number(req.headers['content-length']) > 1_500_000) return send(res, 413, { error: 'clip too large' }, { connection: 'close' });
       let body;
       try { body = await readJson(req, 1_500_000); } catch { return send(res, 413, { error: 'clip too large' }); }

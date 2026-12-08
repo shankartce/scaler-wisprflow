@@ -10,6 +10,7 @@ services:
       # Optional. Leave empty to use the built-in rule-based parser (no key needed).
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+      - LLM_RATE_LIMIT=${LLM_RATE_LIMIT:-600}
       # Optional pilot settings (see .env.example). Empty = public demo mode.
       - SUPABASE_URL=${SUPABASE_URL:-}
       - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY:-}
