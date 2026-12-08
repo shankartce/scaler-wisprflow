@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCustomerCsv, wisprDictionary, metricsCsv } from '../public/js/admin-data.js';
+import { parseCustomerCsv, importBatch, wisprDictionary, metricsCsv } from '../public/js/admin-data.js';
 import { istDate } from '../public/js/dates.js';
 
 const NOW = Date.UTC(2026, 11, 7, 6, 30);
@@ -51,6 +51,34 @@ test('an oldest_date in the future is refused', () => {
   const r = parseCustomerCsv('Selvi,akka,9876500001,ta,500,31/12/2026', { shopId: 'S1', now: NOW, uuid });
   assert.deepEqual(r.errors, [{ line: 1, error: 'oldest_date must be a past date as DD/MM/YYYY' }]);
   assert.equal(r.entries.length, 0);
+});
+
+test('importBatch: when the entries request fails, it reports where, and a retry re-sends the same ids', async () => {
+  const batch = parseCustomerCsv('Selvi,akka,9876500001,ta,500,12/11/2026', { shopId: 'S1', now: NOW, uuid });
+  const sent = [];
+  let failEntries = true;
+  const post = async (table, rows) => {
+    sent.push({ table, ids: rows.map((x) => x.id) });
+    if (table === 'entries' && failEntries) throw new Error('HTTP 500');
+  };
+  const first = await importBatch(batch, post);
+  assert.deepEqual(first, { ok: false, failedAt: 'entries', error: 'HTTP 500' });
+  failEntries = false;
+  const second = await importBatch(batch, post);
+  assert.deepEqual(second, { ok: true, failedAt: null, error: null });
+  assert.deepEqual(sent.map((s) => s.table), ['customers', 'entries', 'customers', 'entries']);
+  assert.deepEqual(sent[2].ids, sent[0].ids, 'same customer ids (upsert, no duplicate)');
+  assert.deepEqual(sent[3].ids, sent[1].ids, 'same entry ids');
+});
+
+test('importBatch: a customers failure stops before entries; no entries means one request', async () => {
+  const tables = [];
+  const r = await importBatch({ customers: [{ id: 'c' }], entries: [{ id: 'e' }] }, async (t) => { tables.push(t); throw new Error('down'); });
+  assert.deepEqual(r, { ok: false, failedAt: 'customers', error: 'down' });
+  assert.deepEqual(tables, ['customers']);
+  const t2 = [];
+  assert.equal((await importBatch({ customers: [{ id: 'c' }], entries: [] }, async (t) => { t2.push(t); })).ok, true);
+  assert.deepEqual(t2, ['customers']);
 });
 
 test('duplicate phones inside one paste are rejected after the first', () => {

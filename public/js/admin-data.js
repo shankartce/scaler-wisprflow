@@ -52,6 +52,22 @@ export function parseCustomerCsv(text, { shopId, now = Date.now(), uuid = () => 
   return { customers, entries, errors };
 }
 
+/**
+ * Send a parsed CSV batch: customers, then their opening entries. Rows carry fixed UUIDs and are
+ * upserted, so re-sending the same batch after a failure never duplicates anything.
+ * post(table, rows) throws on failure. Returns { ok, failedAt: 'customers'|'entries'|null, error }.
+ */
+export async function importBatch(batch, post) {
+  for (const table of ['customers', 'entries']) {
+    const rows = batch[table] || [];
+    if (!rows.length) continue;
+    try { await post(table, rows); } catch (err) {
+      return { ok: false, failedAt: table, error: String(err && err.message || err) };
+    }
+  }
+  return { ok: true, failedAt: null, error: null };
+}
+
 /** Words for Wispr Flow's dictionary: customer display names, then item names and aliases. */
 export function wisprDictionary(customers, items) {
   const out = [];
