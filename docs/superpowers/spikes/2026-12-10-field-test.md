@@ -84,5 +84,5 @@ Done by Claude with the Supabase tools after the migration is applied, and liste
 | 3 | Insert a row with another shop's `shop_id` | refused by RLS | **pass**: 42501; A sees 0 of B's rows; updating B's rows touches 0; deletes touch 0; anon sees nothing |
 | 4 | Insert an item with `price_status = 'confirmed'` and price 0 or null | refused (check constraint) | **pass**: both refused; an unpriced starter item is accepted |
 | 5 | Any write | `synced_at` is set to the server time | **pass**: set on insert, moves on update |
-| 6 | 5 wrong PINs for one code, then the right PIN | 429; rows in `login_failures` | **open:** needs the deployed server with `PIN_PEPPER` (unit-tested) |
+| 6 | 5 wrong PINs for one code, then the right PIN | 429; rows in `login_failures` | **pass** 2026-12-08 on Render (main 10b1d0d): 5× 401, 6th 429; 5 code + 5 ip rows logged, then deleted |
 | 7 | Security and performance advisors | no errors | **pass**: info only (login_failures has no policies by design; indexes unused on an empty database) |
