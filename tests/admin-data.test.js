@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCustomerCsv, importBatch, wisprDictionary, metricsCsv } from '../public/js/admin-data.js';
+import { parseCustomerCsv, importBatch, importGate, wisprDictionary, metricsCsv } from '../public/js/admin-data.js';
 import { istDate } from '../public/js/dates.js';
 
 const NOW = Date.UTC(2026, 11, 7, 6, 30);
@@ -104,4 +104,26 @@ test('metrics CSV: one row per shop, quoted where needed', () => {
   const csv = metricsCsv([{ code: 'anna1', name: 'Annai "Big" Stores, Madurai', metrics: m }]).split('\n');
   assert.equal(csv[0], 'code,name,entries,first_time_rate,earpiece_count,earpiece_rate,wispr_count,wispr_rate,typed_count,typed_rate,chip_count,chip_rate,active_days_last7,overdue30_amount,overdue30_customers,recorded_rate,disputes_baseline,disputes_latest_week');
   assert.equal(csv[1], 'anna1,"Annai ""Big"" Stores, Madurai",10,0.9,6,1,4,0.75,0,,0,,5,400,1,0.8,6,2');
+});
+
+const fakeStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+
+test('importGate: while a batch is unsaved, a new import (re-paste or double tap) is refused', () => {
+  const storage = fakeStorage();
+  const gate = importGate(storage, 'S1');
+  const batch = { customers: [{ id: 'c1' }], entries: [] };
+  gate.start(batch);
+  assert.throws(() => gate.start({ customers: [{ id: 'c2' }], entries: [] }), /not fully saved/);
+  assert.deepEqual(importGate(storage, 'S1').pending, batch, 'survives a page reload');
+  assert.equal(importGate(storage, 'S2').pending, null, 'per shop');
+  gate.finish();
+  assert.equal(gate.pending, null);
+  gate.start({ customers: [{ id: 'c3' }], entries: [] });
+});
+
+test('importGate: discard clears a batch that can never be saved', () => {
+  const gate = importGate(fakeStorage(), 'S1');
+  gate.start({ customers: [{ id: 'c1' }], entries: [] });
+  gate.discard();
+  assert.equal(gate.pending, null);
 });

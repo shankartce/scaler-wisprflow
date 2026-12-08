@@ -5,7 +5,7 @@
 import { toRow, fromRow } from './sync.js';
 import { refreshIfNeeded } from './session.js';
 import { computeMetrics } from './metrics.js';
-import { parseCustomerCsv, importBatch, wisprDictionary, metricsCsv } from './admin-data.js';
+import { parseCustomerCsv, importBatch, importGate, wisprDictionary, metricsCsv } from './admin-data.js';
 import { istDate } from './dates.js';
 
 const KEY = 'bolkhata.staff';
@@ -182,32 +182,32 @@ function balance(shopId, customerId) {
     .reduce((s, e) => s + (e.type === 'payment' ? -e.amount : e.amount), 0);
 }
 
-// A CSV batch that was not fully saved is kept (fixed UUIDs) so Retry re-sends it instead of a re-paste,
-// which would mint new ids and trip the "phone already exists" check.
-const pendingKey = (shopId) => `bolkhata.import.${shopId}`;
-const loadPending = (shopId) => { try { return JSON.parse(localStorage.getItem(pendingKey(shopId)) || 'null'); } catch { return null; } };
+// A CSV batch that was not fully saved is kept (fixed UUIDs, importGate) so Retry re-sends the same rows.
+// While one is pending, a new import is refused: a re-paste would mint new ids and duplicate customers.
 const postRows = (table, rows) => api(`${table}?on_conflict=id`, {
   method: 'POST', body: rows.map((x) => toRow(table, x)), prefer: 'resolution=merge-duplicates,return=minimal',
 });
 
-async function sendImport(shop, batch) {
-  localStorage.setItem(pendingKey(shop.id), JSON.stringify(batch));
+async function sendImport(shop, batch, { retry = false } = {}) {
+  const gate = importGate(localStorage, shop.id);
+  try { if (!retry) gate.start(batch); } catch (err) {
+    renderShop(shop, 'customers', err.message);
+    return;
+  }
+  document.querySelectorAll('#csv-go, #csv-retry, #csv-discard').forEach((b) => { b.disabled = true; });
   const r = await importBatch(batch, postRows);
   if (!r.ok) {
     const what = r.failedAt === 'entries' ? 'Customers were saved but their old dues were not' : 'Nothing was saved';
-    $('#csv-out').innerHTML = `<span class="err">${what}: ${esc(r.error)}</span><br>
-      <button class="btn" id="csv-retry">Retry saving</button>`;
-    $('#csv-retry').addEventListener('click', () => sendImport(shop, batch));
+    renderShop(shop, 'customers', `${what}: ${r.error}`); // shows Retry / Discard; import stays off
     return;
   }
-  localStorage.removeItem(pendingKey(shop.id));
-  await refresh();
-  renderShop(shop, 'customers', `Imported ${batch.customers.length} customer(s) and ${batch.entries.length} opening balance(s).`);
+  gate.finish();
+  await refresh(`Imported ${batch.customers.length} customer(s) and ${batch.entries.length} opening balance(s).`);
 }
 
 function customersTab(shop) {
   const cs = forShop(data.customers, shop.id);
-  const pending = loadPending(shop.id);
+  const pending = importGate(localStorage, shop.id).pending;
   return {
     html: `<table class="grid"><tr><th>Customer</th><th>Phone</th><th>Lang</th><th class="r">Balance</th></tr>
       ${cs.map((c) => `<tr><td>${esc(c.name)} ${esc(c.honorific || '')}</td><td>${esc(c.phone || '')}</td><td>${esc(c.lang || '')}</td><td class="r">${inr(balance(shop.id, c.id))}</td></tr>`).join('') || '<tr><td colspan="4">No customers yet</td></tr>'}</table>
@@ -216,10 +216,15 @@ function customersTab(shop) {
         <code>Lakshmi,akka,9876501001,ta,1700,12/11/2026</code>. The date is when the oldest unpaid purchase was.</p>
       <textarea class="csv" id="csv" spellcheck="false"></textarea>
       <div id="csv-out" class="note">${pending ? `<span class="err">An earlier import of ${pending.customers.length} customer(s) was not fully saved.</span><br>
-        <button class="btn" id="csv-retry">Retry saving</button>` : ''}</div>
+        <button class="btn" id="csv-retry">Retry saving</button> <button class="btn secondary" id="csv-discard">Discard it</button>` : ''}</div>
       <div class="actions"><button class="btn" id="csv-go" ${pending ? 'disabled' : ''}>Check and import</button></div>`,
     bind() {
-      $('#csv-retry')?.addEventListener('click', () => sendImport(shop, pending));
+      $('#csv-retry')?.addEventListener('click', () => sendImport(shop, pending, { retry: true }));
+      $('#csv-discard')?.addEventListener('click', () => {
+        if (!confirm('Discard the unsaved import? Customers already saved stay; their old dues must be entered again.')) return;
+        importGate(localStorage, shop.id).discard();
+        refresh('Discarded. The customer list is reloaded, so a new paste is checked against what was saved.'); // fresh phones for the duplicate check
+      });
       $('#csv-go').addEventListener('click', async () => {
         const r = parseCustomerCsv($('#csv').value, { shopId: shop.id, existing: cs });
         const out = $('#csv-out');

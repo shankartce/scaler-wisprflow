@@ -68,6 +68,25 @@ export async function importBatch(batch, post) {
   return { ok: true, failedAt: null, error: null };
 }
 
+/**
+ * One unsaved CSV batch per shop, kept in storage (localStorage) so Retry re-sends the same ids even
+ * after a reload. start() refuses a second batch while one is pending: a re-paste would mint new ids
+ * and duplicate every customer (the schema has no unique phone).
+ */
+export function importGate(storage, shopId) {
+  const key = `bolkhata.import.${shopId}`;
+  const read = () => { try { return JSON.parse(storage.getItem(key) || 'null'); } catch { return null; } };
+  return {
+    get pending() { return read(); },
+    start(batch) {
+      if (read()) throw new Error('An earlier import is not fully saved: retry or discard it first.');
+      storage.setItem(key, JSON.stringify(batch));
+    },
+    finish() { storage.removeItem(key); },
+    discard() { storage.removeItem(key); },
+  };
+}
+
 /** Words for Wispr Flow's dictionary: customer display names, then item names and aliases. */
 export function wisprDictionary(customers, items) {
   const out = [];
