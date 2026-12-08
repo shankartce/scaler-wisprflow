@@ -7,14 +7,19 @@ See README.md for the demo script and the edge cases it handles, and docs/pilot-
 **Current direction:** turning the demo into a pilot-ready product for 50 Tamil Nadu shops (an installable web app plus
 Supabase sync, shop code + PIN sign-in, earpiece and Wispr Flow voice modes, an admin page, pilot metrics). The approved design is
 `docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md`. Read it before changing architecture.
+**Next:** the architecture evolution (a modular monolith with ports and adapters, IndexedDB storage, an AI gateway with
+command traces and a Python evaluation pipeline, then AI features), in phases alongside the pilot:
+`docs/superpowers/specs/2026-12-08-architecture-evolution-design.md`. Phases 0-2 must not change any reply or balance.
 Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (shop session: empty per-shop store synced to Supabase).
 
 ## Commands
 - Run: `node server.js` (Node 18+) → http://localhost:3000, or `docker compose up --build`
 - Test all: `npm test` (`node --test tests/*.test.js`)
 - Run one test: `node --test --test-name-pattern="correction" tests/engine.test.js`
-- No build step, bundler, linter or npm dependencies. Keep it that way: the server uses only
-  Node's standard library so `docker compose up` cannot fail on npm.
+- No build step, bundler or runtime npm dependencies. Keep it that way: the server uses only
+  Node's standard library so `docker compose up` cannot fail on npm. Dev-only tools are allowed (from the
+  architecture evolution's Phase 0: `typescript` for `tsc --noEmit --checkJs` over JSDoc types). Python is allowed
+  only in `eval/` (offline evaluation), never in the request path.
 
 ## Architecture
 - `server.js`: routing only (zero npm deps). Static files plus:

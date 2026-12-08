@@ -4,6 +4,7 @@
 - **Status:** approved in brainstorming
 - **Builds on:** the working demo in this repo (`server.js`, `public/js/*`, 26 passing tests)
 - **Build budget:** 4 days, built by Claude, with on-phone checks by the product owner
+- **Next:** the architecture evolution (modular, scalable, AI-first) in `2026-12-08-architecture-evolution-design.md`
 
 ## 1. Intent
 
