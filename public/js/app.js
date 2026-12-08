@@ -11,7 +11,7 @@ import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
 import { createSerial } from './serial.js';
-import { importContacts, loadStarterItems } from './onboarding.js';
+import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
@@ -402,6 +402,10 @@ async function pickContacts() {
 }
 
 async function addStarterList() {
+  if (!starterListReady(store, sync && sync.status)) {
+    if (sync) await sync.syncNow();
+    if (!starterListReady(store, sync && sync.status)) throw new Error('not synced');
+  }
   const res = await fetch('/data/starter-items.json');
   return loadStarterItems(store, await res.json());
 }
@@ -437,7 +441,11 @@ function bindSetup(rerender) {
       const r = await addStarterList();
       rerender();
       if (msg()) msg().textContent = `Added ${r.added} items without prices.`;
-    } catch { if (msg()) msg().textContent = 'Could not load the starter list. Try again when online.'; }
+    } catch (err) {
+      if (msg()) msg().textContent = err && err.message === 'not synced'
+        ? 'Connect to the internet once so this phone sees what is already saved, then add the list.'
+        : 'Could not load the starter list. Try again when online.';
+    }
   });
   $('#setup-done')?.addEventListener('click', () => { store.setSetting('onboarded', true); rerender(); });
 }

@@ -265,3 +265,14 @@ test('an outbox saved by the previous version (plain array) still loads and push
   outbox.ack(outbox.peek(1).map((c) => c.seq));
   assert.equal(outbox.size, 0);
 });
+
+test('status.pulledAt is set only after a pull that succeeds', async () => {
+  const { remote, sync } = setup();
+  assert.equal(sync.status.pulledAt, null);
+  remote.fail = true;
+  await sync.pullOnce();
+  assert.equal(sync.status.pulledAt, null, 'a failed pull does not count');
+  remote.fail = false;
+  await sync.pullOnce();
+  assert.ok(sync.status.pulledAt > 0);
+});

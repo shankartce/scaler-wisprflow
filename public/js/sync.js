@@ -121,7 +121,7 @@ const isRowError = (err) => err && err.status >= 400 && err.status < 500 && ![40
 export function createSync({ store, remote, outbox, cursor, batch = 100, onStatus = () => {} }) {
   let marks = {};
   try { marks = JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
-  const status = { pending: outbox.size, lastError: null, lastSyncAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
+  const status = { pending: outbox.size, lastError: null, lastSyncAt: null, pulledAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
   const emit = () => { status.pending = outbox.size; status.rejected = outbox.rejected.length; onStatus({ ...status }); };
   const fail = (err) => {
     status.lastError = String(err && err.message || err);
@@ -189,6 +189,7 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
       }
       status.lastError = null;
       status.authExpired = false;
+      status.pulledAt = Date.now();
     } catch (err) {
       status.lastError = String(err && err.message || err);
       if (isAuthError(err)) status.authExpired = true;
