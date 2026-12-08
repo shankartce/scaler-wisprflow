@@ -55,6 +55,11 @@ const T = {
     ta: '{name}, பழைய பாக்கி {amount}, {date} முதல். மொத்த பாக்கி {total}. சரியா?',
     hi: '{name}, पुराना बाकी {amount}, {date} से. कुल बाकी {total}. ठीक है?',
   },
+  futureDate: {
+    en: 'That date is in the future. Say since when it is owed.',
+    ta: 'அந்த தேதி இன்னும் வரவில்லை. பாக்கி எப்போதிலிருந்து என்று சொல்லுங்கள்.',
+    hi: 'वह तारीख अभी आई नहीं है. बताइए बाकी कब से है.',
+  },
   dateDefaulted: {
     en: 'I did not get the date, so I used today.',
     ta: 'தேதி புரியவில்லை, இன்றைய தேதியை வைத்தேன்.',

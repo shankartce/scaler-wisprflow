@@ -9,7 +9,7 @@ import { resolveCustomer, resolveItem, rankCustomers, rankItems, tokens, HONORIF
 import { extractDigits, UNIT_WORDS, rupees } from './numbers.js';
 import { say, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
-import { parseSpokenDate, formatSpokenDate } from './dates.js';
+import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 
 export const LARGE_AMOUNT = 3000;
 export const MIN_CONFIDENCE = 0.7;
@@ -224,6 +224,10 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
   function applyCorrection(parsed) {
     const d = s.draft;
     markCorrected();
+    if (d.kind === 'opening') { // an old balance has no item lines: only a spoken amount changes it
+      if (parsed.amount != null) d.amount = parsed.amount;
+      return proceed();
+    }
     if (d.kind === 'payment') {
       const amt = parsed.amount ?? (parsed.items[0] && parsed.items[0].qty);
       if (amt != null) d.amount = amt;
@@ -381,6 +385,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         if (s.draft.kind === 'opening') {
           const ts = parseSpokenDate(text, now());
           if (ts != null) { markCorrected(); s.draft.ts = ts; return proceed(); }
+          if (isFutureDate(text, now())) return reply('pending', 'futureDate', {}, { draft: preview() });
         }
         if (quick.intent === 'number' && (s.draft.kind === 'payment' || s.draft.kind === 'opening')) { markCorrected(); s.draft.amount = quick.amount; return proceed(); }
         const p = quick.intent === 'correction' || quick.intent === 'credit' || quick.intent === 'payment' ? quick : await parseFn(text);
@@ -451,6 +456,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         let ts = parseSpokenDate(text, now());
         if (ts == null && s.tries < 1) {
           s.tries++; markCorrected();
+          if (isFutureDate(text, now())) return reply('pending', 'futureDate', {});
           return reply('pending', 'askOpeningDate', { name: name(s.draft.customer) });
         }
         let prefix = null;
