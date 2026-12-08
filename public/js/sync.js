@@ -198,8 +198,14 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
     return applied;
   }
 
-  async function syncNow() {
-    if (status.running) return { pushed: 0, pulled: 0 };
+  let inFlight = null;
+  /** Push then pull. A call during a running sync joins it instead of returning early. */
+  function syncNow() {
+    if (!inFlight) inFlight = runSync().finally(() => { inFlight = null; });
+    return inFlight;
+  }
+
+  async function runSync() {
     status.running = true;
     try {
       let pushed = 0;

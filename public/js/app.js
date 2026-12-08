@@ -442,9 +442,12 @@ function bindSetup(rerender) {
       rerender();
       if (msg()) msg().textContent = `Added ${r.added} items without prices.`;
     } catch (err) {
-      if (msg()) msg().textContent = err && err.message === 'not synced'
-        ? 'Connect to the internet once so this phone sees what is already saved, then add the list.'
-        : 'Could not load the starter list. Try again when online.';
+      const notSynced = err && err.message === 'not synced';
+      if (msg()) msg().textContent = notSynced && sync && sync.status.authExpired
+        ? 'Your sign-in has expired. Sign in again in Settings, then add the list.'
+        : notSynced
+          ? 'Connect to the internet once so this phone sees what is already saved, then add the list.'
+          : 'Could not load the starter list. Try again when online.';
     }
   });
   $('#setup-done')?.addEventListener('click', () => { store.setSetting('onboarded', true); rerender(); });

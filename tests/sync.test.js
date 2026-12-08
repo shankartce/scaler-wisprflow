@@ -276,3 +276,12 @@ test('status.pulledAt is set only after a pull that succeeds', async () => {
   await sync.pullOnce();
   assert.ok(sync.status.pulledAt > 0);
 });
+test('syncNow during a running sync waits for it (so a caller sees its pull)', async () => {
+  const { remote, sync } = setup();
+  const since = remote.since.bind(remote);
+  remote.since = async (...a) => { await new Promise((r) => setTimeout(r, 20)); return since(...a); };
+  const first = sync.syncNow();
+  await sync.syncNow();
+  assert.ok(sync.status.pulledAt > 0, 'the second call returned only after the running pull finished');
+  await first;
+});
