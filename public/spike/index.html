@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BolKhata phone spike (throwaway)</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; margin: 12px; }
+    button { display: block; width: 100%; margin: 6px 0; padding: 14px; font-size: 16px; }
+    input { width: 100%; padding: 12px; font-size: 16px; box-sizing: border-box; }
+    pre { background: #111; color: #9f9; padding: 8px; font-size: 12px; white-space: pre-wrap; max-height: 45vh; overflow: auto; }
+    .row { display: flex; gap: 6px; } .row button { flex: 1; }
+  </style>
+</head>
+<body>
+  <h3>BolKhata phone spike</h3>
+  <p>Connect the Bluetooth earpiece first. Run each check, then tap <b>Copy log</b> and paste it back to Claude.</p>
+  <button id="c1">1. Arm earpiece (then press earpiece button)</button>
+  <button id="c2">2. Arm earpiece → recognise Tamil on press</button>
+  <button id="c3">3. Which mic? (list audio inputs)</button>
+  <button id="c4">4. Recognition + recording together (speak 4 s)</button>
+  <button id="c5">5. Share a WAV to WhatsApp</button>
+  <button id="c6">6. Contact picker</button>
+  <p><b>7. Wispr Flow:</b> tap the box, dictate a demo command with the Flow bubble. Also type a few letters by keyboard for comparison.</p>
+  <input id="c7" type="text" autocomplete="off" placeholder="Dictate here with Wispr Flow">
+  <button id="c8">8. Tamil / Hindi voices</button>
+  <div class="row"><button id="copy">Copy log</button><button id="clear">Clear log</button></div>
+  <pre id="log"></pre>
+  <script type="module" src="spike.js"></script>
+</body>
+</html>
