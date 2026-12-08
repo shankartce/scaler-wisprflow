@@ -86,6 +86,11 @@ export function normaliseState(raw) {
   return s;
 }
 
+/** Settings that belong to one phone (its mic, language, voice), not the shop: kept local, never synced. */
+export const DEVICE_SETTINGS = ['recogLang', 'autoListen', 'speak', 'clipMode', 'autoOpenWa'];
+const isDeviceSetting = (k) => DEVICE_SETTINGS.includes(k);
+const sharedSettings = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !isDeviceSetting(k)));
+
 const uuid = () => globalThis.crypto.randomUUID();
 
 function memoryBackend() {
@@ -281,14 +286,15 @@ export function createStore(opts = {}) {
 
     setSetting(key, value) {
       state.settings[key] = value;
-      changed('settings', { ...state.settings, shopId, updatedAt: stamp() });
+      if (isDeviceSetting(key)) { save(); return; }
+      changed('settings', { ...sharedSettings(state.settings), shopId, updatedAt: stamp() });
     },
 
     /** Apply a record pulled from the server. Does not fire onChange (it must not be pushed back). */
     applyRemote(table, record) {
       if (table === 'settings') {
         const { shopId: _s, updatedAt: _u, ...rest } = record;
-        state.settings = { ...state.settings, ...rest };
+        state.settings = { ...state.settings, ...sharedSettings(rest) }; // old rows may still hold phone-only keys
         save();
         return;
       }

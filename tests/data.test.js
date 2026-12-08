@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, seedData, emptyData, normaliseState } from '../public/js/data.js';
+import { createStore, seedData, emptyData, normaliseState, DEVICE_SETTINGS } from '../public/js/data.js';
 
 const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -94,11 +94,38 @@ test('onChange fires for writes but not for applyRemote', () => {
   assert.equal(s.customer('remote-1').name, 'Selvi');
   s.applyRemote('customers', { id: c.id, name: 'Ravi anna', updatedAt: c.updatedAt + 1000 });
   assert.equal(s.customer(c.id).name, 'Ravi anna', 'applyRemote replaces an existing record');
-  s.setSetting('speak', false);
+  s.setSetting('shopName', 'Annai Stores');
   assert.equal(seen.at(-1).table, 'settings');
   off();
   s.addCustomer({ name: 'X' });
   assert.equal(seen.length, 2);
+});
+
+test('phone-only settings save locally and never sync; shop settings sync without them', () => {
+  const backend = mem();
+  const s = createStore({ backend, mode: 'pilot', shopId: 'S1' });
+  const seen = [];
+  s.onChange((ch) => seen.push(ch));
+  for (const [k, v] of [['clipMode', 'retry'], ['recogLang', 'hi-IN'], ['autoListen', false], ['speak', false], ['autoOpenWa', true]]) {
+    s.setSetting(k, v);
+    assert.equal(s.state.settings[k], v);
+  }
+  assert.equal(seen.length, 0, 'no change record for phone-only settings');
+  assert.equal(JSON.parse(backend.load()).settings.clipMode, 'retry', 'still saved on this phone');
+  s.setSetting('onboarded', true);
+  assert.equal(seen.length, 1);
+  const rec = seen[0].record;
+  assert.equal(rec.onboarded, true);
+  for (const k of DEVICE_SETTINGS) assert.ok(!(k in rec), `${k} is not synced`);
+});
+
+test('a remote settings row does not overwrite this phone\'s own settings', () => {
+  const s = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1' });
+  s.setSetting('recogLang', 'hi-IN');
+  s.applyRemote('settings', { shopId: 'S1', updatedAt: 9, recogLang: 'en-IN', clipMode: 'retry', shopName: 'Annai Stores' });
+  assert.equal(s.state.settings.recogLang, 'hi-IN');
+  assert.equal(s.state.settings.clipMode, undefined);
+  assert.equal(s.state.settings.shopName, 'Annai Stores');
 });
 
 test('addEvent records events and fires onChange', () => {
