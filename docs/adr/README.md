@@ -13,6 +13,7 @@ was decided, why, and what it costs. A record is never edited to change its deci
 | 006 | Command traces as the data flywheel, plus privacy and retention | Planned: written with the AI phase |
 | 007 | Retrieval by the existing fuzzy matcher instead of embeddings | Planned: written with the parsing phase |
 | [008](008-ui-views-and-composition-root.md) | Screens as pure views plus bind functions; `app.js` as the composition root | Accepted 2026-12-09 |
+| [009](009-hosting-render-free.md) | Stay on Render's free plan; do not move to Vercel yet | Accepted 2026-12-09 |
 
 Spec: `docs/superpowers/specs/2026-12-08-architecture-evolution-design.md`.
 
