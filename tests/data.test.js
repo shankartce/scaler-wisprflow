@@ -255,3 +255,72 @@ test('events are trimmed on load too', () => {
   assert.equal(normaliseState({ customers: [], events }).events.length, 500);
   assert.equal(normaliseState({ customers: [], events }).events[0].id, 'ev200');
 });
+
+function mulberry32(a) {
+  return () => {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('indexed balances equal a full scan after random adds, voids and remote merges', () => {
+  const store = createStore({ backend: mem() });
+  const rnd = mulberry32(42);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const ids = store.state.customers.map((c) => c.id);
+  const scan = (id) => store.state.entries.filter((e) => e.customerId === id && !e.voidedAt)
+    .reduce((s, e) => s + (e.type === 'payment' ? -e.amount : e.amount), 0);
+  let n = 0;
+  for (let i = 1; i <= 2000; i++) {
+    const r = rnd();
+    if (r < 0.4) {
+      store.addEntry({ customerId: pick(ids), type: rnd() < 0.7 ? 'credit' : 'payment', items: [], amount: 1 + Math.floor(rnd() * 500) });
+    } else if (r < 0.6) {
+      const e = pick(store.state.entries);
+      store.voidEntry(e.id, 'test');
+    } else if (r < 0.75) {
+      const e = pick(store.state.entries); // a remote void of a local entry
+      store.applyRemote('entries', { ...e, voidedAt: e.voidedAt ?? 123, updatedAt: (e.updatedAt || 0) + 1 });
+    } else if (r < 0.9) {
+      store.applyRemote('entries', { id: 'remote-' + i, customerId: pick(ids), type: rnd() < 0.5 ? 'credit' : 'payment', items: [], amount: 1 + Math.floor(rnd() * 300), ts: 1000 + i, updatedAt: 1000 + i });
+    } else {
+      const e = pick(store.state.entries); // a remote outcome change keeps the balance
+      store.applyRemote('entries', { ...e, outcome: 'corrected', updatedAt: (e.updatedAt || 0) + 1 });
+    }
+    if (i % 100 === 0) {
+      for (const id of ids) assert.equal(store.balance(id), scan(id), `customer ${id} after ${i} operations`);
+      n++;
+    }
+  }
+  assert.equal(n, 20);
+  assert.equal(store.get('customers', 'c1'), store.state.customers[0]);
+  assert.equal(store.get('items', 'i2'), store.state.items[1]);
+  for (const id of ids) {
+    const expected = store.state.entries.filter((e) => e.customerId === id && !e.voidedAt).sort((a, b) => b.ts - a.ts).map((e) => e.id);
+    assert.deepEqual(store.entriesFor(id).map((e) => e.id), expected);
+  }
+});
+
+test('the index follows customers, items, removals and reset', () => {
+  const store = createStore({ backend: mem() });
+  const c = store.addCustomer({ name: 'Selvam' });
+  assert.equal(store.get('customers', c.id), c);
+  store.applyRemote('customers', { id: 'rc1', name: 'Remote', updatedAt: 5 });
+  assert.equal(store.customer('rc1').name, 'Remote');
+  store.applyRemote('customers', { id: 'rc1', name: 'Remote 2', updatedAt: 6 });
+  assert.equal(store.customer('rc1').name, 'Remote 2');
+  store.removeItem('i1');
+  assert.equal(store.item('i1'), undefined);
+  store.applyRemote('items', { id: 'i2', deletedAt: 9, updatedAt: 9 });
+  assert.equal(store.item('i2'), undefined);
+  const e = store.addEntry({ customerId: c.id, type: 'credit', items: [], amount: 70 });
+  assert.equal(store.balance(c.id), 70);
+  store.reset();
+  assert.equal(store.customer(c.id), undefined);
+  assert.equal(store.balance(c.id), 0);
+  assert.equal(store.get('entries', e.id), undefined);
+  assert.equal(store.balance('c1'), 1718);
+  assert.ok(store.item('i1'));
+});

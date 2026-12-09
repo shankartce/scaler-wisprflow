@@ -180,6 +180,29 @@ export function createStore(opts = {}) {
   const stamp = () => Date.now();
   const meta = () => ({ shopId, updatedAt: stamp() });
 
+  // In-memory indexes, kept in step with every write below (state is only changed through the store):
+  // records by id per table, each customer's entries in ledger order, and a per-customer balance cache.
+  // A balance is summed from that customer's entries in ledger order, so it equals a full scan exactly.
+  const INDEXED = ['customers', 'items', 'entries'];
+  /** @type {Record<string, Map<string, any>>} */
+  let byId = {};
+  /** @type {Map<string, any[]>} */
+  let byCustomer = new Map();
+  /** @type {Map<string, number>} */
+  const balances = new Map();
+  const indexEntry = (e) => {
+    if (!byCustomer.has(e.customerId)) byCustomer.set(e.customerId, []);
+    byCustomer.get(e.customerId).push(e);
+    balances.delete(e.customerId);
+  };
+  const rebuild = () => {
+    byId = Object.fromEntries(INDEXED.map((t) => [t, new Map(state[t].map((r) => [r.id, r]))]));
+    byCustomer = new Map();
+    balances.clear();
+    state.entries.forEach(indexEntry);
+  };
+  rebuild();
+
   const store = {
     get state() { return state; },
     get mode() { return mode; },
@@ -195,17 +218,24 @@ export function createStore(opts = {}) {
     /** Try the write again now (after a quota error). Returns whether it was saved. */
     retrySave() { return write(); },
 
-    customer(id) { return state.customers.find((c) => c.id === id); },
-    item(id) { return state.items.find((i) => i.id === id); },
+    /** O(1) lookup of a customer, item or entry by id. */
+    get(table, id) { return byId[table] ? byId[table].get(id) : undefined; },
+    customer(id) { return byId.customers.get(id); },
+    item(id) { return byId.items.get(id); },
 
     displayName(c) {
       return c.honorific ? `${c.name} ${c.honorific}` : c.name;
     },
 
     balance(customerId) {
-      return state.entries
-        .filter((e) => e.customerId === customerId && live(e))
-        .reduce((sum, e) => sum + (e.type === 'payment' ? -e.amount : e.amount), 0);
+      let b = balances.get(customerId);
+      if (b === undefined) {
+        b = (byCustomer.get(customerId) || [])
+          .filter(live)
+          .reduce((sum, e) => sum + (e.type === 'payment' ? -e.amount : e.amount), 0);
+        balances.set(customerId, b);
+      }
+      return b;
     },
 
     customersByDue() {
@@ -215,8 +245,8 @@ export function createStore(opts = {}) {
     },
 
     entriesFor(customerId) {
-      return state.entries
-        .filter((e) => e.customerId === customerId && live(e))
+      return (byCustomer.get(customerId) || [])
+        .filter(live)
         .sort((a, b) => b.ts - a.ts);
     },
 
@@ -257,22 +287,24 @@ export function createStore(opts = {}) {
         deviceId, recordedBy: deviceId, voidedAt: null, ...meta(),
       };
       state.entries.push(entry);
+      byId.entries.set(entry.id, entry);
+      indexEntry(entry);
       changed('entries', entry);
       return entry;
     },
 
     /** Entries are append-only: cancelling marks them void instead of deleting them. */
     voidEntry(id, reason) {
-      const e = state.entries.find((x) => x.id === id);
+      const e = byId.entries.get(id);
       if (!e) return null;
-      if (!e.voidedAt) { e.voidedAt = stamp(); e.voidReason = reason; }
+      if (!e.voidedAt) { e.voidedAt = stamp(); e.voidReason = reason; balances.delete(e.customerId); }
       e.updatedAt = stamp();
       changed('entries', e);
       return e;
     },
 
     setEntryOutcome(id, outcome) {
-      const e = state.entries.find((x) => x.id === id);
+      const e = byId.entries.get(id);
       if (!e) return null;
       e.outcome = outcome;
       e.updatedAt = stamp();
@@ -283,6 +315,7 @@ export function createStore(opts = {}) {
     addCustomer({ name, honorific = '', phone = '', lang = 'ta' }) {
       const c = { id: uuid(), name, honorific, phone, lang, ...meta() };
       state.customers.push(c);
+      byId.customers.set(c.id, c);
       changed('customers', c);
       return c;
     },
@@ -302,6 +335,7 @@ export function createStore(opts = {}) {
         ...meta(),
       };
       state.items.push(it);
+      byId.items.set(it.id, it);
       changed('items', it);
       return it;
     },
@@ -321,6 +355,7 @@ export function createStore(opts = {}) {
       const it = store.item(id);
       if (!it) return;
       state.items = state.items.filter((i) => i.id !== id);
+      byId.items.delete(id);
       changed('items', { ...it, deletedAt: stamp(), updatedAt: stamp() });
     },
 
@@ -350,17 +385,31 @@ export function createStore(opts = {}) {
       if (!Array.isArray(list)) return;
       if (table === 'items' && record.deletedAt) {
         state.items = list.filter((x) => x.id !== record.id);
+        byId.items.delete(record.id);
         save();
         return;
       }
-      const idx = list.findIndex((x) => x.id === record.id);
-      if (idx >= 0) list[idx] = { ...list[idx], ...record };
-      else list.push(table === 'entries' ? { voidedAt: null, ...record } : record);
+      const index = byId[table];
+      const existing = index ? index.get(record.id) : list.find((x) => x.id === record.id);
+      if (existing) {
+        const before = existing.customerId;
+        Object.assign(existing, record); // the same record object, so every index keeps pointing at it
+        if (table === 'entries') {
+          if (existing.customerId !== before) rebuild();
+          else balances.delete(existing.customerId);
+        }
+      } else {
+        const rec = table === 'entries' ? { voidedAt: null, ...record } : record;
+        list.push(rec);
+        if (index) index.set(rec.id, rec);
+        if (table === 'entries') indexEntry(rec);
+      }
       save();
     },
 
     reset() {
       state = normaliseState(mode === 'pilot' ? emptyData() : seedData(opts.now));
+      rebuild();
       save();
     },
 
