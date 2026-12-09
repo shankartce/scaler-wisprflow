@@ -125,3 +125,29 @@ test('recent-customer chips escape the name', () => {
   assert.match(html, /data-prefill="&lt;b&gt;x&lt;\/b&gt; "/);
   assert.doesNotMatch(html, /<b>x<\/b>/);
 });
+
+// ------------------------------------------------------------------ day summary (Task 4)
+
+test('home shows credit, collected and total due for today', () => {
+  const store = demo();
+  store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
+  const html = homeView(homeVm(store));
+  assert.match(html, /id="today-credit">₹147</);
+  assert.match(html, /id="today-collected">₹0</);
+  assert.match(html, /id="total-due">₹8,605</);
+});
+
+test('chase card lists Selvi akka then Ravi anna on the seed and links to each', () => {
+  const html = homeView(homeVm(demo()));
+  assert.match(html, /<section class="chase"/);
+  const opens = [...html.matchAll(/<section class="chase"[\s\S]*?<\/section>/g)][0][0];
+  const order = [...opens.matchAll(/data-open="(c\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ['c4', 'c3']);
+  assert.match(opens, /Selvi akka<\/div>\s*<div class="days">not paid for 20 days<\/div><\/div><div class="amt credit">₹2,450</);
+});
+
+test('chase card is left out when nobody is overdue', () => {
+  const store = demo();
+  for (const c of ['c3', 'c4']) store.addEntry({ customerId: c, type: 'payment', amount: 1 });
+  assert.doesNotMatch(homeView(homeVm(store)), /class="chase"/);
+});

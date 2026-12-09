@@ -136,3 +136,10 @@ test('search and last-paid text escape user values', () => {
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /paid today/);
 });
+
+test('settings has a Large text toggle reflecting the setting', () => {
+  const store = demo();
+  assert.match(settingsView(settingsVm(store)), /<input type="checkbox" id="s-large" >/);
+  store.setSetting('largeText', true);
+  assert.match(settingsView(settingsVm(store)), /<input type="checkbox" id="s-large" checked>/);
+});

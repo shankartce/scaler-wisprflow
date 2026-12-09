@@ -324,3 +324,7 @@ test('the index follows customers, items, removals and reset', () => {
   assert.equal(store.balance('c1'), 1718);
   assert.ok(store.item('i1'));
 });
+
+test('DEVICE_SETTINGS includes largeText, so it stays on the phone', () => {
+  assert.ok(DEVICE_SETTINGS.includes('largeText'));
+});

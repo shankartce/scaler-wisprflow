@@ -91,7 +91,7 @@ export function normaliseState(raw) {
 }
 
 /** Settings that belong to one phone (its mic, language, voice), not the shop: kept local, never synced. */
-export const DEVICE_SETTINGS = ['recogLang', 'autoListen', 'speak', 'clipMode', 'autoOpenWa'];
+export const DEVICE_SETTINGS = ['recogLang', 'autoListen', 'speak', 'clipMode', 'autoOpenWa', 'largeText'];
 const isDeviceSetting = (k) => DEVICE_SETTINGS.includes(k);
 const sharedSettings = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !isDeviceSetting(k)));
 

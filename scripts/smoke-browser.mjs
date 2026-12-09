@@ -5,6 +5,9 @@
 //
 // Usage: node scripts/smoke-browser.mjs [checkoutDir=.] [port=3210] [out.json=smoke.json] [shot.png]
 //          [--width 412 --height 915]   (phone-sized viewport for the screenshot)
+//          [--full]                     (screenshot the whole page, not just the viewport)
+//          [--large]                    (turn on Settings → Large text before the screenshot)
+//          [--screen customers]         (the tab to screenshot; default home)
 // Env:   CHROME_PATH (default: the usual Windows install path)
 // Exit:  1 when the page logged an error or a step threw.
 import { spawn } from 'node:child_process';
@@ -16,6 +19,10 @@ const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return Number(v); };
 const width = flag('--width');
 const height = flag('--height');
+const bool = (name) => { const i = argv.indexOf(name); if (i < 0) return false; argv.splice(i, 1); return true; };
+const full = bool('--full');
+const large = bool('--large');
+const screenAt = (() => { const i = argv.indexOf('--screen'); if (i < 0) return 'home'; const v = argv[i + 1]; argv.splice(i, 2); return v; })();
 const [dir = '.', port = '3210', outFile = 'smoke.json', shot] = argv;
 const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const dbgPort = Number(port) + 1000;
@@ -136,7 +143,11 @@ try {
   step('home after tabs', await evaluate(`return [Boolean(__q('#mic')), Boolean(__q('#typein')), __q('#typein').type, __q('.mic-hint').textContent];`));
 
   if (shot) {
-    const r = await send('Page.captureScreenshot', { format: 'png' });
+    if (large) await evaluate(`await __tab('settings'); __q('#s-large').click(); await __tab('home'); window.scrollTo(0, 0); return true;`);
+    await evaluate(`await __tab(${JSON.stringify(screenAt)}); window.scrollTo(0, 0); return true;`);
+    // A fixed tab bar would be painted mid-page in a full-page capture: put it back in the flow.
+    if (full) await evaluate(`const s = document.createElement('style'); s.textContent = '.tabs{position:static!important}'; document.head.append(s); return true;`);
+    const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full });
     writeFileSync(shot, Buffer.from(r.result.data, 'base64'));
   }
   ws.close();

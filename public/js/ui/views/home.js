@@ -4,7 +4,7 @@
 import { esc, fmtTime, langLabel } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { replyCard } from './reply.js';
-import { recentCustomers } from '../../core/insights.js';
+import { recentCustomers, todayTotals, chaseList } from '../../core/insights.js';
 
 /** A pilot shop with this many real entries no longer needs the examples open. */
 export const EXAMPLES_FOLD_AT = 10;
@@ -55,13 +55,23 @@ export function entryRow(store, e) {
     <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></div>`;
 }
 
+/** "Chase today": the biggest dues that have gone unpaid longest ('' when nobody is overdue). */
+export function chaseCard(store, now = Date.now()) {
+  const list = chaseList(store, now);
+  if (!list.length) return '';
+  return `<section class="chase" aria-label="Customers to chase today"><h2>Chase today</h2>
+    ${list.map((c) => `<div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(c.name)}</div>
+      <div class="days">not paid for ${c.days} days</div></div><div class="amt credit">${rupees(c.balance)}</div></div>`).join('')}
+  </section>`;
+}
+
 /**
  * @param {{ store: any, reply: any, transcript: string, contactsSupported: boolean, speechSupported: boolean,
- *   ttsSupported: boolean, earpiece: { supported: boolean, armed: boolean } }} vm
+ *   ttsSupported: boolean, earpiece: { supported: boolean, armed: boolean }, now?: number }} vm
  */
-export function homeView({ store, reply, transcript, contactsSupported, speechSupported, ttsSupported, earpiece }) {
+export function homeView({ store, reply, transcript, contactsSupported, speechSupported, ttsSupported, earpiece, now = Date.now() }) {
   const recent = store.recentEntries(5);
-  const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
+  const today = todayTotals(store, now);
   const noMic = !speechSupported;
   const recentCust = recentCustomers(store);
   const ownEntries = store.state.entries.filter((e) => e.type !== 'opening' && !e.voidedAt).length;
@@ -82,9 +92,11 @@ export function homeView({ store, reply, transcript, contactsSupported, speechSu
       <button class="btn" type="submit">Go</button>
     </form>
     <div class="stats">
-      <div class="stat"><div class="k">Today's credit</div><div class="v" id="today-credit">${rupees(store.todaysCredit())}</div></div>
-      <div class="stat"><div class="k">Total due</div><div class="v" id="total-due">${rupees(totalDue)}</div></div>
+      <div class="stat"><div class="k">Credit today</div><div class="v" id="today-credit">${rupees(today.credit)}</div></div>
+      <div class="stat collected"><div class="k">Collected today</div><div class="v" id="today-collected">${rupees(today.collected)}</div></div>
+      <div class="stat due"><div class="k">Total due</div><div class="v" id="total-due">${rupees(today.due)}</div></div>
     </div>
+    ${chaseCard(store, now)}
     <h2>Last 5 entries</h2>
     <div class="list" id="recent">${recent.length ? recent.map((e) => entryRow(store, e)).join('') : '<div class="empty-note">No entries yet today. Speak your first udhaar.</div>'}</div>
     <details class="try"${examplesOpen ? ' open' : ''}><summary>Try saying</summary><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></details>

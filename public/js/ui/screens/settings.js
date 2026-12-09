@@ -52,6 +52,7 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
       <label class="toggle">Speak replies aloud <input type="checkbox" id="s-speak" ${st.speak !== false ? 'checked' : ''}></label>
       <label class="toggle">Listen for "sari / no" after a question <input type="checkbox" id="s-auto" ${st.autoListen ? 'checked' : ''}></label>
       <label class="toggle">Open WhatsApp automatically for reminders <input type="checkbox" id="s-wa" ${st.autoOpenWa ? 'checked' : ''}></label>
+      <label class="toggle">Large text (this phone only) <input type="checkbox" id="s-large" ${st.largeText ? 'checked' : ''}></label>
     </div>
     <p class="note">Voices on this device: Tamil ${voices.ta ? '✓' : '✗ (English fallback)'} · Hindi ${voices.hi ? '✓' : '✗ (English fallback)'} · Mic ${speechSupported ? '✓' : '✗'}</p>
     <h2>Shop</h2>
@@ -72,9 +73,9 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
  * @param {ParentNode} root
  * @param {{ store: any, bindSetup: () => void, signIn: (code: string, pin: string) => Promise<void>,
  *   syncNow: () => Promise<void>, pendingSync: () => number, signOut: () => void, resetDemo: () => void,
- *   rerender: () => void, confirm: (message: string) => boolean }} deps
+ *   rerender: () => void, confirm: (message: string) => boolean, applyLook?: () => void }} deps
  */
-export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm }) {
+export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {} }) {
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   bindSetup();
   $('#s-login')?.addEventListener('submit', async (e) => {
@@ -97,6 +98,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
   $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
   $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
   $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
+  $('#s-large').addEventListener('change', (e) => { store.setSetting('largeText', e.target.checked); applyLook(); });
   $('#s-shop').addEventListener('change', (e) => store.setSetting('shopName', e.target.value.trim()));
   $('#s-export').addEventListener('click', () => {
     const blob = new Blob([store.exportJSON()], { type: 'application/json' });

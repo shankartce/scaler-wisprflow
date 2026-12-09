@@ -486,10 +486,16 @@ function renderSettings() {
     },
     rerender: renderSettings,
     confirm: (m) => confirm(m),
+    applyLook,
   });
 }
 
 // ------------------------------------------------------------------ routing
+/** Phone-only look settings (Large text) live on <html>, so every screen picks them up. */
+function applyLook() {
+  document.documentElement.classList.toggle('large-text', Boolean(store.state.settings.largeText));
+}
+
 function render() {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   if (tab !== 'home' && dictationWatcher) { dictationWatcher.dispose(); dictationWatcher = null; }
@@ -536,6 +542,7 @@ api.health().then((h) => {
   if (tab === 'settings') renderSettings();
 }).catch(() => {});
 
+applyLook();
 render();
 paintSync();
 paintPersist();
