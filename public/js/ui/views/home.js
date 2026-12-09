@@ -4,6 +4,8 @@
 import { esc, fmtTime, langLabel } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { replyCard } from './reply.js';
+import { ART, emptyNote } from '../illustrations.js';
+import { ICONS } from '../icons.js';
 import { recentCustomers, todayTotals, chaseList } from '../../core/insights.js';
 
 /** A pilot shop with this many real entries no longer needs the examples open. */
@@ -29,7 +31,7 @@ export function setupCard({ store, contactsSupported }) {
   if (store.mode !== 'pilot' || store.state.settings.onboarded) return '';
   const nc = store.state.customers.length;
   const ni = store.state.items.length;
-  return `<section class="reply" id="setup"><span class="state">Set up your shop</span>
+  return `<section class="reply" id="setup">${ART.setup}<span class="state">Set up your shop</span>
     <p class="main">Three quick steps. You can also do them later from Settings.</p>
     <div class="actions">
       ${contactsSupported ? `<button class="btn" id="setup-contacts">1. Pick customers from contacts${nc ? ` (${nc})` : ''}</button>` : ''}
@@ -81,7 +83,7 @@ export function homeView({ store, reply, transcript, contactsSupported, speechSu
     ${replyCard(reply)}
     ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
     <div class="mic-wrap">
-      ${earpiece.supported && !noMic ? `<button class="btn earpiece-btn ${earpiece.armed ? 'armed' : ''}" id="shopday">${earpiece.armed ? '🎧 Earpiece ready · tap to stop' : 'Start shop day 🎧'}</button>` : ''}
+      ${earpiece.supported && !noMic ? `<button class="btn earpiece-btn ${earpiece.armed ? 'armed' : ''}" id="shopday">${ICONS.earpiece}${earpiece.armed ? 'Earpiece ready · tap to stop' : 'Start shop day'}</button>` : ''}
       <button class="mic" id="mic" aria-label="Tap to speak">${MIC_SVG}<span id="mic-label">Tap to speak</span></button>
       <p class="mic-hint">Tap to talk, tap again to finish · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
       <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
@@ -98,7 +100,7 @@ export function homeView({ store, reply, transcript, contactsSupported, speechSu
     </div>
     ${chaseCard(store, now)}
     <h2>Last 5 entries</h2>
-    <div class="list" id="recent">${recent.length ? recent.map((e) => entryRow(store, e)).join('') : '<div class="empty-note">No entries yet today. Speak your first udhaar.</div>'}</div>
+    <div class="list" id="recent">${recent.length ? recent.map((e) => entryRow(store, e)).join('') : emptyNote(ART.noEntries, 'No entries yet today. Speak your first udhaar.')}</div>
     <details class="try"${examplesOpen ? ' open' : ''}><summary>Try saying</summary><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></details>
   `;
 }

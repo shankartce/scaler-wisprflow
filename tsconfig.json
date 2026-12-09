@@ -32,6 +32,8 @@
     "public/js/app/parse.js",
     "public/js/app/record-command.js",
     "public/js/ui/dom.js",
+    "public/js/ui/icons.js",
+    "public/js/ui/illustrations.js",
     "public/js/ui/views/reply.js",
     "public/js/ui/views/home.js",
     "public/js/ui/screens/customers.js",

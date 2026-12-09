@@ -516,7 +516,10 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   tab = b.dataset.tab; detailId = null; reminders = null;
   if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
   if (clip && clip.active) { clip.abort(); clipOnly = false; micState = 'idle'; }
-  render();
+  // A short cross-fade between tabs where the browser supports View Transitions (never with reduced motion).
+  const doc = /** @type {any} */ (document);
+  if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(render);
+  else render();
 });
 
 // Delegated clicks: spoken-command chips, yes/no buttons, customer links.

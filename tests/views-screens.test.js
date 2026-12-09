@@ -115,7 +115,7 @@ test('customer rows say when each customer last paid', () => {
 test('customers view has a search box and a hidden no-match note', () => {
   const html = customersView({ store: demo(), due: [] });
   assert.match(html, /<input id="cust-search" type="search"/);
-  assert.match(html, /<div class="empty-note" id="no-match" hidden>No customer matches<\/div>/);
+  assert.match(html, /<div class="empty-note" id="no-match" hidden>[\s\S]*?<p>No customer matches<\/p><\/div>/);
   assert.equal((html.match(/<a class="row click" href="#" data-open="c\d" data-id="c\d"/g) || []).length, 5);
 });
 

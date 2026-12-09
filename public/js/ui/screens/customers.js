@@ -7,6 +7,7 @@ import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { buildBill, buildBillSpeech, waLink } from '../../whatsapp.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
+import { ART, emptyNote } from '../illustrations.js';
 
 /** Red only when the customer owes money: 'credit' (owes), 'settled' (nothing due) or 'advance' (paid ahead). */
 export function balanceClass(balance) {
@@ -34,7 +35,8 @@ export function customersView({ store, due, now = Date.now() }) {
       <a class="row click" href="#" data-open="${esc(c.id)}" data-id="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
       <div class="s">${esc(c.phone || 'no phone')} · ${esc(paidText(store, c.id, now))}</div></div>
       <div class="amt ${balanceClass(c.balance)}">${rupees(c.balance)}</div></a>`).join('')}</div>
-    <div class="empty-note" id="no-match" hidden>No customer matches</div>
+    ${list.length ? '' : emptyNote(ART.noCustomers, 'No customers yet. Add one below, or say an entry with a new name and BolKhata asks to add them.', ' id="no-customers"')}
+    ${emptyNote(ART.noMatch, 'No customer matches', ' id="no-match" hidden')}
     <h2>Add customer</h2>
     <form id="addcust" class="list" style="padding:14px">
       <div class="field"><label for="nc-name">Name</label><input id="nc-name" required placeholder="e.g. Selvam"></div>
@@ -124,7 +126,7 @@ export function remindersView({ store, reminders, voiceOk }) {
   const item = list[i];
   if (!item) {
     return `<button class="back" id="back">← Customers</button>
-      <div class="detail-head"><div class="t" style="font-size:20px;font-weight:750">All reminders done</div>
+      <div class="detail-head done">${ART.remindersDone}<div class="t" style="font-size:20px;font-weight:750">All reminders done</div>
       <div class="s">${list.length} customer(s) in the queue.</div></div>`;
   }
   const c = item.customer;
