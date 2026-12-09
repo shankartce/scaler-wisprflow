@@ -301,3 +301,16 @@ test('outbox save failure raises the same persist error', () => {
     if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev;
   }
 });
+
+test('fullPull ignores a saved cursor and pulls from zero', async () => {
+  const store = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  const remote = fakeRemote();
+  const asked = [];
+  const since = remote.since.bind(remote);
+  remote.since = (t, after) => { asked.push([t, after]); return since(t, after); };
+  const cursor = { load: () => '{"entries":999999,"customers":999999}', save: () => {} };
+  const sync = createSync({ store, remote, outbox: createOutbox(mem()), cursor, fullPull: true });
+  await sync.pullOnce();
+  assert.ok(asked.length >= 4);
+  assert.ok(asked.every(([, after]) => after === 0), JSON.stringify(asked));
+});

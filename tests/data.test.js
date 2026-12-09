@@ -221,3 +221,21 @@ test('localBackend.save returns false and calls onError when storage throws', ()
     if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev;
   }
 });
+
+test('unparseable stored ledger is backed up before anything overwrites it', () => {
+  const calls = [];
+  const backend = {
+    load: () => '{"customers":[{bad',
+    backup: (raw) => calls.push(['backup', raw]),
+    save: () => calls.push(['save']),
+  };
+  const store = createStore({ mode: 'pilot', backend });
+  assert.equal(store.recovered, true);
+  store.addCustomer({ name: 'Lakshmi' });
+  assert.deepEqual(calls[0], ['backup', '{"customers":[{bad']);
+  assert.ok(calls.slice(1).every((c) => c[0] === 'save') && calls.length > 1, 'saves come only after the backup');
+});
+
+test('a normal load is not marked recovered', () => {
+  assert.equal(createStore({ backend: mem() }).recovered, false);
+});

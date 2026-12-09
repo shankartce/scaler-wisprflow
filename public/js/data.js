@@ -111,6 +111,10 @@ export function localBackend(key = STORE_KEY, { onError = () => {} } = {}) {
     load: () => {
       try { return localStorage.getItem(key); } catch { return null; }
     },
+    /** Keep unreadable stored text under its own key, so nothing overwrites it. */
+    backup: (raw) => {
+      try { localStorage.setItem(`${key}.corrupt.${Date.now()}`, raw); } catch (err) { onError(err); }
+    },
     /** @param {string} s */
     save: (s) => {
       try { localStorage.setItem(key, s); return true; } catch (err) { onError(err); return false; }
@@ -132,10 +136,15 @@ export function createStore(opts = {}) {
   /** Whether the last write reached this phone's storage. A failed write keeps the state in memory. */
   let persist = { ok: true, error: null };
   let state;
-  try {
-    const raw = backend.load();
-    state = raw ? JSON.parse(raw) : null;
-  } catch { state = null; }
+  let raw = null;
+  try { raw = backend.load(); } catch { raw = null; }
+  try { state = raw ? JSON.parse(raw) : null; } catch { state = null; }
+  // Stored text that can't be read is kept (backup) before anything is written over it; sync then
+  // pulls everything back from the server (`recovered` → a full pull).
+  const recovered = Boolean(raw) && (!state || !state.customers);
+  if (recovered && typeof backend.backup === 'function') {
+    try { backend.backup(raw); } catch { /* keep going: the app must still open */ }
+  }
   if (!state || !state.customers) state = mode === 'pilot' ? emptyData() : seedData(opts.now);
   state = normaliseState(state);
 
@@ -173,6 +182,8 @@ export function createStore(opts = {}) {
     get mode() { return mode; },
     get shopId() { return shopId; },
     get deviceId() { return deviceId; },
+    /** True when stored data existed but could not be read (it was backed up, and this store started fresh). */
+    get recovered() { return recovered; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     onChange(fn) { changeListeners.add(fn); return () => changeListeners.delete(fn); },
     /** `{ ok, error }` of the last write to this phone's storage. */
@@ -351,5 +362,6 @@ export function createStore(opts = {}) {
 
     exportJSON() { return JSON.stringify(state, null, 2); },
   };
+  if (recovered) write(); // the main key holds readable data again
   return store;
 }

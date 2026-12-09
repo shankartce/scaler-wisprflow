@@ -62,6 +62,7 @@ if (store.mode === 'pilot') {
     store, remote,
     outbox: createOutbox(outboxBackend('bolkhata.outbox.' + session.shopId)),
     cursor: localBackend('bolkhata.cursor.' + session.shopId),
+    fullPull: store.recovered,
     onStatus: (st) => { syncStatus = st; paintSync(); },
   });
   store.addEvent({ type: 'app_open' });

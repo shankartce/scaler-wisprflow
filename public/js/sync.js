@@ -119,9 +119,12 @@ const isAuthError = (err) => err && (err.status === 401 || err.status === 403);
 /** A 4xx that will fail the same way on every retry (bad row, too large), not a network or auth problem. */
 const isRowError = (err) => err && err.status >= 400 && err.status < 500 && ![401, 403, 408, 429].includes(err.status);
 
-export function createSync({ store, remote, outbox, cursor, batch = 100, onStatus = /** @type {(status: object) => void} */ (() => {}) }) {
+/**
+ * `fullPull`: ignore the saved pull cursor and pull everything (after the local ledger was found unreadable).
+ */
+export function createSync({ store, remote, outbox, cursor, batch = 100, fullPull = false, onStatus = /** @type {(status: object) => void} */ (() => {}) }) {
   let marks = {};
-  try { marks = JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
+  try { marks = fullPull ? {} : JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
   const status = { pending: outbox.size, lastError: null, lastSyncAt: null, pulledAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
   const emit = () => { status.pending = outbox.size; status.rejected = outbox.rejected.length; onStatus({ ...status }); };
   const fail = (err) => {
