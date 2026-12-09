@@ -154,6 +154,12 @@ h2 { font-size: 18px; margin: 18px 0 8px; }
 .btn.undo { min-height: 48px; }
 .chips.recent { justify-content: center; margin: 12px 0 0; }
 
+/* The hidden attribute must win over display rules such as .row's flex (search hides rows with it). */
+[hidden] { display: none !important; }
+#cust-search { width: 100%; box-sizing: border-box; padding: 12px 14px; margin: 0 0 10px; font-size: 17px;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.row .s.bal { color: var(--ink); opacity: .7; }
+
 .try { margin-top: 18px; }
 .try summary { font-size: 18px; font-weight: 700; cursor: pointer; padding: 6px 0; }
 .try .chip { font-size: 14px; padding: 6px 12px; border-color: var(--line); color: var(--ink); }

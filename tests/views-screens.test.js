@@ -96,3 +96,43 @@ test('screens escape user values', () => {
     assert.match(html, /&lt;script&gt;/, name);
   }
 });
+
+// ------------------------------------------------------------------ find a customer fast (Task 3)
+
+test('customer rows say when each customer last paid', () => {
+  const store = demo();
+  const now = Date.now();
+  const before = customersView({ store, due: [], now });
+  assert.equal((before.match(/never paid/g) || []).length, 5);
+  store.addEntry({ customerId: 'c3', type: 'payment', amount: 500, ts: now });
+  store.addEntry({ customerId: 'c4', type: 'payment', amount: 50, ts: now - 12 * 24 * 60 * 60 * 1000 });
+  const html = customersView({ store, due: [], now });
+  assert.match(html, /data-id="c3"[\s\S]*?9876501003 · paid today/);
+  assert.match(html, /data-id="c4"[\s\S]*?9876501004 · paid 12 days ago/);
+  assert.equal((html.match(/never paid/g) || []).length, 3);
+});
+
+test('customers view has a search box and a hidden no-match note', () => {
+  const html = customersView({ store: demo(), due: [] });
+  assert.match(html, /<input id="cust-search" type="search"/);
+  assert.match(html, /<div class="empty-note" id="no-match" hidden>No customer matches<\/div>/);
+  assert.equal((html.match(/class="row click" data-open="c\d" data-id="c\d"/g) || []).length, 5);
+});
+
+test('detail shows a running balance ending at the current balance', () => {
+  const store = demo();
+  store.addEntry({ customerId: 'c1', type: 'credit', amount: 147,
+    items: [{ qty: 2, unit: 'kg', name: 'Ponni rice', price: 60, amount: 120 }, { qty: 1, unit: 'packet', name: 'Aavin milk', price: 27, amount: 27 }] });
+  const html = detailView({ store, customer: store.customer('c1') });
+  const bals = [...html.matchAll(/<div class="s bal">balance (₹[\d,]+)<\/div>/g)].map((m) => m[1]);
+  assert.deepEqual(bals, ['₹1,865', '₹1,718']);
+});
+
+test('search and last-paid text escape user values', () => {
+  const store = createStore({ backend: mem(), mode: 'pilot' });
+  const c = store.addCustomer({ name: EVIL, phone: '9876500000' });
+  store.addEntry({ customerId: c.id, type: 'payment', amount: 5 });
+  const html = customersView({ store, due: [] }) + detailView({ store, customer: c });
+  assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /paid today/);
+});

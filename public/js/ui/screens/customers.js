@@ -5,19 +5,31 @@
 import { esc, fmtTime, LANG_NAME } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { buildBill, buildBillSpeech, waLink } from '../../whatsapp.js';
+import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
+import { searchCustomers } from '../../core/search.js';
+
+/** "paid today", "paid yesterday", "paid 12 days ago" or "never paid". */
+export function paidText(store, customerId, now = Date.now()) {
+  const ts = lastPaymentTs(store, customerId);
+  if (ts == null) return 'never paid';
+  const d = daysSince(ts, now);
+  return d === 0 ? 'paid today' : d === 1 ? 'paid yesterday' : `paid ${d} days ago`;
+}
 
 // ------------------------------------------------------------------ list
 
-/** @param {{ store: any, due: any[] }} vm */
-export function customersView({ store, due }) {
+/** @param {{ store: any, due: any[], now?: number }} vm */
+export function customersView({ store, due, now = Date.now() }) {
   const list = store.customersByDue();
   return `
     ${due.length ? `<div class="actions" style="margin-bottom:10px"><button class="btn wa" id="send-reminders">Send reminders (${due.length})</button></div>` : ''}
     <h2>Customers · highest due first</h2>
-    <div class="list">${list.map((c) => `
-      <div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
-      <div class="s">${esc(c.phone || 'no phone')} · ${esc(LANG_NAME[c.lang] || c.lang)}</div></div>
+    <input id="cust-search" type="search" placeholder="Search name or phone" aria-label="Search customers" autocomplete="off">
+    <div class="list" id="cust-list">${list.map((c) => `
+      <div class="row click" data-open="${esc(c.id)}" data-id="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
+      <div class="s">${esc(c.phone || 'no phone')} · ${esc(paidText(store, c.id, now))}</div></div>
       <div class="amt credit">${rupees(c.balance)}</div></div>`).join('')}</div>
+    <div class="empty-note" id="no-match" hidden>No customer matches</div>
     <h2>Add customer</h2>
     <form id="addcust" class="list" style="padding:14px">
       <div class="field"><label for="nc-name">Name</label><input id="nc-name" required placeholder="e.g. Selvam"></div>
@@ -35,6 +47,14 @@ export function customersView({ store, due }) {
 export function bindCustomers(root, { store, startReminders, rerender }) {
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   $('#send-reminders')?.addEventListener('click', () => startReminders());
+  // Filter in place (no re-render), so the search box keeps focus and the caret.
+  $('#cust-search').addEventListener('input', (e) => {
+    const matches = /** @type {any[]} */ (searchCustomers(store.state.customers, e.target.value));
+    const shown = new Set(matches.map((c) => c.id));
+    const rows = /** @type {any[]} */ (Array.from(root.querySelectorAll('#cust-list .row')));
+    for (const row of rows) row.hidden = !shown.has(row.dataset.id);
+    $('#no-match').hidden = rows.some((row) => !row.hidden);
+  });
   $('#addcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.addCustomer({ name: $('#nc-name').value.trim(), honorific: $('#nc-hon').value.trim().toLowerCase(), phone: $('#nc-phone').value.replace(/\D/g, ''), lang: $('#nc-lang').value });
@@ -46,7 +66,7 @@ export function bindCustomers(root, { store, startReminders, rerender }) {
 
 /** @param {{ store: any, customer: any }} vm */
 export function detailView({ store, customer: c }) {
-  const entries = store.entriesFor(c.id);
+  const entries = withRunningBalance(store.entriesFor(c.id));
   const bal = store.balance(c.id);
   return `
     <button class="back" id="back">← Customers</button>
@@ -63,6 +83,7 @@ export function detailView({ store, customer: c }) {
       <div class="row"><div><div class="t">${e.type === 'payment' ? 'Payment' + (e.method ? ' · ' + esc(e.method) : '') : e.type === 'opening' ? 'Opening balance' : 'Credit'}</div>
         <div class="s">${esc(fmtTime(e.ts))}</div>
         ${(e.items || []).map((i) => `<div class="s">• ${esc(formatQty(i.qty))} ${esc(unitLabel(i.unit, i.qty))} ${esc(i.name)} × ${rupees(i.price)} = ${rupees(i.amount)}</div>`).join('')}
+        <div class="s bal">balance ${rupees(e.balanceAfter)}</div>
       </div><div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${e.type === 'payment' ? '-' : '+'}${rupees(e.amount)}</div></div>`).join('') || '<div class="empty-note">No entries</div>'}</div>
     <h2>Edit</h2>
     <form id="editcust" class="list" style="padding:14px">

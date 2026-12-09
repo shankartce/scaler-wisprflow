@@ -438,7 +438,7 @@ function renderReminders() {
 function renderCustomers() {
   if (reminders) return renderReminders();
   const root = $('#view');
-  root.innerHTML = customersView({ store, due: dueCustomers(store) });
+  root.innerHTML = customersView({ store, due: dueCustomers(store), now: Date.now() });
   bindCustomers(root, {
     store,
     startReminders: () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); },
