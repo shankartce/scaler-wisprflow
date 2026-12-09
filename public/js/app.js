@@ -13,7 +13,8 @@ import { createDictationWatcher } from './dictation.js';
 import { createSerial } from './serial.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
-import { pickParse } from './core/policy.js';
+import { createApi, catalogueFor } from './adapters/api.js';
+import { createHybridParser } from './app/parse.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -39,6 +40,8 @@ function paintPersist() {
   b.hidden = store.persist.ok && outboxSaved;
   b.textContent = say('notSaved', lang).text;
 }
+
+const api = createApi({ fetch: globalThis.fetch.bind(globalThis), storage: localStorage });
 
 let session = loadSession(localStorage);
 const store = session
@@ -67,7 +70,7 @@ if (store.mode === 'pilot') {
     onStatus: (st) => { syncStatus = st; paintSync(); },
   });
   store.addEvent({ type: 'app_open' });
-  loadConfig().then((cfg) => {
+  api.config().then((cfg) => {
     if (!cfg.supabaseUrl) return;
     const getToken = async () => {
       session = await refreshIfNeeded(session, { supabaseUrl: cfg.supabaseUrl, anonKey: cfg.supabaseAnonKey });
@@ -85,18 +88,6 @@ if (store.mode === 'pilot') {
 function outboxBackend(key) {
   const b = localBackend(key);
   return { load: b.load, save: (s) => { outboxSaved = b.save(s); paintPersist(); return outboxSaved; } };
-}
-
-/** Server config (Supabase URL + anon key), cached so a pilot phone can boot offline. */
-async function loadConfig() {
-  try {
-    const res = await fetch('/api/config');
-    const cfg = await res.json();
-    localStorage.setItem('bolkhata.config', JSON.stringify(cfg));
-    return cfg;
-  } catch {
-    try { return JSON.parse(localStorage.getItem('bolkhata.config') || '{}'); } catch { return {}; }
-  }
 }
 
 function paintSync() {
@@ -117,30 +108,7 @@ function paintSync() {
 let llm = { on: false, model: null };
 
 /** Parse with Gemini when the server has a key; otherwise (or on any failure) use the rules. */
-async function parse(text) {
-  const rules = parseRules(text, store.state);
-  if (!llm.on) return rules;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 7000);
-    const res = await fetch('/api/parse', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        transcript: text,
-        customers: store.state.customers.map((c) => ({ name: c.name, honorific: c.honorific })),
-        items: store.state.items.map((i) => ({ name: i.name, aliases: i.aliases, unit: i.unit })),
-      }),
-    });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const out = await res.json();
-    return pickParse(rules, out);
-  } catch {
-    return rules;
-  }
-}
+const parse = createHybridParser({ parseRules, api, getState: () => store.state, llmOn: () => llm.on });
 
 const engine = createEngine({ store, parse });
 
@@ -244,35 +212,11 @@ async function toggleShopDay() {
   }
 }
 
-async function blobToBase64(blob) {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
 /** Send a clip to Gemini for transcript + parse. Resolves null on any failure (rules stay in charge). */
 async function transcribeParse(blob) {
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 9000);
-    const res = await fetch('/api/transcribe-parse', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        audio: await blobToBase64(blob),
-        mimeType: blob.type,
-        customers: store.state.customers.map((c) => ({ name: c.name, honorific: c.honorific })),
-        items: store.state.items.map((i) => ({ name: i.name, aliases: i.aliases, unit: i.unit })),
-      }),
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const r = await res.json();
-    r.lang = parseRules(r.transcript || '', store.state).lang;
-    return r;
-  } catch { return null; }
+  const r = await api.transcribe(blob, catalogueFor(store.state));
+  if (r) r.lang = parseRules(r.transcript || '', store.state).lang;
+  return r;
 }
 
 const recognizer = createRecognizer({
@@ -638,12 +582,8 @@ function renderReminders() {
     if (!reminders.voice[c.id]) {
       msg.textContent = 'Preparing the voice note…';
       try {
-        const res = await fetch('/api/tts', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ text: buildBillSpeech(store, c), lang: c.lang }),
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        reminders.voice[c.id] = new File([await res.blob()], `bill-${c.name.replace(/\W+/g, '-')}.wav`, { type: 'audio/wav' });
+        const wav = await api.tts({ text: buildBillSpeech(store, c), lang: c.lang });
+        reminders.voice[c.id] = new File([wav], `bill-${c.name.replace(/\W+/g, '-')}.wav`, { type: 'audio/wav' });
         renderReminders();
         $('#rq-msg').textContent = 'Ready. Tap "Share voice note" and pick the customer in WhatsApp.';
       } catch {
@@ -911,8 +851,9 @@ document.getElementById('view').addEventListener('click', (e) => {
   if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
 });
 
-fetch('/api/health').then((r) => r.json()).then((h) => {
-  llm = { on: h.llm === 'gemini', model: h.model };
+api.health().then((h) => {
+  if (!h) return; // server unreachable: keep the rules and the badge as they are
+  llm = { on: h.llm, model: h.model };
   const badge = $('#engine-badge');
   badge.textContent = llm.on ? 'Gemini + rules' : 'rules · no key';
   badge.classList.toggle('on', llm.on);
