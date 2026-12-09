@@ -12,6 +12,8 @@ import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
+import { $, esc, fmtTime, LANG_NAME, langLabel } from './ui/dom.js';
+import { homeView } from './ui/views/home.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
@@ -112,12 +114,7 @@ const parse = createHybridParser({ parseRules, api, getState: () => store.state,
 
 const engine = createEngine({ store, parse });
 
-// ------------------------------------------------------------------ helpers
-const $ = (sel, root = document) => root.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmtTime = (ts) => new Date(ts).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
-const LANG_NAME = { en: 'English', ta: 'Tamil', hi: 'Hindi' };
-
+// ------------------------------------------------------------------ screen state
 let tab = 'home';
 let detailId = null;
 let lastReply = null;
@@ -125,20 +122,6 @@ let transcript = '';
 let micState = 'idle';
 let dictationWatcher = null;
 let autoWindow = false; // true while the mic is open only for a short "sari / no" reply
-
-const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
-
-const TRY = [
-  'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar',
-  'sari',
-  'Ravi 500 kuduthaan',
-  'Who owes more than two thousand?',
-  'Lakshmi akka evvalavu baaki?',
-  'Lechumi akka half kilo kadalai paruppu',
-  'Selvam two kilo atta udhaar',
-  'Cancel last entry',
-  'Send reminder to Lakshmi akka',
-];
 
 // ------------------------------------------------------------------ voice
 // A short audio clip is recorded with each new spoken command (when Gemini is on). If the browser's
@@ -360,22 +343,6 @@ async function addStarterList() {
   return loadStarterItems(store, await res.json());
 }
 
-function setupCard() {
-  if (store.mode !== 'pilot' || store.state.settings.onboarded) return '';
-  const nc = store.state.customers.length;
-  const ni = store.state.items.length;
-  return `<section class="reply" id="setup"><span class="state">Set up your shop</span>
-    <p class="main">Three quick steps. You can also do them later from Settings.</p>
-    <div class="actions">
-      ${contactsSupported() ? `<button class="btn" id="setup-contacts">1. Pick customers from contacts${nc ? ` (${nc})` : ''}</button>` : ''}
-      <button class="btn ${ni ? 'secondary' : ''}" id="setup-items">${contactsSupported() ? '2' : '1'}. Add starter item list${ni ? ` (${ni})` : ''}</button>
-    </div>
-    <p class="note">Old dues: say "<b>Lakshmi akka old balance 1700</b>" and then when it is from ("12 November" or "3 maasam munnaadi").
-      Prices: the first time an item is used, BolKhata asks its price once.</p>
-    <p class="note" id="setup-msg"></p>
-    <div class="actions"><button class="btn secondary" id="setup-done">Done with setup</button></div>
-  </section>`;
-}
 
 function bindSetup(rerender) {
   const msg = () => $('#setup-msg');
@@ -404,55 +371,6 @@ function bindSetup(rerender) {
 }
 
 // ------------------------------------------------------------------ home
-function replyCard(r) {
-  if (!r) {
-    return `<section class="reply" id="reply"><span class="state">Ready</span>
-      <p class="main">Tap the mic (or press the earpiece) and say: "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</p></section>`;
-  }
-  const label = { saved: 'Saved', pending: 'Waiting for confirmation', info: 'Answer', error: 'Not understood' }[r.status] || '';
-  let html = `<section class="reply ${r.status}" id="reply" data-status="${r.status}">
-    <span class="state">${label}</span>
-    <p class="main" id="reply-text">${esc(r.text)}</p>
-    ${r.lang !== 'en' && r.en ? `<p class="sub">${esc(r.en)}</p>` : ''}`;
-
-  if (r.draft && r.status === 'pending') {
-    const d = r.draft;
-    html += '<table class="lines">';
-    if (d.kind === 'payment') {
-      html += `<tr><td>Payment received</td><td class="r">-${rupees(d.total)}</td></tr>`;
-    } else {
-      for (const l of d.lines) {
-        html += `<tr><td>${esc(formatQty(l.qty))} ${esc(unitLabel(l.unit, l.qty))} ${esc(l.name)} <small>@ ${rupees(l.price)}</small></td><td class="r">${rupees(l.amount)}</td></tr>`;
-      }
-      html += `<tr class="total"><td>This entry</td><td class="r">${rupees(d.total)}</td></tr>`;
-    }
-    html += `<tr><td>New balance · ${esc(d.customer)}</td><td class="r"><b>${rupees(d.balanceAfter)}</b></td></tr></table>`;
-  }
-  if (r.status === 'pending') {
-    html += `<div class="actions"><button class="btn" data-say="yes">✓ Yes / Sari</button>
-      <button class="btn secondary" data-say="no">✗ No</button>
-      <button class="btn secondary" data-say="cancel">Cancel</button></div>`;
-  }
-  if (r.list && r.list.length) {
-    html += '<table class="lines">' + r.list.map((c) =>
-      `<tr><td><a href="#" data-open="${esc(c.id)}">${esc(c.name)}</a></td><td class="r">${rupees(c.balance)}</td></tr>`).join('') + '</table>';
-  }
-  if (r.link) {
-    html += `<div class="actions"><a class="btn wa" href="${esc(r.link)}" target="_blank" rel="noopener">Open WhatsApp bill</a></div>`;
-  }
-  if (r.links && r.links.length) {
-    html += '<div class="actions">' + r.links.map((l) =>
-      `<a class="btn wa small" href="${esc(l.link)}" target="_blank" rel="noopener">${esc(l.name)} · ${rupees(l.balance)}</a>`).join('') + '</div>';
-  }
-  if (r.editable != null) {
-    html += `<textarea class="edit-box" id="edit-box" aria-label="Edit what was heard">${esc(r.editable)}</textarea>
-      ${r.chips && r.chips.length ? `<div class="chips">${r.chips.map((c, i) => `<button class="chip" data-chip="${i}">${esc(c.to)}</button>`).join('')}</div>` : ''}
-      <div class="actions"><button class="btn" id="edit-run">Use this text</button></div>`;
-  } else if (r.chips && r.chips.length) {
-    html += `<div class="chips">${r.chips.map((c) => `<button class="chip" data-say="${esc(c.to)}">${esc(c.to)}</button>`).join('')}</div>`;
-  }
-  return html + '</section>';
-}
 
 let lastSource = null;
 function renderHome() {
@@ -460,31 +378,9 @@ function renderHome() {
   const keepFocus = document.activeElement?.id === 'typein' || lastSource === 'wispr';
   // Text dictated or typed while the previous command was being handled survives the re-render.
   const resume = dictationWatcher ? dictationWatcher.snapshot() : null;
-  const recent = store.recentEntries(5);
-  const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
-  const noMic = !speechSupported;
-  $('#view').innerHTML = `
-    ${setupCard()}
-    ${replyCard(lastReply)}
-    ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
-    <div class="mic-wrap">
-      ${earpiece.supported && !noMic ? `<button class="btn earpiece-btn ${earpiece.armed ? 'armed' : ''}" id="shopday">${earpiece.armed ? '🎧 Earpiece ready · tap to stop' : 'Start shop day 🎧'}</button>` : ''}
-      <button class="mic" id="mic" aria-label="Tap to speak">${MIC_SVG}<span id="mic-label">Tap to speak</span></button>
-      <p class="mic-hint">Tap to talk, tap again to finish · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
-      <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
-    </div>
-    <form class="typebox" id="typeform" autocomplete="off">
-      <input id="typein" type="text" inputmode="text" autocomplete="off" placeholder="Type, or dictate with Wispr Flow…" aria-label="Type or dictate a command">
-      <button class="btn" type="submit">Go</button>
-    </form>
-    <div class="stats">
-      <div class="stat"><div class="k">Today's credit</div><div class="v" id="today-credit">${rupees(store.todaysCredit())}</div></div>
-      <div class="stat"><div class="k">Total due</div><div class="v" id="total-due">${rupees(totalDue)}</div></div>
-    </div>
-    <h2>Last 5 entries</h2>
-    <div class="list" id="recent">${recent.length ? recent.map(entryRow).join('') : '<div class="empty-note">No entries yet today. Speak your first udhaar.</div>'}</div>
-    <div class="try"><h2>Try saying</h2><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
-  `;
+  $('#view').innerHTML = homeView({
+    store, reply: lastReply, transcript, contactsSupported: contactsSupported(), speechSupported, ttsSupported, earpiece,
+  });
   bindMic();
   paintMic();
   $('#shopday')?.addEventListener('click', toggleShopDay);
@@ -512,19 +408,6 @@ function renderHome() {
   }));
 }
 
-function entryRow(e) {
-  const c = store.customer(e.customerId);
-  const nm = c ? store.displayName(c) : 'Unknown';
-  const what = e.type === 'payment' ? `Paid${e.method ? ' · ' + e.method : ''}`
-    : e.type === 'opening' ? 'Opening balance'
-      : (e.items || []).map((i) => `${formatQty(i.qty)} ${unitLabel(i.unit, i.qty)} ${i.name}`).join(', ');
-  const sign = e.type === 'payment' ? '-' : '+';
-  return `<div class="row click" data-open="${esc(e.customerId)}"><div><div class="t">${esc(nm)}</div>
-    <div class="s">${esc(what)} · ${esc(fmtTime(e.ts))}</div></div>
-    <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></div>`;
-}
-
-const langLabel = (l) => ({ 'en-IN': 'English (India)', 'ta-IN': 'Tamil', 'hi-IN': 'Hindi' }[l] || l);
 
 // ------------------------------------------------------------------ reminders
 // One customer at a time; nothing is sent without the owner's tap (wa.me text, optional voice note via Web Share).

@@ -26,6 +26,9 @@
     "public/js/core/policy.js",
     "public/js/adapters/api.js",
     "public/js/app/parse.js",
-    "public/js/app/record-command.js"
+    "public/js/app/record-command.js",
+    "public/js/ui/dom.js",
+    "public/js/ui/views/reply.js",
+    "public/js/ui/views/home.js"
   ]
 }

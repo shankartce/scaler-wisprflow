@@ -7,10 +7,10 @@ import { refreshIfNeeded } from './session.js';
 import { computeMetrics } from './metrics.js';
 import { parseCustomerCsv, importBatch, importGate, wisprDictionary, metricsCsv } from './admin-data.js';
 import { istDate } from './dates.js';
+import { esc } from './ui/dom.js';
 
 const KEY = 'bolkhata.staff';
 const $ = (sel) => document.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
