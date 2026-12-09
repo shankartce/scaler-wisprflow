@@ -34,6 +34,7 @@ export function toRow(table, rec) {
 /** Database row → local record (camelCase, nulls dropped except voidedAt). */
 export function fromRow(table, row) {
   if (table === 'settings') return { shopId: row.shop_id, updatedAt: row.updated_at, ...(row.data || {}) };
+  /** @type {Record<string, any>} */
   const rec = {};
   for (const [k, v] of Object.entries(row)) {
     const key = camel(k);
@@ -118,7 +119,7 @@ const isAuthError = (err) => err && (err.status === 401 || err.status === 403);
 /** A 4xx that will fail the same way on every retry (bad row, too large), not a network or auth problem. */
 const isRowError = (err) => err && err.status >= 400 && err.status < 500 && ![401, 403, 408, 429].includes(err.status);
 
-export function createSync({ store, remote, outbox, cursor, batch = 100, onStatus = () => {} }) {
+export function createSync({ store, remote, outbox, cursor, batch = 100, onStatus = /** @type {(status: object) => void} */ (() => {}) }) {
   let marks = {};
   try { marks = JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
   const status = { pending: outbox.size, lastError: null, lastSyncAt: null, pulledAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
@@ -243,6 +244,7 @@ export function supabaseRemote({ url, anonKey, getToken, fetch = globalThis.fetc
     ...extra,
   });
   const httpError = async (what, res) => {
+    /** @type {Error & { status?: number }} */
     const err = new Error(`${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`.trim());
     err.status = res.status;
     return err;

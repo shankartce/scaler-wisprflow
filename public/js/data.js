@@ -33,6 +33,7 @@ export function seedData(now = Date.now()) {
   ];
 
   // Opening balances are stored as ledger entries so every rupee is traceable.
+  /** @type {Array<[string, number, number]>} */
   const opening = [
     ['c1', 1718, 12], ['c2', 950, 9], ['c3', 1240, 15], ['c4', 2450, 20], ['c5', 2100, 11],
   ];
