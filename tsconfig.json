@@ -24,6 +24,8 @@
     "public/js/sync.js",
     "server/limiter.js",
     "public/js/core/policy.js",
+    "public/js/core/insights.js",
+    "public/js/core/search.js",
     "public/js/adapters/api.js",
     "public/js/app/parse.js",
     "public/js/app/record-command.js",
