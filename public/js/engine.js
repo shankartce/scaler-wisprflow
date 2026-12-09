@@ -11,8 +11,9 @@ import { say, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 
-export const LARGE_AMOUNT = 3000;
-export const MIN_CONFIDENCE = 0.7;
+import { LARGE_AMOUNT, MIN_CONFIDENCE } from './core/policy.js';
+
+export { LARGE_AMOUNT, MIN_CONFIDENCE };
 
 const ORDINALS = [
   ['first', 'one', '1', 'mudhal', 'mudhala', 'muthal', 'pehla', 'pehli', 'pehle', 'ek', 'onnu', 'first one'],

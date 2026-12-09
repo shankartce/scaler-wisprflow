@@ -22,6 +22,7 @@
     "public/js/serial.js",
     "public/js/data.js",
     "public/js/sync.js",
-    "server/limiter.js"
+    "server/limiter.js",
+    "public/js/core/policy.js"
   ]
 }

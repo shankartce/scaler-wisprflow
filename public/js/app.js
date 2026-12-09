@@ -13,6 +13,7 @@ import { createDictationWatcher } from './dictation.js';
 import { createSerial } from './serial.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
+import { pickParse } from './core/policy.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -135,12 +136,7 @@ async function parse(text) {
     clearTimeout(timer);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const out = await res.json();
-    out.lang = rules.lang;
-    // Keep whichever parse is more confident; rules win ties (they are deterministic).
-    if (out.intent === 'unknown' || (out.confidence ?? 0) < Math.max(0.7, rules.confidence)) {
-      return rules.confidence >= 0.7 ? rules : out;
-    }
-    return out;
+    return pickParse(rules, out);
   } catch {
     return rules;
   }
