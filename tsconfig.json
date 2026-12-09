@@ -29,6 +29,9 @@
     "public/js/app/record-command.js",
     "public/js/ui/dom.js",
     "public/js/ui/views/reply.js",
-    "public/js/ui/views/home.js"
+    "public/js/ui/views/home.js",
+    "public/js/ui/screens/customers.js",
+    "public/js/ui/screens/prices.js",
+    "public/js/ui/screens/settings.js"
   ]
 }

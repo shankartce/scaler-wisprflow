@@ -1,19 +1,23 @@
-// BolKhata UI: five screens, push-to-talk mic, spoken read-back, colour-coded reply card.
+// BolKhata app: the composition root. It builds the store, sync, API adapter, parser, engine and command
+// runner, owns the voice controls (push-to-talk mic, earpiece, Wispr Flow dictation, spoken read-back) and
+// routes between the screens in ui/ (each screen renders a pure view and binds its own listeners).
 
 import { createStore, localBackend } from './data.js';
 import { loadSession, saveSession, login, refreshIfNeeded, logout } from './session.js';
 import { createSync, createOutbox, supabaseRemote } from './sync.js';
 import { createEngine } from './engine.js';
 import { parseRules, replaceWord } from './parser.js';
-import { rupees, formatQty, unitLabel } from './numbers.js';
-import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js';
+import { dueCustomers } from './whatsapp.js';
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
-import { $, esc, fmtTime, LANG_NAME, langLabel } from './ui/dom.js';
+import { $ } from './ui/dom.js';
 import { homeView } from './ui/views/home.js';
+import { customersView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
+import { pricesView, bindPrices } from './ui/screens/prices.js';
+import { settingsView, bindSettings } from './ui/screens/settings.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
@@ -51,8 +55,8 @@ const store = session
   : createStore();
 store.onPersist(paintPersist);
 setInterval(() => { if (!store.persist.ok) store.retrySave(); paintPersist(); }, 30000);
-if (store.mode === 'demo' && !store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
-if (store.state.settings.autoListen == null) store.state.settings.autoListen = true;
+if (store.mode === 'demo' && !store.state.settings.shopName) store.setSetting('shopName', 'Annai Stores');
+if (store.state.settings.autoListen == null) store.setSetting('autoListen', true);
 
 let sync = null;
 let syncStatus = null;
@@ -409,8 +413,8 @@ function renderHome() {
 }
 
 
-// ------------------------------------------------------------------ reminders
-// One customer at a time; nothing is sent without the owner's tap (wa.me text, optional voice note via Web Share).
+// ------------------------------------------------------------------ screens (ui/screens/*)
+// Screen state lives here; each screen module renders a view and binds its listeners to #view.
 let reminders = null; // { list: dueCustomers(), i, voice: { [customerId]: File } }
 const track = (type) => { if (store.mode === 'pilot') store.addEvent({ type }); };
 const canShareFiles = () => {
@@ -418,282 +422,70 @@ const canShareFiles = () => {
 };
 
 function renderReminders() {
-  const { list, i } = reminders;
-  const item = list[i];
-  if (!item) {
-    $('#view').innerHTML = `<button class="back" id="back">← Customers</button>
-      <div class="detail-head"><div class="t" style="font-size:20px;font-weight:750">All reminders done</div>
-      <div class="s">${list.length} customer(s) in the queue.</div></div>`;
-    $('#back').addEventListener('click', () => { reminders = null; renderCustomers(); });
-    return;
-  }
-  const c = item.customer;
-  const voiceReady = reminders.voice[c.id];
-  const voiceOk = llm.on && canShareFiles();
-  $('#view').innerHTML = `
-    <button class="back" id="back">← Customers</button>
-    <div class="detail-head">
-      <div class="s">Reminder ${i + 1} of ${list.length}</div>
-      <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
-      <div class="big">${rupees(item.balance)}</div><div class="s">balance due · bill in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
-      <div class="actions">
-        ${item.hasPhone
-          ? `<a class="btn wa" id="rq-text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">Send bill</a>
-             ${voiceOk ? `<button class="btn secondary" id="rq-voice">${voiceReady ? 'Share voice note' : '+ Voice note'}</button>` : ''}`
-          : '<button class="btn secondary" id="rq-add">Add number</button>'}
-        <button class="btn secondary" id="rq-next">Next →</button>
-      </div>
-      <p class="note" id="rq-msg"></p>
-    </div>`;
-  $('#back').addEventListener('click', () => { reminders = null; renderCustomers(); });
-  $('#rq-next').addEventListener('click', () => { reminders.i++; renderReminders(); });
-  $('#rq-text')?.addEventListener('click', () => track('reminder_text'));
-  $('#rq-add')?.addEventListener('click', () => { reminders = null; detailId = c.id; renderDetail(); });
-  $('#rq-voice')?.addEventListener('click', async () => {
-    const msg = $('#rq-msg');
-    // Two taps: the first prepares the audio, the second shares it (sharing needs a fresh tap).
-    if (!reminders.voice[c.id]) {
-      msg.textContent = 'Preparing the voice note…';
-      try {
-        const wav = await api.tts({ text: buildBillSpeech(store, c), lang: c.lang });
-        reminders.voice[c.id] = new File([wav], `bill-${c.name.replace(/\W+/g, '-')}.wav`, { type: 'audio/wav' });
-        renderReminders();
-        $('#rq-msg').textContent = 'Ready. Tap "Share voice note" and pick the customer in WhatsApp.';
-      } catch {
-        msg.textContent = 'Voice note is not available right now. The text bill still works.';
-      }
-      return;
-    }
-    try {
-      await navigator.share({ files: [reminders.voice[c.id]] });
-      track('reminder_voice');
-      msg.textContent = 'Shared.';
-    } catch { msg.textContent = 'Not shared.'; }
+  const root = $('#view');
+  root.innerHTML = remindersView({ store, reminders, voiceOk: llm.on && canShareFiles() });
+  bindReminders(root, {
+    store, reminders, track,
+    back: () => { reminders = null; renderCustomers(); },
+    next: () => { reminders.i++; renderReminders(); },
+    addNumber: (c) => { reminders = null; detailId = c.id; renderDetail(); },
+    tts: (req) => api.tts(req),
+    share: (data) => navigator.share(data),
+    rerender: renderReminders,
   });
 }
 
-// ------------------------------------------------------------------ customers
 function renderCustomers() {
   if (reminders) return renderReminders();
-  const list = store.customersByDue();
-  const due = dueCustomers(store);
-  $('#view').innerHTML = `
-    ${due.length ? `<div class="actions" style="margin-bottom:10px"><button class="btn wa" id="send-reminders">Send reminders (${due.length})</button></div>` : ''}
-    <h2>Customers · highest due first</h2>
-    <div class="list">${list.map((c) => `
-      <div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
-      <div class="s">${esc(c.phone || 'no phone')} · ${esc(LANG_NAME[c.lang] || c.lang)}</div></div>
-      <div class="amt credit">${rupees(c.balance)}</div></div>`).join('')}</div>
-    <h2>Add customer</h2>
-    <form id="addcust" class="list" style="padding:14px">
-      <div class="field"><label for="nc-name">Name</label><input id="nc-name" required placeholder="e.g. Selvam"></div>
-      <div class="field"><label for="nc-hon">Honorific (optional)</label><input id="nc-hon" placeholder="akka / anna / bhaiya / didi"></div>
-      <div class="field"><label for="nc-phone">Phone</label><input id="nc-phone" inputmode="tel" placeholder="10-digit mobile"></div>
-      <div class="field"><label for="nc-lang">Bill language</label><select id="nc-lang"><option value="ta">Tamil</option><option value="hi">Hindi</option><option value="en">English</option></select></div>
-      <button class="btn" type="submit">Add customer</button>
-    </form>`;
-  $('#send-reminders')?.addEventListener('click', () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); });
-  $('#addcust').addEventListener('submit', (e) => {
-    e.preventDefault();
-    store.addCustomer({ name: $('#nc-name').value.trim(), honorific: $('#nc-hon').value.trim().toLowerCase(), phone: $('#nc-phone').value.replace(/\D/g, ''), lang: $('#nc-lang').value });
-    renderCustomers();
+  const root = $('#view');
+  root.innerHTML = customersView({ store, due: dueCustomers(store) });
+  bindCustomers(root, {
+    store,
+    startReminders: () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); },
+    rerender: renderCustomers,
   });
 }
 
 function renderDetail() {
   const c = store.customer(detailId);
   if (!c) { detailId = null; return renderCustomers(); }
-  const entries = store.entriesFor(c.id);
-  const bal = store.balance(c.id);
-  $('#view').innerHTML = `
-    <button class="back" id="back">← Customers</button>
-    <div class="detail-head">
-      <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
-      <div class="s">${esc(c.phone || 'no phone')} · bills in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
-      <div class="big">${rupees(bal)}</div><div class="s">balance due</div>
-      <div class="actions">
-        ${bal > 0 && c.phone ? `<a class="btn wa" data-track="reminder_text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
-      </div>
-    </div>
-    <h2>Entries and payments</h2>
-    <div class="list">${entries.map((e) => `
-      <div class="row"><div><div class="t">${e.type === 'payment' ? 'Payment' + (e.method ? ' · ' + esc(e.method) : '') : e.type === 'opening' ? 'Opening balance' : 'Credit'}</div>
-        <div class="s">${esc(fmtTime(e.ts))}</div>
-        ${(e.items || []).map((i) => `<div class="s">• ${esc(formatQty(i.qty))} ${esc(unitLabel(i.unit, i.qty))} ${esc(i.name)} × ${rupees(i.price)} = ${rupees(i.amount)}</div>`).join('')}
-      </div><div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${e.type === 'payment' ? '-' : '+'}${rupees(e.amount)}</div></div>`).join('') || '<div class="empty-note">No entries</div>'}</div>
-    <h2>Edit</h2>
-    <form id="editcust" class="list" style="padding:14px">
-      <div class="field"><label for="ec-phone">Phone</label><input id="ec-phone" inputmode="tel" value="${esc(c.phone)}"></div>
-      <div class="field"><label for="ec-lang">Bill language</label><select id="ec-lang">${['ta', 'hi', 'en'].map((l) => `<option value="${l}" ${c.lang === l ? 'selected' : ''}>${LANG_NAME[l]}</option>`).join('')}</select></div>
-      <button class="btn" type="submit">Save</button>
-    </form>`;
-  $('#back').addEventListener('click', () => { detailId = null; renderCustomers(); });
-  document.querySelector('[data-track]')?.addEventListener('click', (e) => track(e.currentTarget.dataset.track));
-  $('#editcust').addEventListener('submit', (e) => {
-    e.preventDefault();
-    store.updateCustomer(c.id, { phone: $('#ec-phone').value.replace(/\D/g, ''), lang: $('#ec-lang').value });
-    renderDetail();
-  });
+  const root = $('#view');
+  root.innerHTML = detailView({ store, customer: c });
+  bindDetail(root, { store, customer: c, track, back: () => { detailId = null; renderCustomers(); }, rerender: renderDetail });
 }
 
-// ------------------------------------------------------------------ prices
 function renderPrices() {
-  const units = ['kg', 'litre', 'packet', 'piece'];
-  $('#view').innerHTML = `
-    <h2>Price list</h2>
-    ${store.state.items.some((i) => i.priceStatus === 'unconfirmed') ? `<p class="note">${store.state.items.filter((i) => i.priceStatus === 'unconfirmed').length} item(s) have no price yet. Fill them here, or BolKhata asks the first time each is used.</p>` : ''}
-    <p class="note">Aliases are the words people actually say: Tamil, Hindi, English or brand names. Changes save instantly.</p>
-    <div class="list" id="prices">${store.state.items.map((it) => `
-      <div class="price-row" data-id="${esc(it.id)}">
-        <input class="name" data-f="name" value="${esc(it.name)}" aria-label="Item name">
-        <input data-f="price" type="number" min="0" step="0.5" value="${esc(it.price)}" placeholder="price?" aria-label="Price">
-        <input class="aliases" data-f="aliases" value="${esc((it.aliases || []).join(', '))}" aria-label="Aliases" placeholder="aliases, comma separated">
-        <div class="meta"><select data-f="unit" aria-label="Unit">${units.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
-          <span class="note">${it.priceStatus === 'unconfirmed' ? `<b>price not set</b> · per ${esc(it.unit)}` : `₹${esc(it.price)} per ${esc(it.unit)}`}</span>
-          <button class="btn danger small" data-del="${esc(it.id)}" aria-label="Delete ${esc(it.name)}">Delete</button></div>
-      </div>`).join('')}</div>
-    <h2>Add item</h2>
-    <form id="additem" class="list" style="padding:14px">
-      <div class="field"><label for="ni-name">Item</label><input id="ni-name" required placeholder="e.g. Kadalai paruppu"></div>
-      <div class="field"><label for="ni-alias">Aliases</label><input id="ni-alias" placeholder="chana dal, bengal gram"></div>
-      <div class="field"><label for="ni-unit">Unit</label><select id="ni-unit">${units.map((u) => `<option>${u}</option>`).join('')}</select></div>
-      <div class="field"><label for="ni-price">Price (₹)</label><input id="ni-price" type="number" min="0" step="0.5" required></div>
-      <button class="btn" type="submit">Add item</button>
-    </form>`;
-  $('#prices').addEventListener('change', (e) => {
-    const row = e.target.closest('.price-row');
-    const f = e.target.dataset.f;
-    if (!row || !f) return;
-    let v = e.target.value;
-    if (f === 'price') {
-      const p = Number(v);
-      if (p > 0) store.confirmPrice(row.dataset.id, p);
-      renderPrices();
-      return;
-    }
-    if (f === 'aliases') v = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
-    store.updateItem(row.dataset.id, { [f]: v });
-    renderPrices();
-  });
-  $('#prices').addEventListener('click', (e) => {
-    const id = e.target.dataset.del;
-    if (id && confirm('Delete this item?')) { store.removeItem(id); renderPrices(); }
-  });
-  $('#additem').addEventListener('submit', (e) => {
-    e.preventDefault();
-    store.addItem({
-      name: $('#ni-name').value.trim(),
-      aliases: $('#ni-alias').value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
-      unit: $('#ni-unit').value, price: $('#ni-price').value,
-    });
-    renderPrices();
-  });
+  const root = $('#view');
+  root.innerHTML = pricesView({ store });
+  bindPrices(root, { store, rerender: renderPrices, confirm: (m) => confirm(m) });
 }
 
-// ------------------------------------------------------------------ settings
 function renderSettings() {
-  const st = store.state.settings;
-  $('#view').innerHTML = `
-    <h2>Recognition language</h2>
-    <div class="list" style="padding:14px">
-      <div class="field"><label for="s-lang">Speech recognition</label>
-        <select id="s-lang">${['en-IN', 'ta-IN', 'hi-IN'].map((l) => `<option value="${l}" ${st.recogLang === l ? 'selected' : ''}>${langLabel(l)} (${l})</option>`).join('')}</select></div>
-      <p class="note">en-IN handles mixed Tanglish/Hinglish best. ta-IN and hi-IN return native script, which BolKhata transliterates before parsing.</p>
-    </div>
-    <h2>Voice</h2>
-    <div class="list">
-      <label class="toggle">Speak replies aloud <input type="checkbox" id="s-speak" ${st.speak !== false ? 'checked' : ''}></label>
-      <label class="toggle">Listen for "sari / no" after a question <input type="checkbox" id="s-auto" ${st.autoListen ? 'checked' : ''}></label>
-      <label class="toggle">Open WhatsApp automatically for reminders <input type="checkbox" id="s-wa" ${st.autoOpenWa ? 'checked' : ''}></label>
-    </div>
-    <p class="note">Voices on this device: Tamil ${hasVoice('ta') ? '✓' : '✗ (English fallback)'} · Hindi ${hasVoice('hi') ? '✓' : '✗ (English fallback)'} · Mic ${speechSupported ? '✓' : '✗'}</p>
-    <h2>Shop</h2>
-    <div class="list" style="padding:14px"><div class="field"><label for="s-shop">Shop name on WhatsApp bills</label><input id="s-shop" value="${esc(st.shopName || '')}"></div></div>
-    <h2>AI parser</h2>
-    <div class="list" style="padding:14px">
-      <p class="note" id="llm-status">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (works offline from the AI, no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
-    </div>
-    ${shopCard()}
-    <h2>Data</h2>
-    <div class="list" style="padding:14px">
-      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the BolKhata server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
-      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
-    </div>`;
-  bindShopCard();
-  $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
-  $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
-  $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
-  $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
-  $('#s-shop').addEventListener('change', (e) => store.setSetting('shopName', e.target.value.trim()));
-  $('#s-export').addEventListener('click', () => {
-    const blob = new Blob([store.exportJSON()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `bolkhata-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
+  const root = $('#view');
+  root.innerHTML = settingsView({
+    store, llm, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
+    contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0,
   });
-  $('#s-reset')?.addEventListener('click', () => {
-    if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
-    store.reset();
-    store.state.settings.shopName = 'Annai Stores';
-    store.state.settings.autoListen = true;
-    engine.reset();
-    lastReply = null; transcript = '';
-    renderSettings();
-  });
-}
-
-// ------------------------------------------------------------------ shop sign-in
-const LOGIN_ERRORS = {
-  'wrong-pin': 'Wrong shop code or PIN.',
-  locked: 'Too many tries. Wait 15 minutes and try again.',
-  'not-a-shop': 'This account is not a shop account.',
-  'bad-request': 'Shop code is 3–12 letters or digits; PIN is 4 digits.',
-  offline: 'No internet. Sign-in needs a connection once.',
-  unavailable: 'Shop sign-in is not available on this server yet.',
-};
-
-function shopCard() {
-  if (store.mode === 'pilot') {
-    const pending = sync ? sync.status.pending : 0;
-    return `<h2>Setup</h2><div class="list" style="padding:14px">
-      <div class="actions">${contactsSupported() ? '<button class="btn secondary" id="setup-contacts">Pick customers from contacts</button>' : ''}
-      <button class="btn secondary" id="setup-items">Add starter item list</button></div><p class="note" id="setup-msg"></p></div>
-      <h2>Shop</h2><div class="list" style="padding:14px">
-      <p class="note">Signed in as a pilot shop. ${pending ? `${pending} change(s) waiting to sync.` : 'Everything is synced.'}</p>
-      <div class="actions"><button class="btn secondary" id="s-sync">Sync now</button><button class="btn secondary" id="s-logout">Sign out</button></div></div>`;
-  }
-  return `<h2>Shop sign-in</h2>
-    <form id="s-login" class="list" style="padding:14px" autocomplete="off">
-      <p class="note">Pilot shops: sign in with the shop code and PIN from your BolKhata field staff.</p>
-      <div class="field"><label for="s-code">Shop code</label><input id="s-code" autocapitalize="none" required></div>
-      <div class="field"><label for="s-pin">PIN</label><input id="s-pin" type="password" inputmode="numeric" maxlength="4" required></div>
-      <p class="note" id="s-login-msg"></p>
-      <button class="btn" type="submit">Sign in</button>
-    </form>`;
-}
-
-function bindShopCard() {
-  bindSetup(renderSettings);
-  $('#s-login')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msg = $('#s-login-msg');
-    msg.textContent = 'Signing in…';
-    try {
-      const s = await login($('#s-code').value.trim().toLowerCase(), $('#s-pin').value.trim());
+  bindSettings(root, {
+    store,
+    bindSetup: () => bindSetup(renderSettings),
+    signIn: async (code, pin) => {
+      const s = await login(code, pin);
       saveSession(localStorage, s);
       location.reload();
-    } catch (err) {
-      msg.textContent = LOGIN_ERRORS[err.message] || 'Sign-in failed.';
-    }
-  });
-  $('#s-sync')?.addEventListener('click', async () => { await sync.syncNow(); renderSettings(); });
-  $('#s-logout')?.addEventListener('click', () => {
-    const pending = sync ? sync.status.pending : 0;
-    if (!confirm(pending ? `${pending} change(s) have not synced yet. They stay on this phone and sync after you sign in again. Sign out?` : 'Sign out of this shop?')) return;
-    sync && sync.stop();
-    logout(localStorage);
-    location.reload();
+    },
+    syncNow: () => sync.syncNow(),
+    pendingSync: () => (sync ? sync.status.pending : 0),
+    signOut: () => { sync && sync.stop(); logout(localStorage); location.reload(); },
+    resetDemo: () => {
+      store.reset();
+      store.setSetting('shopName', 'Annai Stores');
+      store.setSetting('autoListen', true);
+      engine.reset();
+      lastReply = null; transcript = '';
+    },
+    rerender: renderSettings,
+    confirm: (m) => confirm(m),
   });
 }
 
