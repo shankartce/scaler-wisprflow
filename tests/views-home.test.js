@@ -162,3 +162,12 @@ test('tappable rows on Home are links a keyboard can reach', () => {
   assert.match(html, /<section class="chase"[^>]*><h2>Chase today<\/h2>\s*<a class="row click" href="#" data-open="c4">/);
   assert.doesNotMatch(html, /<div class="row click"/);
 });
+
+test('tabFromHash opens the tab a shortcut names and ignores anything else', async () => {
+  const { tabFromHash } = await import('../public/js/ui/dom.js');
+  assert.equal(tabFromHash('#customers'), 'customers');
+  assert.equal(tabFromHash('#home'), 'home');
+  assert.equal(tabFromHash(''), null);
+  assert.equal(tabFromHash('#admin'), null);
+  assert.equal(tabFromHash('#<img>'), null);
+});

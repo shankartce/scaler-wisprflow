@@ -27,6 +27,7 @@
     "public/js/core/insights.js",
     "public/js/core/search.js",
     "public/js/landing/route.js",
+    "public/js/install.js",
     "public/js/adapters/api.js",
     "public/js/app/parse.js",
     "public/js/app/record-command.js",

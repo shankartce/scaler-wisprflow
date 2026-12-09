@@ -8,12 +8,13 @@
 //          [--full]                     (screenshot the whole page, not just the viewport)
 //          [--large]                    (turn on Settings → Large text before the screenshot)
 //          [--screen customers]         (the tab to screenshot; default home)
-// Env:   CHROME_PATH (default: the usual Windows install path)
+//          [--manifest-shots public/screenshots]  (save the manifest's Home and Customers screenshots)
+// Env:   CHROME_PATH (see scripts/lib/chrome.mjs)
 // Exit:  1 when the page logged an error or a step threw.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { launchChrome, sleep } from './lib/chrome.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return Number(v); };
@@ -23,42 +24,23 @@ const bool = (name) => { const i = argv.indexOf(name); if (i < 0) return false; 
 const full = bool('--full');
 const large = bool('--large');
 const screenAt = (() => { const i = argv.indexOf('--screen'); if (i < 0) return 'home'; const v = argv[i + 1]; argv.splice(i, 2); return v; })();
+const manifestShots = (() => { const i = argv.indexOf('--manifest-shots'); if (i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return v; })();
 const [dir = '.', port = '3210', outFile = 'smoke.json', shot] = argv;
-const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const dbgPort = Number(port) + 1000;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const server = spawn(process.execPath, ['server.js'], { cwd: resolve(dir), env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: port }, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((r) => server.stdout.once('data', r));
-const profile = mkdtempSync(join(tmpdir(), 'bk-chrome-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
-
 const out = { steps: [], errors: [] };
+/** @type {any} */
+let browser = null;
 try {
-  let targets;
-  for (let i = 0; i < 50; i++) {
-    try { targets = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json(); if (targets.some((t) => t.type === 'page')) break; } catch { /* not up yet */ }
-    await sleep(200);
-  }
-  const page = targets.find((t) => t.type === 'page');
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
-  let id = 0;
-  const pending = new Map();
-  ws.addEventListener('message', (ev) => {
-    const msg = JSON.parse(ev.data);
-    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); return; }
+  browser = await launchChrome({ port: dbgPort, onEvent: (msg) => {
     if (msg.method === 'Runtime.exceptionThrown') out.errors.push('exception: ' + (msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text));
     if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') out.errors.push('console.error: ' + msg.params.args.map((a) => a.value ?? a.description).join(' '));
     if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') out.errors.push('log: ' + msg.params.entry.text + ' ' + (msg.params.entry.url || ''));
-    if (msg.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
-  });
-  const send = (method, params = {}) => new Promise((r) => { const n = ++id; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
-  const evaluate = async (expr) => {
-    const r = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
-    if (r.result.exceptionDetails) throw new Error('eval failed: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text) + '\n' + expr);
-    return r.result.result.value;
-  };
+    if (msg.method === 'Page.javascriptDialogOpening') browser.send('Page.handleJavaScriptDialog', { accept: true });
+  } });
+  const { send, evaluate } = browser;
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
   await send('Page.navigate', { url: `http://localhost:${port}/app` });
@@ -217,9 +199,26 @@ try {
     writeFileSync(shot, Buffer.from(r.result.data, 'base64'));
   }
 
+  // ---- Installable: Chrome's own check (manifest, icons, service worker) finds nothing missing.
+  await evaluate(`await navigator.serviceWorker.ready; await __wait(async () => (await caches.keys()).length > 0); return true;`);
+  const manifest = await send('Page.getAppManifest');
+  const installErrors = await send('Page.getInstallabilityErrors');
+  step('installable: manifest and installability errors', [
+    (manifest.result.errors || []).map((e) => e.message), (installErrors.result.installabilityErrors || []).map((e) => e.errorId)]);
+
+  // ---- Manifest screenshots (--manifest-shots public/screenshots): Home and Customers at 412×915, scale 2.
+  if (manifestShots) {
+    mkdirSync(manifestShots, { recursive: true });
+    await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
+    for (const name of ['home', 'customers']) {
+      await evaluate(`await __tab(${JSON.stringify(name)}); window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 300)); return true;`);
+      const r = await send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(`${manifestShots}/${name}.png`, Buffer.from(r.result.data, 'base64'));
+    }
+  }
+
   // ---- Offline: once the service worker has the shell, both the app and the landing page open with no network.
   // (Last, because navigating away drops the page helpers above.)
-  await evaluate(`await navigator.serviceWorker.ready; await __wait(async () => (await caches.keys()).length > 0); return true;`);
   await send('Network.enable');
   await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const offlineAt = async (path) => {
@@ -228,11 +227,10 @@ try {
   };
   step('offline: /app and / open from the service worker', [await offlineAt('/app'), await offlineAt('/')]);
   await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  ws.close();
 } catch (err) {
   out.errors.push('driver: ' + (err.stack || err));
 } finally {
-  chrome.kill();
+  browser?.close();
   server.kill();
 }
 writeFileSync(outFile, JSON.stringify(out, null, 2));

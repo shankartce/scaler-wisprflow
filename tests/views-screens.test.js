@@ -185,3 +185,12 @@ test('balances are red only when the customer owes money', () => {
   assert.match(detailView({ store, customer: settled }), /<div class="big settled">₹0<\/div><div class="s">nothing due<\/div>/);
   assert.match(detailView({ store, customer: ahead }), /<div class="big advance">-₹50<\/div><div class="s">paid in advance<\/div>/);
 });
+
+test('settings shows Install BolKhata when Chrome offers it, iPhone steps on iOS, nothing once installed', () => {
+  const store = demo();
+  assert.match(settingsView(settingsVm(store, { install: 'prompt' })), /<button class="btn" id="s-install">Install BolKhata<\/button>/);
+  assert.match(settingsView(settingsVm(store, { install: 'ios' })), /tap Share, then Add to Home Screen/);
+  for (const state of ['installed', 'unsupported', undefined]) {
+    assert.doesNotMatch(settingsView(settingsVm(store, { install: state })), /id="s-install"|Add to Home Screen/);
+  }
+});
