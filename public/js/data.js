@@ -5,6 +5,9 @@ const STORE_KEY = 'bolkhata.v1';
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** Events kept on the phone (the newest). Every event still goes to the server through the outbox. */
+export const EVENTS_KEPT = 500;
+
 export function seedData(now = Date.now()) {
   const customers = [
     { id: 'c1', name: 'Lakshmi', honorific: 'akka', phone: '9876501001', lang: 'ta' },
@@ -82,7 +85,7 @@ export function normaliseState(raw) {
     voidedAt: e.voidedAt ?? null,
     updatedAt: e.updatedAt ?? e.ts ?? 0,
   }));
-  s.events = s.events || [];
+  s.events = (s.events || []).slice(-EVENTS_KEPT);
   s.settings = s.settings || {};
   return s;
 }
@@ -324,6 +327,7 @@ export function createStore(opts = {}) {
     addEvent({ type, source = null, ts }) {
       const ev = { id: uuid(), type, source, ts: ts || Date.now(), deviceId, ...meta() };
       state.events.push(ev);
+      if (state.events.length > EVENTS_KEPT) state.events.splice(0, state.events.length - EVENTS_KEPT);
       changed('events', ev);
       return ev;
     },

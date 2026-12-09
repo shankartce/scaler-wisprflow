@@ -328,3 +328,14 @@ test('a settings row skipped while local settings wait is applied on a later pul
   await sync.pullOnce();
   assert.equal(store.state.settings.shopName, 'Remote');
 });
+
+test('a trimmed event is still in the outbox', () => {
+  const { store, remote, outbox } = setup();
+  remote.fail = true;
+  const first = store.addEvent({ type: 'command', source: 'typed' });
+  for (let i = 0; i < 599; i++) store.addEvent({ type: 'command', source: 'typed' });
+  assert.equal(store.state.events.length, 500, 'the phone keeps only the newest events');
+  const queued = outbox.peek(1000).filter((c) => c.table === 'events');
+  assert.equal(queued.length, 600);
+  assert.ok(queued.some((c) => c.record.id === first.id), 'a trimmed event is still pushed');
+});

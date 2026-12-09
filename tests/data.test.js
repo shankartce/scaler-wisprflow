@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, seedData, emptyData, normaliseState, DEVICE_SETTINGS, localBackend } from '../public/js/data.js';
+import { createStore, seedData, emptyData, normaliseState, DEVICE_SETTINGS, localBackend, EVENTS_KEPT } from '../public/js/data.js';
 
 const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -238,4 +238,20 @@ test('unparseable stored ledger is backed up before anything overwrites it', () 
 
 test('a normal load is not marked recovered', () => {
   assert.equal(createStore({ backend: mem() }).recovered, false);
+});
+
+test('only the newest 500 events are kept on the phone', () => {
+  assert.equal(EVENTS_KEPT, 500);
+  const store = createStore({ backend: mem(), mode: 'pilot' });
+  const added = [];
+  for (let i = 0; i < 600; i++) added.push(store.addEvent({ type: 'command', source: 'typed' }));
+  assert.equal(store.state.events.length, 500);
+  assert.equal(store.state.events[0].id, added[100].id, 'the first kept event is the 101st added');
+  assert.equal(store.state.events.at(-1).id, added[599].id);
+});
+
+test('events are trimmed on load too', () => {
+  const events = Array.from({ length: 700 }, (_, i) => ({ id: 'ev' + i, type: 'command', ts: i }));
+  assert.equal(normaliseState({ customers: [], events }).events.length, 500);
+  assert.equal(normaliseState({ customers: [], events }).events[0].id, 'ev200');
 });
