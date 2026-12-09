@@ -76,3 +76,21 @@ test('two commands sent together run one after the other', async () => {
   await Promise.all([a, b]);
   assert.deepEqual(replies.map((r) => r.heard), ['Lakshmi akka evvalavu baaki?', 'Ravi anna evvalavu baaki?']);
 });
+
+test('Undo runs the existing undo dialogue and restores the balance', async () => {
+  const { store, runner } = setup();
+  await runner.run('Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar');
+  const saved = await runner.run('sari');
+  assert.equal(store.balance('c1'), 1865);
+  assert.ok(saved.entry, 'the saved reply carries the entry, which is what shows the Undo button');
+  const ask = await runner.run('Cancel last entry', { source: 'chip' });
+  assert.equal(ask.status, 'pending');
+  assert.match(ask.text, /Lakshmi akka/);
+  const done = await runner.run('sari', { source: 'chip' });
+  assert.equal(done.status, 'saved');
+  assert.equal(done.entry, undefined, 'no Undo button after an undo');
+  assert.equal(store.balance('c1'), 1718);
+  const voided = store.state.entries.find((e) => e.id === saved.entry.id);
+  assert.ok(voided.voidedAt);
+  assert.equal(voided.outcome, 'undone');
+});

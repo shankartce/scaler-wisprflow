@@ -78,3 +78,50 @@ test('entry row escapes user values', () => {
   assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<b>x<\/b>|<img src=x/);
 });
+
+// ------------------------------------------------------------------ counter flow (Task 2)
+
+test('saved card offers Undo; undo-done and pending cards do not', () => {
+  const entry = { id: 'x', customerId: 'c1', type: 'credit', amount: 147 };
+  const saved = replyCard({ status: 'saved', text: 'Saved. Lakshmi akka total due ₹1,865.', lang: 'en', entry });
+  assert.match(saved, /<button class="btn secondary undo" data-say="Cancel last entry">/);
+  const undone = replyCard({ status: 'saved', text: 'Deleted. Lakshmi akka total due ₹1,718.', lang: 'en' });
+  assert.doesNotMatch(undone, /class="btn secondary undo"/);
+  assert.doesNotMatch(replyCard({ status: 'pending', text: 'Correct?', lang: 'en' }), /class="btn secondary undo"/);
+});
+
+test("pending card's yes/no/cancel sit in .actions.confirm", () => {
+  const html = replyCard({ status: 'pending', text: 'Correct?', lang: 'en' });
+  assert.match(html, /<div class="actions confirm"><button class="btn" data-say="yes">/);
+});
+
+test('home shows recent-customer chips only after an entry, newest first', () => {
+  const store = demo();
+  assert.doesNotMatch(homeView(homeVm(store)), /data-prefill/);
+  store.addEntry({ customerId: 'c3', type: 'credit', amount: 27, ts: Date.now() - 1000 });
+  store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
+  const html = homeView(homeVm(store));
+  const chips = [...html.matchAll(/data-prefill="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(chips, ['Lakshmi akka ', 'Ravi anna ']);
+});
+
+test('examples are open in the demo and folded for a pilot shop with 10 entries', () => {
+  assert.match(homeView(homeVm(demo())), /<details class="try" open>/);
+  const pilot = createStore({ backend: mem(), mode: 'pilot' });
+  const c = pilot.addCustomer({ name: 'Selvam' });
+  for (let i = 0; i < 9; i++) pilot.addEntry({ customerId: c.id, type: 'credit', amount: 10 });
+  assert.match(homeView(homeVm(pilot)), /<details class="try" open>/);
+  pilot.addEntry({ customerId: c.id, type: 'credit', amount: 10 });
+  const folded = homeView(homeVm(pilot));
+  assert.match(folded, /<details class="try">/);
+  assert.equal((folded.match(/class="chip" data-say=/g) || []).length, TRY.length);
+});
+
+test('recent-customer chips escape the name', () => {
+  const store = createStore({ backend: mem(), mode: 'pilot' });
+  const c = store.addCustomer({ name: '<b>x</b>' });
+  store.addEntry({ customerId: c.id, type: 'credit', amount: 1 });
+  const html = homeView(homeVm(store));
+  assert.match(html, /data-prefill="&lt;b&gt;x&lt;\/b&gt; "/);
+  assert.doesNotMatch(html, /<b>x<\/b>/);
+});

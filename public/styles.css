@@ -148,7 +148,14 @@ h2 { font-size: 18px; margin: 18px 0 8px; }
 .amt.payment { color: var(--green); }
 .empty-note { padding: 16px; color: var(--muted); text-align: center; }
 
+/* Confirm buttons on a pending card: big and side by side, so a wet or hurried thumb finds Yes. */
+.actions.confirm { display: grid; grid-template-columns: 2fr 1fr 1fr; }
+.actions.confirm .btn { min-height: 56px; }
+.btn.undo { min-height: 48px; }
+.chips.recent { justify-content: center; margin: 12px 0 0; }
+
 .try { margin-top: 18px; }
+.try summary { font-size: 18px; font-weight: 700; cursor: pointer; padding: 6px 0; }
 .try .chip { font-size: 14px; padding: 6px 12px; border-color: var(--line); color: var(--ink); }
 
 .back { background: none; border: 0; color: var(--green); font-size: 16px; padding: 4px 0; cursor: pointer; }

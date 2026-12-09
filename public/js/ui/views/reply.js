@@ -29,8 +29,13 @@ export function replyCard(r) {
     }
     html += `<tr><td>New balance · ${esc(d.customer)}</td><td class="r"><b>${rupees(d.balanceAfter)}</b></td></tr></table>`;
   }
+  // A fresh save can be undone with one tap; it runs the usual "cancel last entry" read-back, so it still
+  // needs a Yes before anything changes (no Undo after an undo: that reply carries no entry).
+  if (r.status === 'saved' && r.entry) {
+    html += '<div class="actions"><button class="btn secondary undo" data-say="Cancel last entry">↶ Undo</button></div>';
+  }
   if (r.status === 'pending') {
-    html += `<div class="actions"><button class="btn" data-say="yes">✓ Yes / Sari</button>
+    html += `<div class="actions confirm"><button class="btn" data-say="yes">✓ Yes / Sari</button>
       <button class="btn secondary" data-say="no">✗ No</button>
       <button class="btn secondary" data-say="cancel">Cancel</button></div>`;
   }

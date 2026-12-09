@@ -4,6 +4,10 @@
 import { esc, fmtTime, langLabel } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { replyCard } from './reply.js';
+import { recentCustomers } from '../../core/insights.js';
+
+/** A pilot shop with this many real entries no longer needs the examples open. */
+export const EXAMPLES_FOLD_AT = 10;
 
 export const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
@@ -59,6 +63,9 @@ export function homeView({ store, reply, transcript, contactsSupported, speechSu
   const recent = store.recentEntries(5);
   const totalDue = store.customersByDue().reduce((a, c) => a + Math.max(0, c.balance), 0);
   const noMic = !speechSupported;
+  const recentCust = recentCustomers(store);
+  const ownEntries = store.state.entries.filter((e) => e.type !== 'opening' && !e.voidedAt).length;
+  const examplesOpen = store.mode !== 'pilot' || ownEntries < EXAMPLES_FOLD_AT;
   return `
     ${setupCard({ store, contactsSupported })}
     ${replyCard(reply)}
@@ -69,6 +76,7 @@ export function homeView({ store, reply, transcript, contactsSupported, speechSu
       <p class="mic-hint">Tap to talk, tap again to finish · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
       <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
     </div>
+    ${recentCust.length ? `<div class="chips recent" aria-label="Recent customers">${recentCust.map((c) => `<button class="chip" data-prefill="${esc(c.name)} ">${esc(c.name)}</button>`).join('')}</div>` : ''}
     <form class="typebox" id="typeform" autocomplete="off">
       <input id="typein" type="text" inputmode="text" autocomplete="off" placeholder="Type, or dictate with Wispr Flow…" aria-label="Type or dictate a command">
       <button class="btn" type="submit">Go</button>
@@ -79,6 +87,6 @@ export function homeView({ store, reply, transcript, contactsSupported, speechSu
     </div>
     <h2>Last 5 entries</h2>
     <div class="list" id="recent">${recent.length ? recent.map((e) => entryRow(store, e)).join('') : '<div class="empty-note">No entries yet today. Speak your first udhaar.</div>'}</div>
-    <div class="try"><h2>Try saying</h2><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>
+    <details class="try"${examplesOpen ? ' open' : ''}><summary>Try saying</summary><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></details>
   `;
 }

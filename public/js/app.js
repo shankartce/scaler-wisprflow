@@ -512,6 +512,17 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
 document.getElementById('view').addEventListener('click', (e) => {
   const say = e.target.closest('[data-say]');
   if (say) { e.preventDefault(); stopSpeaking(); runner.run(say.dataset.say, { source: 'chip' }); return; }
+  // Recent-customer chip: start the command with the name and let the owner type or dictate the rest. It goes
+  // through the dictation watcher, whose poller would otherwise take the new text for dictation and submit it.
+  const prefill = e.target.closest('[data-prefill]');
+  if (prefill) {
+    e.preventDefault();
+    const box = /** @type {HTMLInputElement} */ ($('#typein'));
+    if (dictationWatcher) dictationWatcher.setText(prefill.dataset.prefill); else box.value = prefill.dataset.prefill;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(box.value.length, box.value.length);
+    return;
+  }
   const open = e.target.closest('[data-open]');
   if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
 });

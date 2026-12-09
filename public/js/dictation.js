@@ -74,6 +74,14 @@ export function createDictationWatcher({
 
   return {
     submit: () => submit(),
+    /** Put text in the box on the app's behalf (a customer chip). It is neither dictation nor typing, so
+     *  it never auto-submits; whatever the owner dictates or types after it is judged as usual. */
+    setText(text) {
+      cancel();
+      input.value = text;
+      lastSeen = text;
+      dictated = false;
+    },
     /** Text in the box and whether it is waiting to auto-submit, to carry across a re-render. */
     snapshot: () => ({ value: input.value, dictated, pending: timer != null }),
     dispose() {
