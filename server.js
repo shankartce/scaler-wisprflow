@@ -1,7 +1,10 @@
 // BolKhata server: serves the web app and a few small APIs. Zero npm dependencies
 // (Node standard library only), so `docker compose up` cannot fail on npm.
 //
-//   GET  /api/health  -> { ok, llm: "gemini" | "off", model }
+//   GET  /api/health  -> { ok, llm: "gemini" | "off", model, version, uptimeS, supabase, signIn }
+//
+//   Every response carries an x-request-id header and writes one JSON access-log line to stdout.
+//   A request body over a route's limit gets 413 on every route.
 //   POST /api/parse   -> { intent, customer, items:[{name,qty,unit}], amount, confidence }
 //                        503 { error: "key not set" } when GEMINI_API_KEY is empty;
 //                        the browser then uses its built-in rule-based parser.
@@ -15,8 +18,9 @@
 
 import http from 'node:http';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { send, readBody, serveStatic } from './server/http.js';
+import { send, readBody, serveStatic, withRequestLog } from './server/http.js';
 import { LLM_ON, GEMINI_MODEL, callGemini, callGeminiAudio } from './server/gemini.js';
 import { createSupabase, supabaseConfigured } from './server/supabase.js';
 import { createLimiter, createLoginHandler, memoryFailures, supabaseFailures } from './server/auth.js';
@@ -26,6 +30,8 @@ import { createAdminHandler } from './server/admin.js';
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
 const PIN_PEPPER = (process.env.PIN_PEPPER || '').trim();
+const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
+const STARTED = Date.now();
 
 const supabase = supabaseConfigured()
   ? createSupabase({
@@ -53,11 +59,15 @@ async function readJson(req, limit) {
   try { return JSON.parse(raw || '{}'); } catch { return null; }
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer(withRequestLog(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
   try {
     if (pathname === '/api/health') {
-      return send(res, 200, { ok: true, llm: LLM_ON ? 'gemini' : 'off', model: LLM_ON ? GEMINI_MODEL : null });
+      return send(res, 200, {
+        ok: true, llm: LLM_ON ? 'gemini' : 'off', model: LLM_ON ? GEMINI_MODEL : null,
+        version: VERSION, uptimeS: Math.round((Date.now() - STARTED) / 1000),
+        supabase: Boolean(supabase), signIn: Boolean(supabase && PIN_PEPPER),
+      });
     }
     if (pathname === '/api/parse') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
@@ -116,19 +126,18 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/admin/shops') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-      let body;
-      try { body = await readJson(req, 4_000); } catch { return send(res, 413, { error: 'too large' }); }
-      const r = await createShop(token, body);
+      const r = await createShop(token, await readJson(req, 4_000));
       return send(res, r.status, r.json);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     if (pathname === '/admin' || pathname === '/admin/') return serveStatic(req, res, '/admin.html', ROOT);
     return serveStatic(req, res, pathname, ROOT);
   } catch (err) {
+    if (err && err.status === 413) return send(res, 413, { error: 'too large' }, { connection: 'close' });
     console.error(err);
     return send(res, 500, { error: 'server error' });
   }
-});
+}));
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`BolKhata running on http://localhost:${PORT}  (LLM parser: ${LLM_ON ? 'Gemini ' + GEMINI_MODEL : 'off - rule-based parser'}; shop sign-in: ${supabase && PIN_PEPPER ? 'on' : 'off'})`);

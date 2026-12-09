@@ -21,12 +21,20 @@ async function startServer(env) {
     env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: String(port), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  const lines = [];
+  let buf = '';
+  child.stdout.on('data', (d) => {
+    buf += String(d);
+    const parts = buf.split(/\r?\n/);
+    buf = parts.pop();
+    lines.push(...parts.filter(Boolean));
+  });
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('server did not start')), 5000);
     child.stdout.on('data', (d) => { if (String(d).includes('running')) { clearTimeout(timer); resolve(); } });
     child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited ${code}`)); });
   });
-  return { url: `http://127.0.0.1:${port}`, stop: () => child.kill() };
+  return { url: `http://127.0.0.1:${port}`, stop: () => child.kill(), lines };
 }
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -50,5 +58,56 @@ test('with no env vars the server starts in demo mode and the LLM routes answer 
     assert.equal((await post(`${srv.url}/api/parse`, { transcript: 'x' })).status, 503);
     assert.equal((await fetch(`${srv.url}/`)).status, 200);
     assert.deepEqual(await (await fetch(`${srv.url}/api/config`)).json(), {});
+  } finally { srv.stop(); }
+});
+
+const waitFor = async (fn, ms = 2000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = fn();
+    if (v) return v;
+    if (Date.now() > end) return v;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+
+test('an oversized body gets 413 on every POST route, never 500', async () => {
+  const srv = await startServer({ GEMINI_API_KEY: 'test-key-not-real' });
+  try {
+    const big = 'x'.repeat(3_000_000);
+    for (const path of ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops']) {
+      const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
+      assert.equal(res.status, 413, path);
+    }
+  } finally { srv.stop(); }
+});
+
+test('every response carries a request id and one JSON log line', async () => {
+  const srv = await startServer({});
+  try {
+    const res = await fetch(`${srv.url}/api/health?x=1`);
+    const id = res.headers.get('x-request-id');
+    assert.ok(id && id.length >= 8);
+    const echoed = await fetch(`${srv.url}/api/health`, { headers: { 'x-request-id': 'test-req-12345678' } });
+    assert.equal(echoed.headers.get('x-request-id'), 'test-req-12345678');
+    const line = await waitFor(() => srv.lines.map((l) => { try { return JSON.parse(l); } catch { return null; } })
+      .find((j) => j && j.id === id));
+    assert.ok(line, 'one JSON line for the request');
+    assert.equal(line.path, '/api/health');
+    assert.equal(line.status, 200);
+    assert.equal(line.method, 'GET');
+    assert.equal(typeof line.ms, 'number');
+  } finally { srv.stop(); }
+});
+
+test('health reports version, uptime and what is configured', async () => {
+  const srv = await startServer({});
+  try {
+    const h = await (await fetch(`${srv.url}/api/health`)).json();
+    assert.equal(h.ok, true);
+    assert.equal(h.version, '1.0.0');
+    assert.equal(typeof h.uptimeS, 'number');
+    assert.equal(h.supabase, false);
+    assert.equal(h.signIn, false);
   } finally { srv.stop(); }
 });
