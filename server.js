@@ -13,6 +13,7 @@
 //                        (503 no key, 429 rate limit, 413 over 1.5 MB, 502 Gemini failure)
 //   POST /api/tts     -> { text, lang } → audio/wav voice-note bill (503 no key, 429 rate limit, 502 failure)
 //   POST /api/admin/shops -> staff only (Bearer token): create a shop + its sign-in (201/400/403/409/503)
+//   POST /api/interest -> pilot sign-up from the landing page (201/204 honeypot/400 {field}/429/503 without Supabase)
 //   GET  /admin       -> staff admin page
 //   GET  /            -> landing page (public/landing.html); GET /app -> the ledger app (public/index.html)
 //   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
@@ -28,6 +29,7 @@ import { createLoginHandler, memoryFailures, supabaseFailures } from './server/a
 import { createLimiter } from './server/limiter.js';
 import { callGeminiTts, TTS_MAX_CHARS } from './server/tts.js';
 import { createAdminHandler } from './server/admin.js';
+import { createInterestHandler } from './server/interest.js';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
@@ -47,6 +49,8 @@ const ttsLimiter = createLimiter({ max: 60 }); // voice notes per IP per 15 min 
 // carrier NAT address; over the limit the phone silently uses its rule parser.
 const llmLimiter = createLimiter({ max: Number(process.env.LLM_RATE_LIMIT) || 600 });
 const createShop = createAdminHandler({ supabase, pepper: PIN_PEPPER });
+// Pilot sign-ups: 5 per IP per 15 min (counted only once a sign-up passes the checks).
+const submitInterest = createInterestHandler({ supabase, limiter: createLimiter({ max: 5 }) });
 // Wrong-PIN log lives in Supabase (survives restarts and free-tier sleeps); in memory only without it.
 const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, failures: supabase ? supabaseFailures(supabase) : memoryFailures() });
 
@@ -124,6 +128,11 @@ const server = http.createServer(withRequestLog(async (req, res) => {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       const r = await login(await readJson(req, 2_000), clientIp(req));
       return send(res, r.status, r.json);
+    }
+    if (pathname === '/api/interest') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      const r = await submitInterest(await readJson(req, 4_000), clientIp(req));
+      return r.status === 204 ? (res.writeHead(204), res.end()) : send(res, r.status, r.json);
     }
     if (pathname === '/api/admin/shops') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });

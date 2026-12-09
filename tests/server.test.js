@@ -61,6 +61,17 @@ test('with no env vars the server starts in demo mode and the LLM routes answer 
   } finally { srv.stop(); }
 });
 
+test('/api/interest answers 503 with no Supabase, so the landing form can say sign-ups open soon; GET is refused', async () => {
+  const srv = await startServer({});
+  try {
+    const res = await post(`${srv.url}/api/interest`, { shopName: 'Murugan Stores', phone: '9876543210', lang: 'ta', role: 'owner' });
+    assert.equal(res.status, 503);
+    assert.equal((await fetch(`${srv.url}/api/interest`)).status, 405);
+    // Sign-up bodies never reach the access log.
+    assert.ok(!srv.lines.some((l) => l.includes('9876543210')));
+  } finally { srv.stop(); }
+});
+
 const waitFor = async (fn, ms = 2000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -75,7 +86,7 @@ test('an oversized body gets 413 on every POST route, never 500', async () => {
   const srv = await startServer({ GEMINI_API_KEY: 'test-key-not-real' });
   try {
     const big = 'x'.repeat(3_000_000);
-    for (const path of ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops']) {
+    for (const path of ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops', '/api/interest']) {
       const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
       assert.equal(res.status, 413, path);
     }

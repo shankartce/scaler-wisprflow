@@ -254,7 +254,27 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
 }
 
 /* ---------- join ---------- */
-.join { background: var(--paper); }
+.join { background: var(--paper); display: grid; gap: 36px; }
+@media (min-width: 900px) { .join { grid-template-columns: 1fr 1fr; align-items: start; } }
+.signup {
+  display: grid; gap: 8px; padding: 26px 24px 22px 44px; border-radius: 8px;
+  background: linear-gradient(90deg, transparent 28px, rgba(176, 58, 46, .5) 28px 30px, transparent 30px), var(--sheet);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .05), 0 18px 40px -24px rgba(15, 42, 34, .35);
+}
+.signup label { font-weight: 700; color: var(--ink-blue); margin-top: 8px; }
+.signup input, .signup select, .signup textarea {
+  font: inherit; color: var(--ink); width: 100%; min-height: 48px; padding: 10px 12px;
+  border: 1.5px solid #d6cfbf; border-radius: 10px; background: #fff;
+}
+.signup textarea { resize: vertical; }
+.signup [aria-invalid="true"] { border-color: var(--red); box-shadow: 0 0 0 3px rgba(176, 58, 46, .15); }
+.signup .btn { margin-top: 16px; justify-self: start; }
+.signup .btn:disabled { opacity: .6; cursor: progress; }
+.form-msg { min-height: 1.5em; font-weight: 650; color: var(--ink-blue); }
+.signup.done > :not(.form-msg) { display: none; }
+.signup.done .form-msg { color: var(--green); font-size: 1.2rem; }
+/* The field only bots fill in: off screen, out of the tab order, hidden from screen readers. */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 /* ---------- footer ---------- */
 .foot { padding: 36px clamp(20px, 6vw, 72px) 48px; background: var(--dusk); color: rgba(247, 245, 239, .8); display: grid; gap: 8px; font-size: .9375rem; }

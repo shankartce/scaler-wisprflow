@@ -6,16 +6,18 @@ import { COPY, LANGS, copyFor, pickLang } from '../public/js/landing/copy.js';
 const html = readFileSync(new URL('../public/landing.html', import.meta.url), 'utf8');
 const keys = (attr) => [...html.matchAll(new RegExp(`${attr}="([^"]+)"`, 'g'))].map((m) => m[1]);
 const used = [...keys('data-i18n'), ...keys('data-i18n-aria'), ...keys('data-i18n-placeholder')];
+// Keys the landing scripts pick at run time (the sign-up form's messages).
+const scripts = ['landing.js', 'signup.js'].map((f) => readFileSync(new URL(`../public/js/landing/${f}`, import.meta.url), 'utf8')).join('\n');
 
 test('every text key on the landing page exists, non-empty, in English, Tamil and Hindi', () => {
   assert.ok(used.length > 20, 'the page is translated through data-i18n keys');
   for (const lang of LANGS) {
-    for (const key of used) assert.ok(String(COPY[lang][key] || '').trim(), `${lang}.${key}`);
+    for (const key of new Set([...used, ...Object.keys(COPY.en)])) assert.ok(String(COPY[lang][key] || '').trim(), `${lang}.${key}`);
   }
 });
 
 test('no copy key is unused, and the page ships the English text as its default', () => {
-  for (const key of Object.keys(COPY.en)) assert.ok(used.includes(key), `unused key ${key}`);
+  for (const key of Object.keys(COPY.en)) assert.ok(used.includes(key) || scripts.includes(`'${key}'`), `unused key ${key}`);
   for (const m of html.matchAll(/data-i18n="([^"]+)"[^>]*>([^<]*)</g)) {
     assert.equal(m[2].trim(), COPY.en[m[1]].replace(/&/g, '&amp;'), `default English for ${m[1]}`);
   }

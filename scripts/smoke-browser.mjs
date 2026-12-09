@@ -232,6 +232,17 @@ try {
   step('landing: the language choice survives a reload', await landing(`return document.documentElement.lang;`));
   await evaluate(`document.querySelector('[data-lang="en"]').click(); return document.querySelector('.cta a').getAttribute('href');`);
 
+  // ---- Pilot sign-up form (no Supabase here): a bad number is caught in the browser and its field marked; a good
+  // one reaches the server, which answers 503, and the page says sign-ups open soon.
+  const signup = (phone) => evaluate(`
+    const f = document.querySelector('#signup');
+    f.querySelector('#f-shop').value = 'Murugan Stores'; f.querySelector('#f-phone').value = '${phone}';
+    f.requestSubmit();
+    for (let i = 0; i < 50 && /Sending|^$/.test(document.querySelector('#signup-msg').textContent); i++) await new Promise((r) => setTimeout(r, 50));
+    return [document.querySelector('#signup-msg').textContent, document.querySelector('#f-phone').getAttribute('aria-invalid')];`);
+  step('landing: sign-up with a bad number marks the phone field', await signup('12345'));
+  step('landing: sign-up with no Supabase says sign-ups open soon', await signup('98765 43210'));
+
 
   // ---- Landing budgets: a first visit (no HTTP cache, no service worker) on a phone stays under 250 KB, with no
   // long task over 200 ms and no layout shift worth the name (fonts swap into a size-matched fallback).
@@ -289,7 +300,7 @@ try {
 writeFileSync(outFile, JSON.stringify(out, null, 2));
 for (const s of out.steps) console.log(s.name.slice(0, 48).padEnd(48), JSON.stringify(s.value).slice(0, 100));
 // Chrome blocks navigator.vibrate before the first real tap; that is headless noise, not an app error.
-// The offline step's own failed /api calls are expected too.
-const errors = out.errors.filter((e) => !/navigator\.vibrate|ERR_INTERNET_DISCONNECTED/.test(e));
+// The offline step's own failed /api calls are expected too, and so is the sign-up step's 503 (no Supabase here).
+const errors = out.errors.filter((e) => !/navigator\.vibrate|ERR_INTERNET_DISCONNECTED|503 \(Service Unavailable\) \S*\/api\/interest/.test(e));
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : `ok: ${out.steps.length} steps, no console errors`);
 process.exit(errors.length ? 1 : 0);

@@ -163,8 +163,29 @@
     </section>
 
     <section class="join" id="join" aria-labelledby="join-title">
-      <h2 id="join-title" data-i18n="joinTitle">Join the pilot</h2>
-      <p class="lead" data-i18n="joinLead">Run a kirana shop in Tamil Nadu, or know one that should try BolKhata? Leave a number and our field team will call.</p>
+      <div class="join-copy">
+        <h2 id="join-title" data-i18n="joinTitle">Join the pilot</h2>
+        <p class="lead" data-i18n="joinLead">Run a kirana shop in Tamil Nadu, or know one that should try BolKhata? Leave a number and our field team will call.</p>
+      </div>
+      <form class="signup" id="signup" novalidate>
+        <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <label for="f-shop" data-i18n="formShop">Shop name</label>
+        <input id="f-shop" name="shopName" type="text" required minlength="2" maxlength="80" autocomplete="organization">
+        <label for="f-area" data-i18n="formArea">Area or town (optional)</label>
+        <input id="f-area" name="area" type="text" maxlength="80" autocomplete="address-level2">
+        <label for="f-phone" data-i18n="formPhone">Mobile number</label>
+        <input id="f-phone" name="phone" type="tel" inputmode="tel" required maxlength="16" autocomplete="tel">
+        <label for="f-role" data-i18n="formRole">You are</label>
+        <select id="f-role" name="role">
+          <option value="owner" data-i18n="roleOwner">The shop owner</option>
+          <option value="staff" data-i18n="roleStaff">Someone who works at the shop</option>
+          <option value="other" data-i18n="roleOther">Someone who knows the shop</option>
+        </select>
+        <label for="f-note" data-i18n="formNote">Anything we should know (optional)</label>
+        <textarea id="f-note" name="note" rows="3" maxlength="300"></textarea>
+        <button class="btn primary" type="submit" data-i18n="formSubmit">Ask for a call</button>
+        <p class="form-msg" id="signup-msg" role="status" aria-live="polite"></p>
+      </form>
     </section>
   </main>
 
