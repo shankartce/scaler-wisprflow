@@ -110,6 +110,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
   $('#s-reset')?.addEventListener('click', () => {
     if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
     resetDemo();
+    applyLook(); // the reset clears phone-only look settings such as Large text
     rerender();
   });
 }

@@ -196,6 +196,12 @@ try {
     await __tab('settings'); __q('#s-large').click(); const on = document.documentElement.classList.contains('large-text');
     __q('#s-large').click(); const off = document.documentElement.classList.contains('large-text');
     await __tab('home'); return [on, off];`));
+  step('large text: reset demo turns it off', await evaluate(`
+    await __tab('settings'); __q('#s-large').click(); const on = document.documentElement.classList.contains('large-text');
+    __q('#s-reset').click(); await new Promise((r) => setTimeout(r, 50));
+    const after = [document.documentElement.classList.contains('large-text'), __q('#s-large').checked];
+    if (__q('#s-speak').checked) __q('#s-speak').click(); if (__q('#s-auto').checked) __q('#s-auto').click();
+    await __tab('home'); return [on, ...after];`));
 
   if (shot) {
     if (large) await evaluate(`await __tab('settings'); __q('#s-large').click(); await __tab('home'); window.scrollTo(0, 0); return true;`);

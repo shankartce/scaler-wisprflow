@@ -4,7 +4,7 @@ import { createStore } from '../public/js/data.js';
 import { dueCustomers } from '../public/js/whatsapp.js';
 import { customersView, detailView, remindersView } from '../public/js/ui/screens/customers.js';
 import { pricesView } from '../public/js/ui/screens/prices.js';
-import { settingsView, shopCard, LOGIN_ERRORS } from '../public/js/ui/screens/settings.js';
+import { settingsView, shopCard, LOGIN_ERRORS, bindSettings } from '../public/js/ui/screens/settings.js';
 
 const mem = () => ({ load: () => null, save: () => {} });
 const demo = () => createStore({ backend: mem() });
@@ -142,4 +142,26 @@ test('settings has a Large text toggle reflecting the setting', () => {
   assert.match(settingsView(settingsVm(store)), /<input type="checkbox" id="s-large" >/);
   store.setSetting('largeText', true);
   assert.match(settingsView(settingsVm(store)), /<input type="checkbox" id="s-large" checked>/);
+});
+
+// A stand-in for the settings screen's DOM: every id bindSettings asks for is an EventTarget.
+function fakeRoot(ids) {
+  const els = Object.fromEntries(ids.map((id) => [id, Object.assign(new EventTarget(), { value: '', checked: false })]));
+  return { els, querySelector: (sel) => els[sel.replace(/^#/, '')] || null };
+}
+
+test('Reset demo data re-applies the look, so Large text turns off with the reset', () => {
+  const store = demo();
+  store.setSetting('largeText', true);
+  const calls = [];
+  const root = fakeRoot(['s-lang', 's-speak', 's-auto', 's-wa', 's-large', 's-shop', 's-export', 's-reset']);
+  bindSettings(/** @type {any} */ (root), {
+    store, bindSetup: () => {}, signIn: async () => {}, syncNow: async () => {}, pendingSync: () => 0,
+    signOut: () => {}, confirm: () => true,
+    resetDemo: () => { calls.push('reset'); store.reset(); },
+    rerender: () => calls.push('rerender'),
+    applyLook: () => calls.push(`look:${Boolean(store.state.settings.largeText)}`),
+  });
+  root.els['s-reset'].dispatchEvent(new Event('click'));
+  assert.deepEqual(calls, ['reset', 'look:false', 'rerender']);
 });
