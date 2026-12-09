@@ -2,7 +2,7 @@
 // in a shop with no signal. Static files are served cache-first and refreshed in the background
 // (an updated app is picked up on the next open). /api/* always goes to the network.
 
-const CACHE = 'bolkhata-shell-v6';
+const CACHE = 'bolkhata-shell-v7';
 const SHELL = [
   '/landing.html', '/index.html', '/styles.css', '/icon.svg', '/manifest.webmanifest',
   '/js/app.js', '/js/data.js', '/js/engine.js', '/js/match.js', '/js/numbers.js', '/js/parser.js',

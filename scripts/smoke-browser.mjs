@@ -276,6 +276,10 @@ try {
   step('landing: an installed copy opening / goes straight to /app', await evaluate('return location.pathname;'));
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: asInstalled.result.identifier });
 
+  // ---- The staff admin page loads with no console errors (no Supabase here, so it explains that instead).
+  await send('Page.navigate', { url: `http://localhost:${port}/admin` }); await sleep(1500);
+  step('admin: page loads', await evaluate('return [document.title, Boolean(document.querySelector("#view"))];'));
+
   // ---- Offline: once the service worker has the shell, both the app and the landing page (visited online just above) open with
   // no network.
   // (Last, because navigating away drops the page helpers above.)

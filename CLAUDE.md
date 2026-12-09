@@ -11,6 +11,8 @@ Supabase sync, shop code + PIN sign-in, earpiece and Wispr Flow voice modes, an 
 command traces and a Python evaluation pipeline, then AI features), in phases alongside the pilot:
 `docs/superpowers/specs/2026-12-08-architecture-evolution-design.md`. Phases 0-2 must not change any reply or balance.
 Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (shop session: empty per-shop store synced to Supabase).
+**URLs:** the landing page (story, install button, pilot sign-up, en/ta/hi) is at `/`; the ledger app is at `/app`
+(`docs/superpowers/specs/2026-12-09-premium-install-design.md`; hosting stays on Render free, ADR 009).
 
 ## Commands
 - Run: `node server.js` (Node 18+) → http://localhost:3000, or `docker compose up --build`
@@ -18,7 +20,11 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   JSDoc-typed modules listed in `tsconfig.json`; add every new module there). CI (`.github/workflows/ci.yml`) runs both.
 - Browser smoke (dev only, needs local Chrome; `CHROME_PATH` to override): `npm run smoke -- [dir] [port] [out.json]
   [shot.png] [--width 412 --height 915]` drives the README script and every screen in headless Chrome. Run it on two
-  checkouts and diff the JSON to prove a UI change kept every reply and balance.
+  checkouts and diff the JSON to prove a UI change kept every reply and balance. It also drives the landing page
+  (en/ta at 360 px, the sign-up form, the first-visit budget of 250 KB per language, the installed-copy redirect),
+  offline reloads of `/app` and `/`, and Chrome's installability check. `--manifest-shots public/screenshots`
+  regenerates the manifest screenshots; `node scripts/make-icons.mjs` regenerates the PNG icons and iOS splash
+  images from `public/icon.svg`.
 - Run one test: `node --test --test-name-pattern="correction" tests/engine.test.js`
 - No build step, bundler or runtime npm dependencies. Keep it that way: the server uses only
   Node's standard library so `docker compose up` cannot fail on npm. Dev-only tools are allowed (from the
@@ -26,10 +32,13 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   only in `eval/` (offline evaluation), never in the request path.
 
 ## Architecture
-- `server.js`: routing only (zero npm deps). Static files plus:
+- `server.js`: routing only (zero npm deps). `GET /` → `public/landing.html`, `/app` and `/app/` →
+  `public/index.html` (asset paths are absolute), any other extensionless path → the app. Static files plus:
   - `/api/health`, `/api/parse` (Gemini text parse), `/api/transcribe-parse` (Gemini audio → transcript + parse, 1.5 MB cap)
   - `/api/tts` (voice-note WAV, rate-limited per IP), `/api/config` (Supabase URL + anon key, or `{}`)
   - `/api/login` (shop code + PIN → Supabase session), `/api/admin/shops` (staff only), and `/admin` → `public/admin.html`
+  - `/api/interest` (pilot sign-up: 201, 204 for a filled honeypot, 400 `{field}`, 429 after 5 per IP per 15 min,
+    503 without Supabase). Bodies are never logged.
 
   Every response gets an `x-request-id` header and one JSON access-log line; an oversized body gets 413 on every
   route; `/api/health` also reports `version`, `uptimeS`, `supabase` and `signIn`.
@@ -38,9 +47,12 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 - `server/`: `http.js` (send, readBody, serveStatic, withRequestLog), `limiter.js` (fixed-window rate limiter that
   prunes expired keys), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
   (Gemini TTS, `pcmToWav`), `supabase.js` (GoTrue + PostgREST over fetch), `auth.js` (PIN → HMAC password with
-  `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete).
+  `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete), `interest.js`
+  (sign-ups, validated with the landing form's own `validateSignup`, written with the service role).
 - `supabase/migrations/001_pilot.sql`: tables (shops, customers, items, entries, events, settings, checkins) with RLS by
   `shop_id` from the JWT `app_metadata`; staff (`app_metadata.role = 'staff'`) see all shops; no delete policies.
+  `002_interest.sql`: the `interest` table (sign-ups), staff read only, no write policies. Not applied to the live
+  project yet: ask before applying.
 - `public/js/`: native ES modules loaded directly by the browser (`"type": "module"`), with no transpiling.
   - `app.js`: the composition root. It builds the store, sync, API adapter, parser, engine and command runner, owns
     the voice controls (mic, earpiece, Wispr Flow, read-back) and routes between screens. The layers (ADR 008):
@@ -82,7 +94,18 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     auto-submit; the app puts text in the box only through `setText`, or its poller submits it as dictation), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
     (contacts import, starter items from `public/data/starter-items.json`), `metrics.js` (pilot metrics),
     `admin.js` + `admin-data.js` (staff admin page).
-  - `public/sw.js`: offline app shell (cache-first). Bump `CACHE` and add new modules to `SHELL` when adding files.
+  - `install.js`: `createInstall({ win })` → `state()` (`prompt`|`ios`|`installed`|`unsupported`), `prompt()`,
+    `onChange`; `isStandalone`, `isIOS`. Used by Settings → App and the landing page.
+  - `ui/icons.js` (stroke SVG icons) and `ui/illustrations.js` (`ART` empty-state scenes, `emptyNote`): inline SVG,
+    `aria-hidden`, 25 KB together at most (a test checks).
+  - `landing/`: the landing page's own modules, never loaded by the app. `copy.js` (`COPY` en/ta/hi, `copyFor`,
+    `pickLang`, `applyCopy`: text only through `textContent`), `landing.js` (language switch, install button,
+    session banner, sign-up form), `route.js` (`shouldOpenApp`), `tilt.js` (desktop pointer tilt), `signup.js`
+    (`validateSignup`, `sendSignup`, `messageKey`). `landing.html` ships the English text; every `data-i18n` key
+    must exist in all three languages (a test checks). `landing.css` holds the static page and, at the end, all motion.
+    Self-hosted fonts in `public/fonts/` (Baloo 2 Latin, Baloo Thambi 2 Tamil; OFL).
+  - `public/sw.js`: offline app shell (cache-first, and every same-origin GET is cached as it is fetched). Bump `CACHE`
+    and add new app modules to `SHELL` when adding files; `tests/sw.test.js` fails if an app import is missing.
 - `docs/`: pitch deck (`deck.html` and its PDF), `pilot-handbook.md` (field staff guide and metric definitions),
   `superpowers/` (design, plan, spike and field-test notes). Not part of the app.
 
@@ -107,6 +130,16 @@ Pilot invariants (from the design; apply to all new code):
   (`first_time` | `corrected` | `undone` | `voided`). Any change before confirmation counts as `corrected`.
 - Starter items carry no price (`priceStatus: 'unconfirmed'`) until the owner or staff confirms one.
 - The public demo (demo mode, seeded data) must keep working. Pilot shops start empty.
+
+Landing and install rules:
+- Landing-only assets (`landing.css`, `js/landing/`, `fonts/`) stay out of `SHELL`: the app's install never waits
+  for them, and the runtime cache keeps them after the first visit. The landing page stays under 250 KB per language.
+- All landing motion is CSS (scroll-driven animations) inside `prefers-reduced-motion: no-preference` and
+  `@supports (animation-timeline: view())`; without them the page is the finished still layout. No scroll handlers.
+  Don't put `overflow: hidden` on an ancestor of a `view()` animation (use `clip`): it freezes the timeline.
+- The app gets polish only: no 3D and no new runtime JavaScript beyond icon and illustration strings.
+- An installed copy (`display-mode: standalone` or `navigator.standalone`) that opens `/` goes straight to `/app`.
+- Landing copy states plan facts only (50 shops, Tamil Nadu, 8 weeks, ₹3,000) and quotes the app's real replies.
 
 ## Testing
 - Tests import the browser modules straight from `public/js/` and use an in-memory backend:
