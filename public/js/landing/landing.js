@@ -4,6 +4,7 @@ import { copyFor, pickLang, applyCopy } from './copy.js';
 import { shouldOpenApp } from './route.js';
 import { createInstall, isStandalone } from '../install.js';
 import { loadSession } from '../session.js';
+import { createTilt } from './tilt.js';
 
 const LANG_KEY = 'bolkhata.landingLang';
 
@@ -43,6 +44,9 @@ const paintInstall = () => {
 install.onChange(paintInstall);
 paintInstall();
 installBtn.addEventListener('click', () => { install.prompt(); });
+
+// Desktop pointers lean the counter (khata and phone) a few degrees; touch and reduced motion skip it.
+createTilt({ el: document.querySelector('.stage'), win: window });
 
 // The same service worker as the app: the landing page opens offline, and "Try the demo" is instant.
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

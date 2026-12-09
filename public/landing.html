@@ -43,7 +43,36 @@
 
   <main>
     <section class="hero" aria-labelledby="hero-title">
-      <div class="scene" aria-hidden="true"></div>
+      <div class="scene" aria-hidden="true"><svg viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMax slice" focusable="false">
+  <defs>
+    <radialGradient id="glow"><stop offset="0" stop-color="#d9a441" stop-opacity=".55"/><stop offset="1" stop-color="#d9a441" stop-opacity="0"/></radialGradient>
+    <symbol id="jar" viewBox="0 0 40 62" width="40" height="62"><rect x="8" y="0" width="24" height="9" rx="2" fill="#5d4c22"/><rect x="2" y="9" width="36" height="53" rx="9" fill="currentColor"/><rect x="8" y="18" width="5" height="30" rx="2.5" fill="#fff" opacity=".07"/></symbol>
+    <symbol id="pk" viewBox="0 0 30 50" width="30" height="50"><path d="M2 6l4-6h18l4 6v44H2z" fill="currentColor"/><rect x="6" y="18" width="18" height="12" rx="2" fill="#fff" opacity=".08"/></symbol>
+  </defs>
+  <g class="far" color="#24493c">
+    <rect x="770" y="200" width="670" height="10" fill="#2f5a4b"/><rect x="770" y="370" width="670" height="10" fill="#2f5a4b"/><rect x="770" y="540" width="670" height="10" fill="#2f5a4b"/>
+    <rect x="770" y="120" width="8" height="440" fill="#2f5a4b"/>
+    <use href="#jar" x="790" y="138"/><use href="#jar" x="837" y="138"/><use href="#jar" x="887" y="138"/><use href="#jar" x="938" y="138" class="lit"/><use href="#pk" x="990" y="150" class="lit"/><use href="#jar" x="1027" y="138"/><use href="#jar" x="1074" y="138"/><use href="#jar" x="1121" y="138"/><use href="#jar" x="1175" y="138"/><use href="#jar" x="1229" y="138"/><use href="#pk" x="1279" y="150" class="lit"/><use href="#pk" x="1314" y="150"/><use href="#jar" x="1349" y="138"/><use href="#pk" x="1396" y="150"/><use href="#jar" x="790" y="308"/><use href="#pk" x="838" y="320"/><use href="#jar" x="873" y="308"/><use href="#pk" x="925" y="320" class="lit"/><use href="#jar" x="960" y="308" class="lit"/><use href="#jar" x="1006" y="308"/><use href="#pk" x="1057" y="320"/><use href="#jar" x="1094" y="308"/><use href="#jar" x="1147" y="308"/><use href="#jar" x="1195" y="308"/><use href="#jar" x="1242" y="308"/><use href="#pk" x="1295" y="320"/><use href="#pk" x="1334" y="320"/><use href="#jar" x="1371" y="308"/><use href="#jar" x="790" y="478"/><use href="#pk" x="841" y="490" class="lit"/><use href="#jar" x="881" y="478"/><use href="#jar" x="932" y="478" class="lit"/><use href="#jar" x="986" y="478"/><use href="#jar" x="1037" y="478" class="lit"/><use href="#pk" x="1089" y="490" class="lit"/><use href="#jar" x="1123" y="478"/><use href="#pk" x="1175" y="490"/><use href="#pk" x="1210" y="490" class="lit"/><use href="#jar" x="1244" y="478" class="lit"/><use href="#pk" x="1294" y="490"/><use href="#jar" x="1329" y="478" class="lit"/><use href="#jar" x="1377" y="478" class="lit"/>
+  </g>
+  <g class="near">
+    <circle cx="905" cy="150" r="260" fill="url(#glow)"/>
+    <path d="M905 0v122" stroke="#0a1f19" stroke-width="2"/>
+    <path d="M893 122h24l-4 10h-16z" fill="#0a1f19"/>
+    <circle cx="905" cy="146" r="15" fill="#f6dc9c"/>
+  </g>
+  <g class="front">
+    <rect x="0" y="852" width="1440" height="48" fill="#2b2015"/>
+    <rect x="0" y="852" width="1440" height="6" fill="#5a4126"/>
+    <g fill="#b8892b">
+      <path d="M1268 852l10-22h44l10 22z"/>
+      <rect x="1296" y="700" width="8" height="130"/>
+      <rect x="1226" y="696" width="148" height="7" rx="3.5"/>
+      <circle cx="1300" cy="694" r="9"/>
+      <path d="M1232 703l-22 62M1232 703l22 62M1368 703l-22 62M1368 703l22 62" stroke="#b8892b" stroke-width="1.6"/>
+      <path d="M1200 765h64a32 12 0 0 1-64 0zM1336 765h64a32 12 0 0 1-64 0z"/>
+    </g>
+  </g>
+</svg></div>
       <div class="hero-copy">
         <h1 id="hero-title" data-i18n="heroTitle">Speak the udhaar. Hear it back.</h1>
         <p class="lead" data-i18n="heroLead">BolKhata is a credit book for kirana shops that you talk to, in Tamil, Hindi or English. It reads every entry back and saves it only when you say sari.</p>
@@ -55,6 +84,7 @@
         <p class="note" data-i18n="heroNote">The demo needs no sign-up. It runs on your phone with sample customers.</p>
       </div>
       <div class="stage" aria-hidden="true">
+        <div class="counter">
         <div class="book">
           <div class="page">
             <p class="hand">Lakshmi akka</p>
@@ -68,6 +98,7 @@
             <span class="stamp">Saved</span>
             <p>Saved. Lakshmi akka total due ₹1,865.</p>
           </div>
+        </div>
         </div>
       </div>
     </section>

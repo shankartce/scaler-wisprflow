@@ -33,8 +33,10 @@ await new Promise((r) => server.stdout.once('data', r));
 const out = { steps: [], errors: [] };
 /** @type {any} */
 let browser = null;
+let netBytes = 0; // bytes over the wire since the last reset (landing budget)
 try {
   browser = await launchChrome({ port: dbgPort, onEvent: (msg) => {
+    if (msg.method === 'Network.loadingFinished') netBytes += msg.params.encodedDataLength;
     if (msg.method === 'Runtime.exceptionThrown') out.errors.push('exception: ' + (msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text));
     if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') out.errors.push('console.error: ' + msg.params.args.map((a) => a.value ?? a.description).join(' '));
     if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') out.errors.push('log: ' + msg.params.entry.text + ' ' + (msg.params.entry.url || ''));
@@ -230,6 +232,38 @@ try {
   step('landing: the language choice survives a reload', await landing(`return document.documentElement.lang;`));
   await evaluate(`document.querySelector('[data-lang="en"]').click(); return document.querySelector('.cta a').getAttribute('href');`);
 
+
+  // ---- Landing budgets: a first visit (no HTTP cache, no service worker) on a phone stays under 250 KB, with no
+  // long task over 200 ms and no layout shift worth the name (fonts swap into a size-matched fallback).
+  await send('Network.enable');
+  await send('Network.setCacheDisabled', { cacheDisabled: true });
+  await send('Network.setBypassServiceWorker', { bypass: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
+  const budget = {};
+  for (const lang of ['en', 'ta', 'hi']) {
+  await evaluate(`localStorage.setItem('bolkhata.landingLang', '${lang}'); return true;`);
+  netBytes = 0;
+  await send('Page.navigate', { url: `http://localhost:${port}/` }); await sleep(2500);
+  const perf = await evaluate(`await document.fonts.ready;
+    const seen = (type) => new Promise((done) => { const got = []; const o = new PerformanceObserver((l) => got.push(...l.getEntries()));
+      o.observe({ type, buffered: true }); setTimeout(() => { o.disconnect(); done(got); }, 300); });
+    const longest = Math.max(0, ...(await seen('longtask')).map((e) => e.duration));
+    const cls = (await seen('layout-shift')).filter((e) => !e.hadRecentInput).reduce((s, e) => s + e.value, 0);
+    return { longTaskMs: Math.round(longest), cls: Math.round(cls * 1000) / 1000 };`);
+  budget[lang] = { kb: Math.round(netBytes / 1024), ...perf };
+  if (budget[lang].kb > 250 || budget[lang].longTaskMs > 200 || budget[lang].cls > 0.05) out.errors.push(`landing budget (${lang}): ${JSON.stringify(budget[lang])}`);
+  }
+  await evaluate(`localStorage.setItem('bolkhata.landingLang', 'en'); return true;`);
+  step('landing: first-visit budget per language (KB, longest task, layout shift)', budget);
+  await send('Network.setCacheDisabled', { cacheDisabled: false });
+  await send('Network.setBypassServiceWorker', { bypass: false });
+
+  // ---- An installed copy (old start_url "/") opens the ledger, not the landing page. iOS reports standalone through
+  // navigator.standalone, which a script can stand in for.
+  const asInstalled = await send('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(navigator, 'standalone', { get: () => true });" });
+  await send('Page.navigate', { url: `http://localhost:${port}/` }); await sleep(1500);
+  step('landing: an installed copy opening / goes straight to /app', await evaluate('return location.pathname;'));
+  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: asInstalled.result.identifier });
 
   // ---- Offline: once the service worker has the shell, both the app and the landing page (visited online just above) open with
   // no network.

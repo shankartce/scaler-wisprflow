@@ -6,9 +6,8 @@
 @font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap;
   src: url(/fonts/baloo2-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20B9, U+2212; }
-@font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap;
-  src: url(/fonts/baloo2-devanagari.woff2) format('woff2');
-  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+/* No Devanagari cut: Baloo 2's is 115 KB on its own and would push a Hindi visit past the 250 KB budget, so Hindi
+   headings use the phone's own Devanagari font (Noto Sans Devanagari on Android). */
 @font-face { font-family: 'Baloo Thambi 2'; font-weight: 400 800; font-display: swap;
   src: url(/fonts/baloothambi2-tamil.woff2) format('woff2');
   unicode-range: U+0964-0965, U+0B82-0BFA, U+200C-200D, U+25CC; }
@@ -35,7 +34,7 @@
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--paper); line-height: 1.55; font-size: 1.0625rem; overflow-x: hidden; }
+body { margin: 0; background: var(--paper); line-height: 1.55; font-size: 1.0625rem; overflow-x: clip; }
 img, svg { display: block; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; border-radius: 4px; }
@@ -71,10 +70,9 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
 
 /* ---------- hero: the shop at dusk ---------- */
 .hero {
-  position: relative; overflow: hidden; color: var(--paper);
-  background:
-    radial-gradient(ellipse 60% 55% at 72% 18%, rgba(217, 164, 65, .32), transparent 70%),
-    linear-gradient(180deg, var(--dusk) 0%, var(--dusk-2) 100%);
+  /* clip, not hidden: hidden would make the hero a scroll container and freeze the view() animations inside it. */
+  position: relative; overflow: clip; color: var(--paper);
+  background: linear-gradient(180deg, var(--dusk) 0%, var(--dusk-2) 100%);
   padding-top: clamp(108px, 14vw, 150px);
   display: grid; gap: clamp(28px, 5vw, 56px); align-items: center;
   grid-template-columns: minmax(0, 1fr);
@@ -82,6 +80,9 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
 @media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); min-height: 100vh; } }
 .scene { position: absolute; inset: 0; pointer-events: none; }
 .scene svg { position: absolute; width: 100%; height: 100%; }
+.scene .lit { color: #4b5a33; }
+/* On a phone the shelves sit behind the text: keep them quiet there. */
+@media (max-width: 899px) { .scene .far { opacity: .55; } }
 .hero-copy, .stage { position: relative; z-index: 1; }
 .hero h1 {
   font-size: clamp(2.5rem, 7vw, 4.6rem); font-weight: 800; letter-spacing: -.01em; max-width: 13ch;
@@ -105,15 +106,21 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
    much room on its left and the whole counter fits its column from 360 px phones up. */
 .stage {
   --bw: clamp(130px, 38vw, 200px);
-  min-height: 320px; display: flex; align-items: center; justify-content: center; gap: 0;
+  min-height: 320px; display: flex; align-items: center; justify-content: center;
   perspective: 1400px; perspective-origin: 40% 30%;
+}
+/* The counter leans towards a desktop pointer (tilt.js sets --rx and --ry). */
+.counter {
+  display: flex; align-items: center; transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .4s cubic-bezier(.2, .7, .2, 1);
 }
 @media (min-width: 900px) { .stage { --bw: clamp(150px, 17vw, 240px); min-height: 420px; } }
 .book {
   position: relative; width: var(--bw); aspect-ratio: 3 / 4; margin-left: calc(var(--bw) * .77);
   flex: none;
-  transform-style: preserve-3d; transform: rotateX(18deg) rotateZ(-6deg);
-  filter: drop-shadow(0 24px 30px rgba(0, 0, 0, .45));
+  /* No filter here: a filter would flatten the 3D, so the shadows sit on the page and the cover instead.
+     translateZ keeps the tilted page behind the phone, so the two never cut through each other. */
+  transform-style: preserve-3d; transform: rotateX(14deg) rotateZ(-6deg) translateZ(-60px);
 }
 .page {
   position: absolute; inset: 0; border-radius: 4px 10px 10px 4px; padding: 14% 8% 8% 17%;
@@ -121,7 +128,7 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
     linear-gradient(90deg, transparent 11%, rgba(176, 58, 46, .55) 11% calc(11% + 2px), transparent calc(11% + 2px)),
     repeating-linear-gradient(180deg, transparent 0 27px, var(--rule) 27px 28px),
     var(--sheet);
-  color: var(--ink-blue);
+  color: var(--ink-blue); box-shadow: 0 26px 40px -14px rgba(0, 0, 0, .55);
 }
 .hand { font-family: var(--display); font-weight: 600; font-size: max(.75rem, calc(var(--bw) * .068)); line-height: 1.55; transform: rotate(-1.5deg); max-width: none; }
 .hand.sum { margin-top: .5em; font-size: max(1.1rem, calc(var(--bw) * .11)); font-weight: 800; text-decoration: underline 2px var(--red); text-underline-offset: 6px; }
@@ -136,7 +143,7 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
     linear-gradient(225deg, var(--brass) 0 22px, transparent 22px) top right / 100% 100% no-repeat,
     repeating-linear-gradient(45deg, rgba(0, 0, 0, .06) 0 2px, transparent 2px 5px),
     var(--cloth);
-  display: grid; place-items: center; box-shadow: inset 0 0 0 6px rgba(0, 0, 0, .12);
+  display: grid; place-items: center; box-shadow: inset 0 0 0 6px rgba(0, 0, 0, .12), 0 26px 40px -14px rgba(0, 0, 0, .55);
 }
 /* The inside of the cover: the cloth turned over a plain board, seen once the book is open. */
 .cover .inside {
@@ -251,3 +258,56 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
 
 /* ---------- footer ---------- */
 .foot { padding: 36px clamp(20px, 6vw, 72px) 48px; background: var(--dusk); color: rgba(247, 245, 239, .8); display: grid; gap: 8px; font-size: .9375rem; }
+
+/* ---------- Motion ----------
+   Only with scroll-driven animation support and no reduced-motion request. Everything above is the finished state,
+   so a browser without support, or a reader who asked for less motion, sees the open book and a still page.
+   One orchestrated moment (the khata opens, the phone slides forward, the Saved stamp lands), the shop scene's
+   parallax, and two reveals that show order: the conversation, and the promises pinned up one by one. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes cover-open { from { transform: rotateY(-16deg); } to { transform: rotateY(-140deg); } }
+    @keyframes phone-in {
+      from { transform: translate3d(36px, 24px, -60px) rotateY(-32deg) rotateZ(7deg); }
+      to { transform: rotateY(-14deg) rotateZ(3deg) translateZ(60px); }
+    }
+    @keyframes stamp-land { from { transform: rotate(-14deg) scale(2.2); opacity: 0; } to { transform: rotate(-5deg) scale(1); opacity: 1; } }
+    @keyframes drift-far { to { transform: translateY(22vh) scale(.97); } }
+    @keyframes drift-near { to { transform: translateY(10vh); } }
+    @keyframes say { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+    @keyframes pin-up { from { opacity: 0; transform: translateY(48px) rotateX(55deg) rotate(calc(var(--tilt) * -5)); } }
+
+    .cover, .phone, .stamp, .scene .far, .scene .near, .bubble, .slip { animation-fill-mode: both; animation-timing-function: linear; }
+    .cover { animation-name: cover-open; }
+    .phone { animation-name: phone-in; }
+    /* The stamp lands within a few percent of scroll, so it is rarely left half-landed when the reader stops. */
+    .stamp { animation-name: stamp-land; transform-origin: 30% 60%; }
+    /* Phones: the counter sits below the text, so it opens as it scrolls up through the screen. One timeline for
+       the whole counter (the stage's), so the stamp lands exactly when the book is open. It starts late enough
+       that on load the book rests closed, title up, and opens once the counter nears the middle of the screen. */
+    .stage { view-timeline: --counter block; }
+    .cover, .phone { animation-timeline: --counter; animation-range: cover 33% cover 50%; }
+    .stamp { animation-timeline: --counter; animation-range: cover 50% cover 53%; }
+    /* Desktop: the counter is beside the headline from the start, so the first scroll opens it. */
+    @media (min-width: 900px) {
+      .cover, .phone { animation-timeline: scroll(root); animation-range: 0 30vh; }
+      .stamp { animation-timeline: scroll(root); animation-range: 28vh 31vh; }
+    }
+    .scene .far, .scene .near { animation-timeline: scroll(root); animation-range: 0 100vh; transform-box: view-box; }
+    .scene .far { animation-name: drift-far; transform-origin: 100% 100%; }
+    .scene .near { animation-name: drift-near; }
+
+    .talk { view-timeline: --talk block; }
+    .bubble { animation-name: say; animation-timeline: --talk; }
+    .bubble:nth-child(1) { animation-range: cover 12% cover 20%; }
+    .bubble:nth-child(2) { animation-range: cover 20% cover 28%; }
+    .bubble:nth-child(3) { animation-range: cover 28% cover 34%; }
+    .bubble:nth-child(4) { animation-range: cover 34% cover 42%; }
+
+    .slip { animation-name: pin-up; animation-timeline: view(); transform-origin: 50% 0; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+    .slip:nth-child(1) { animation-range: entry 0% entry 70%; }
+    .slip:nth-child(2) { animation-range: entry 10% entry 80%; }
+    .slip:nth-child(3) { animation-range: entry 20% entry 90%; }
+    .slip:nth-child(4) { animation-range: entry 30% entry 100%; }
+  }
+}

@@ -29,6 +29,7 @@
     "public/js/landing/route.js",
     "public/js/landing/copy.js",
     "public/js/landing/landing.js",
+    "public/js/landing/tilt.js",
     "public/js/install.js",
     "public/js/adapters/api.js",
     "public/js/app/parse.js",
