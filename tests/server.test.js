@@ -111,3 +111,20 @@ test('health reports version, uptime and what is configured', async () => {
     assert.equal(h.signIn, false);
   } finally { srv.stop(); }
 });
+
+test('GET / serves the landing page; /app and /app/ serve the app with absolute asset paths', async () => {
+  const srv = await startServer({});
+  try {
+    const landing = await (await fetch(`${srv.url}/`)).text();
+    assert.match(landing, /<body class="landing"/);
+    for (const path of ['/app', '/app/', '/app?x=1', '/app#customers']) {
+      const res = await fetch(`${srv.url}${path}`);
+      assert.equal(res.status, 200, path);
+      const html = await res.text();
+      assert.match(html, /<main id="view"/, path);
+      assert.match(html, /src="\/js\/app\.js"/, path);
+      assert.match(html, /href="\/styles\.css"/, path);
+      assert.doesNotMatch(html, /(src|href)="(?!\/|https?:|#)/, `${path}: every asset path is absolute`);
+    }
+  } finally { srv.stop(); }
+});

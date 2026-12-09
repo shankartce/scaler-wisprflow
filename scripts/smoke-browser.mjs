@@ -61,7 +61,7 @@ try {
   };
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
-  await send('Page.navigate', { url: `http://localhost:${port}/` });
+  await send('Page.navigate', { url: `http://localhost:${port}/app` });
   await sleep(1500);
 
   // Helpers inside the page.
@@ -216,6 +216,18 @@ try {
     const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: full });
     writeFileSync(shot, Buffer.from(r.result.data, 'base64'));
   }
+
+  // ---- Offline: once the service worker has the shell, both the app and the landing page open with no network.
+  // (Last, because navigating away drops the page helpers above.)
+  await evaluate(`await navigator.serviceWorker.ready; await __wait(async () => (await caches.keys()).length > 0); return true;`);
+  await send('Network.enable');
+  await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const offlineAt = async (path) => {
+    await send('Page.navigate', { url: `http://localhost:${port}${path}` }); await sleep(800);
+    return evaluate(`return [document.body.className || null, Boolean(document.querySelector('#view')), document.title];`);
+  };
+  step('offline: /app and / open from the service worker', [await offlineAt('/app'), await offlineAt('/')]);
+  await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   ws.close();
 } catch (err) {
   out.errors.push('driver: ' + (err.stack || err));
@@ -226,6 +238,7 @@ try {
 writeFileSync(outFile, JSON.stringify(out, null, 2));
 for (const s of out.steps) console.log(s.name.slice(0, 48).padEnd(48), JSON.stringify(s.value).slice(0, 100));
 // Chrome blocks navigator.vibrate before the first real tap; that is headless noise, not an app error.
-const errors = out.errors.filter((e) => !/navigator\.vibrate/.test(e));
+// The offline step's own failed /api calls are expected too.
+const errors = out.errors.filter((e) => !/navigator\.vibrate|ERR_INTERNET_DISCONNECTED/.test(e));
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : `ok: ${out.steps.length} steps, no console errors`);
 process.exit(errors.length ? 1 : 0);

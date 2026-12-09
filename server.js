@@ -14,6 +14,7 @@
 //   POST /api/tts     -> { text, lang } → audio/wav voice-note bill (503 no key, 429 rate limit, 502 failure)
 //   POST /api/admin/shops -> staff only (Bearer token): create a shop + its sign-in (201/400/403/409/503)
 //   GET  /admin       -> staff admin page
+//   GET  /            -> landing page (public/landing.html); GET /app -> the ledger app (public/index.html)
 //   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
 
 import http from 'node:http';
@@ -132,6 +133,10 @@ const server = http.createServer(withRequestLog(async (req, res) => {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     if (pathname === '/admin' || pathname === '/admin/') return serveStatic(req, res, '/admin.html', ROOT);
+    // The landing page is the front door; the ledger app lives at /app (asset paths in index.html are absolute,
+    // so /app/ and deep links load it too). Any other path without an extension still opens the app.
+    if (pathname === '/') return serveStatic(req, res, '/landing.html', ROOT);
+    if (pathname === '/app' || pathname === '/app/') return serveStatic(req, res, '/index.html', ROOT);
     return serveStatic(req, res, pathname, ROOT);
   } catch (err) {
     if (err && err.status === 413) return send(res, 413, { error: 'too large' }, { connection: 'close' });

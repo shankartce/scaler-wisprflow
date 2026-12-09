@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // Installed copies open the ledger, never this page (same rule as /js/landing/route.js).
+    if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) location.replace('/app');
+  </script>
+  <meta name="theme-color" content="#1c8160">
+  <meta name="description" content="BolKhata - a voice-first udhaar (credit) book for kirana shop owners">
+  <title>BolKhata – Speak the udhaar. Hear it back.</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body class="landing">
+  <main>
+    <h1>BolKhata</h1>
+    <p>Speak the udhaar. Hear it back.</p>
+    <p><a href="/app">Try the demo</a></p>
+  </main>
+</body>
+</html>
