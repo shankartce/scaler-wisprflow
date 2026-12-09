@@ -10,11 +10,11 @@ import { buildBill, buildBillSpeech, dueCustomers, waLink } from './whatsapp.js'
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
-import { createSerial } from './serial.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
+import { createCommandRunner, isLowConfidence } from './app/record-command.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -152,7 +152,6 @@ let clipOnly = false; // a retry-mode clip is recording without recognition
 let clipOnlyTimer = null;
 const clipMode = () => store.state.settings.clipMode || 'concurrent';
 const uiLang = () => ({ 'ta-IN': 'ta', 'hi-IN': 'hi' }[store.state.settings.recogLang] || 'en');
-const lowConfidence = (texts) => !texts.some((t) => t && parseRules(t, store.state).confidence >= 0.7);
 
 /** Start listening for a new command (mic button, space bar or earpiece). */
 function startListening(source = 'earpiece') {
@@ -180,7 +179,7 @@ function stopListening() {
     micState = 'processing'; paintMic();
     clip.stop().then(async (blob) => {
       const r = blob ? await transcribeParse(blob) : null;
-      if (r && r.transcript) return run(r.transcript, [], true, listenSource, r);
+      if (r && r.transcript) return runner.run(r.transcript, { fromMic: true, source: listenSource, parsed: r });
       micState = 'idle';
       showReply({ status: 'error', ...say('sorry', uiLang()) }, true);
     });
@@ -227,11 +226,11 @@ const recognizer = createRecognizer({
     autoWindow = false;
     const blob = clip && clip.active ? await clip.stop() : null;
     if (!t && wasAuto) { micState = 'idle'; paintMic(); return; } // reply window closed in silence
-    if (!wasAuto && engine.mode === 'idle' && llm.on && lowConfidence([t, ...alts])) {
+    if (!wasAuto && engine.mode === 'idle' && llm.on && isLowConfidence([t, ...alts], store.state)) {
       if (blob) {
         micState = 'processing'; paintMic();
         const r = await transcribeParse(blob);
-        if (r && r.transcript) return run(r.transcript, [], true, listenSource, r);
+        if (r && r.transcript) return runner.run(r.transcript, { fromMic: true, source: listenSource, parsed: r });
       } else if (clip && clipMode() === 'retry') {
         retryClipNext = true;
         micState = 'idle';
@@ -240,7 +239,7 @@ const recognizer = createRecognizer({
         return showReply({ status: 'error', heard: t, ...say('sorry', lang) }, true);
       }
     }
-    run(t, alts, true, listenSource);
+    runner.run(t, { alts, fromMic: true, source: listenSource });
   },
   onState: (st) => { micState = st; paintMic(); },
   onError: (err) => {
@@ -268,33 +267,24 @@ function paintMic() {
 }
 
 /**
- * Handle one utterance or typed command. `source` says how it arrived (earpiece | wispr | typed | chip);
- * the on-screen mic counts as 'earpiece' (the built-in speech mode).
+ * Handle one utterance or typed command (app/record-command.js). `source` says how it arrived
+ * (earpiece | wispr | typed | chip); the on-screen mic counts as 'earpiece' (the built-in speech mode).
  */
-const serial = createSerial();
-/** Commands are queued: one finishes (reply shown) before the next one starts. */
-function run(...args) {
-  return serial(() => runNow(...args));
-}
-
-async function runNow(text, alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null) {
-  if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
-  if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
-  transcript = text;
-  let input = text;
-  // If the top guess makes no sense, try the recogniser's other guesses before giving up.
-  if (engine.mode === 'idle' && alts.length && parseRules(text, store.state).confidence < 0.7) {
-    const better = alts.find((a) => parseRules(a, store.state).confidence >= 0.7);
-    if (better) input = better;
-  }
-  micState = 'processing'; paintMic();
-  lastSource = source;
-  if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
-  const reply = await engine.handle(input, parsed ? { source, parsed } : { source });
-  micState = 'idle';
-  reply.heard = input;
-  showReply(reply, true);
-}
+const runner = createCommandRunner({
+  engine,
+  store,
+  before: ({ text, fromMic, source }) => {
+    if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
+    if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
+    transcript = text;
+    micState = 'processing'; paintMic();
+    lastSource = source;
+  },
+  onReply: (reply) => {
+    micState = 'idle';
+    showReply(reply, true);
+  },
+});
 
 async function showReply(reply, voice) {
   lastReply = reply;
@@ -503,7 +493,7 @@ function renderHome() {
   if (dictationWatcher) dictationWatcher.dispose();
   dictationWatcher = createDictationWatcher({
     input: $('#typein'),
-    onSubmit: (text, source) => run(text, [], false, source),
+    onSubmit: (text, source) => runner.run(text, { source }),
     pollMs: 250,
     resume,
   });
@@ -513,7 +503,7 @@ function renderHome() {
   });
   if (keepFocus) $('#typein').focus({ preventScroll: true });
   const editRun = $('#edit-run');
-  if (editRun) editRun.addEventListener('click', () => run($('#edit-box').value));
+  if (editRun) editRun.addEventListener('click', () => runner.run($('#edit-box').value));
   document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
     const chip = lastReply.chips[Number(b.dataset.chip)];
     const box = $('#edit-box');
@@ -846,7 +836,7 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
 // Delegated clicks: spoken-command chips, yes/no buttons, customer links.
 document.getElementById('view').addEventListener('click', (e) => {
   const say = e.target.closest('[data-say]');
-  if (say) { e.preventDefault(); stopSpeaking(); run(say.dataset.say, [], false, 'chip'); return; }
+  if (say) { e.preventDefault(); stopSpeaking(); runner.run(say.dataset.say, { source: 'chip' }); return; }
   const open = e.target.closest('[data-open]');
   if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
 });
@@ -870,4 +860,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // Expose for automated browser tests and debugging.
-window.bolkhata = { store, engine, run, sync };
+window.bolkhata = { store, engine, run: (text, opts) => runner.run(text, opts), sync };

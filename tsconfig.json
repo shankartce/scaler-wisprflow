@@ -25,6 +25,7 @@
     "server/limiter.js",
     "public/js/core/policy.js",
     "public/js/adapters/api.js",
-    "public/js/app/parse.js"
+    "public/js/app/parse.js",
+    "public/js/app/record-command.js"
   ]
 }
