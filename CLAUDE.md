@@ -51,8 +51,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   (sign-ups, validated with the landing form's own `validateSignup`, written with the service role).
 - `supabase/migrations/001_pilot.sql`: tables (shops, customers, items, entries, events, settings, checkins) with RLS by
   `shop_id` from the JWT `app_metadata`; staff (`app_metadata.role = 'staff'`) see all shops; no delete policies.
-  `002_interest.sql`: the `interest` table (sign-ups), staff read only, no write policies. Not applied to the live
-  project yet: ask before applying.
+  `002_interest.sql`: the `interest` table (sign-ups), staff read only, no write policies (applied 2026-12-09).
+  Ask before applying any new migration to the live project.
 - `public/js/`: native ES modules loaded directly by the browser (`"type": "module"`), with no transpiling.
   - `app.js`: the composition root. It builds the store, sync, API adapter, parser, engine and command runner, owns
     the voice controls (mic, earpiece, Wispr Flow, read-back) and routes between screens. The layers (ADR 008):
