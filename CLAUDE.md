@@ -14,7 +14,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 
 ## Commands
 - Run: `node server.js` (Node 18+) → http://localhost:3000, or `docker compose up --build`
-- Test all: `npm test` (`node --test tests/*.test.js`)
+- Test all: `npm test` (`node --test tests/*.test.js`). Type check: `npm run typecheck` (`tsc --noEmit` over the
+  JSDoc-typed modules listed in `tsconfig.json`; add every new module there). CI (`.github/workflows/ci.yml`) runs both.
 - Run one test: `node --test --test-name-pattern="correction" tests/engine.test.js`
 - No build step, bundler or runtime npm dependencies. Keep it that way: the server uses only
   Node's standard library so `docker compose up` cannot fail on npm. Dev-only tools are allowed (from the
@@ -27,16 +28,31 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   - `/api/tts` (voice-note WAV, rate-limited per IP), `/api/config` (Supabase URL + anon key, or `{}`)
   - `/api/login` (shop code + PIN → Supabase session), `/api/admin/shops` (staff only), and `/admin` → `public/admin.html`
 
+  Every response gets an `x-request-id` header and one JSON access-log line; an oversized body gets 413 on every
+  route; `/api/health` also reports `version`, `uptimeS`, `supabase` and `signIn`.
   Each returns 503 when its env vars are unset. LLM calls time out after 6 s. `/api/parse` and `/api/transcribe-parse`
   share a per-IP limit (`LLM_RATE_LIMIT` per 15 min, default 600); a 429 makes the phone fall back to the rules.
-- `server/`: `http.js` (send, readBody, serveStatic), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
+- `server/`: `http.js` (send, readBody, serveStatic, withRequestLog), `limiter.js` (fixed-window rate limiter that
+  prunes expired keys), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
   (Gemini TTS, `pcmToWav`), `supabase.js` (GoTrue + PostgREST over fetch), `auth.js` (PIN → HMAC password with
   `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete).
 - `supabase/migrations/001_pilot.sql`: tables (shops, customers, items, entries, events, settings, checkins) with RLS by
   `shop_id` from the JWT `app_metadata`; staff (`app_metadata.role = 'staff'`) see all shops; no delete policies.
 - `public/js/`: native ES modules loaded directly by the browser (`"type": "module"`), with no transpiling.
-  - `app.js`: UI screens and wiring. `parse()` runs the rule parser, tries `/api/parse`, and keeps
-    whichever result is more confident (rules win ties).
+  - `app.js`: the composition root. It builds the store, sync, API adapter, parser, engine and command runner, owns
+    the voice controls (mic, earpiece, Wispr Flow, read-back) and routes between screens. The layers (ADR 008):
+    - `core/policy.js`: `MIN_CONFIDENCE`, `LARGE_AMOUNT` (re-exported by `engine.js`) and `pickParse`, which keeps
+      the more confident of the rules and Gemini parses. Note: an exact tie at or above 0.7 currently goes to
+      Gemini, although this file used to say "rules win ties".
+    - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an
+      injected `fetch`. Voice-pipeline calls resolve to null on any failure. `catalogueFor(state)` is what the LLM sees.
+    - `app/parse.js` (`createHybridParser`) and `app/record-command.js` (`createCommandRunner`: the serial queue,
+      recogniser alternatives and pilot command events): use cases with no DOM.
+    - `ui/dom.js` (`$`, `esc`, `fmtTime`, `langLabel`), `ui/views/{reply,home}.js` (pure views) and
+      `ui/screens/{customers,prices,settings}.js`.
+    - **To add a screen:** create `ui/screens/<name>.js` exporting `<name>View(vm) → html` (pure, every user value
+      through `esc`) and `bind<Name>(root, deps)` (listeners only; state and navigation arrive as `deps`). Add a view
+      test, and add the module to `SHELL` in `sw.js` and to `tsconfig.json`.
   - `engine.js`: the dialogue state machine (`createEngine({ store, parse })` → `engine.handle(text)`
     returns `{ status: 'saved'|'pending'|'info'|'error', text, en, lang, mode, ... }`). **All money
     maths lives here.**
@@ -46,6 +62,10 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     `whatsapp.js` (bill text plus a wa.me link), `speech.js` (Web Speech API push-to-talk and TTS).
   - `data.js`: `createStore({ backend, mode, shopId, deviceId })`. Demo mode seeds 5 customers and 15 items; pilot mode
     starts empty. Entries are append-only (`voidEntry`), and every write fires `onChange` for the sync outbox.
+    Lookups (`get`, `customer`, `item`) and balances are indexed, so change state only through the store's methods.
+    A failed save is never swallowed (`persist`, `onPersist`, `retrySave`; the app shows a banner). Unreadable stored
+    data is backed up and marked `recovered`, and sync then does a full pull. Only the newest `EVENTS_KEPT` (500)
+    events stay on the phone; the outbox still pushes every one.
     Phone-only settings (`DEVICE_SETTINGS`: language, voice, mic, clip mode) are saved locally and never synced.
   - `sync.js`: outbox (sequence-numbered; refused rows set aside), `mergeRecord` (LWW; entries keep the earliest void),
     `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
