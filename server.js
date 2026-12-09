@@ -23,7 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { send, readBody, serveStatic, withRequestLog } from './server/http.js';
 import { LLM_ON, GEMINI_MODEL, callGemini, callGeminiAudio } from './server/gemini.js';
 import { createSupabase, supabaseConfigured } from './server/supabase.js';
-import { createLimiter, createLoginHandler, memoryFailures, supabaseFailures } from './server/auth.js';
+import { createLoginHandler, memoryFailures, supabaseFailures } from './server/auth.js';
+import { createLimiter } from './server/limiter.js';
 import { callGeminiTts, TTS_MAX_CHARS } from './server/tts.js';
 import { createAdminHandler } from './server/admin.js';
 
