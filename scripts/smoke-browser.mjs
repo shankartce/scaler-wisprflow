@@ -81,10 +81,43 @@ try {
     };
     return true;`);
   const step = (name, value) => { out.steps.push({ name, value }); };
+  // Reset the demo data, quietly: no speech and no reply window in headless Chrome.
+  const resetDemo = () => evaluate(`await __tab('settings'); __q('#s-reset').click(); await new Promise((r) => setTimeout(r, 50));
+    if (__q('#s-speak').checked) __q('#s-speak').click(); if (__q('#s-auto').checked) __q('#s-auto').click();
+    await __tab('home'); return true;`);
+  const chase = () => evaluate(`return [...document.querySelectorAll('.chase [data-open]')].map((r) => r.dataset.open);`);
+  await evaluate(`window.confirm = () => true;
+    // Tap something that answers in the reply card (Undo, Yes) and wait for the new reply.
+    window.__tap = async (sel) => {
+      const before = __q('#reply').outerHTML;
+      __q(sel).click();
+      await __wait(() => __q('#reply').outerHTML !== before && __q('#mic-label')?.textContent === 'Tap to speak');
+      await new Promise((r) => setTimeout(r, 50));
+      return { status: __q('#reply').dataset.status, text: __q('#reply-text')?.textContent };
+    };
+    return true;`);
 
-  // Reset the demo, quietly (no speech in headless), then the README script.
-  await evaluate(`window.confirm = () => true; return true;`);
-  await evaluate(`await __tab('settings'); __q('#s-reset').click(); await new Promise((r) => setTimeout(r, 50)); __q('#s-speak').click(); __q('#s-auto').click(); await __tab('home'); return true;`);
+  // ---- Counter flow (its own run on fresh demo data, so the README script below starts clean).
+  await resetDemo();
+  step('counter: chase before any payment', await chase());
+  await evaluate(`return await __say('Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar');`);
+  step('counter: saved card has Undo', await evaluate(`await __say('sari'); return Boolean(__q('#reply .undo'));`));
+  step('counter: Undo asks first', await evaluate(`return await __tap('#reply .undo');`));
+  step('counter: Yes undoes it', await evaluate(`const r = await __tap('#reply [data-say="yes"]'); return [r.status, r.text, window.bolkhata.store.balance('c1'), Boolean(__q('#reply .undo'))];`));
+  step('counter: no customer chips once the only entry is undone', await evaluate(`return document.querySelectorAll('[data-prefill]').length;`));
+  await evaluate(`await __say('Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar'); return await __say('sari');`);
+  step('counter: customer chip fills the box and waits', await evaluate(`
+    __q('[data-prefill]').click();
+    await new Promise((r) => setTimeout(r, 1500)); // longer than the 700 ms Wispr auto-submit
+    return [__q('#typein').value, document.activeElement.id, __q('#reply-text').textContent];`));
+  await evaluate(`__q('#typein').value = ''; return true;`);
+  await evaluate(`return await __say('Ravi 500 kuduthaan');`);
+  await evaluate(`return await __say('sari');`);
+  step('counter: Ravi leaves the chase list after paying', await chase());
+  step('counter: today numbers', await evaluate(`return ['#today-credit', '#today-collected', '#total-due'].map((s) => __q(s).textContent);`));
+
+  // ---- The README script on fresh demo data (identical to the run before the counter UX work).
+  await resetDemo();
   step('settings speak/auto off', await evaluate(`const s = window.bolkhata.store.state.settings; return [s.speak, s.autoListen];`));
   step('persist banner hidden', await evaluate(`return __q('#persist-banner') ? __q('#persist-banner').hidden : 'no banner element';`));
   for (const text of ['Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar', 'sari', 'Ravi 500 kuduthaan', 'sari',
@@ -141,6 +174,28 @@ try {
   step('engine badge', await evaluate(`return __q('#engine-badge').textContent;`));
   await evaluate(`await __tab('home'); return true;`);
   step('home after tabs', await evaluate(`return [Boolean(__q('#mic')), Boolean(__q('#typein')), __q('#typein').type, __q('.mic-hint').textContent];`));
+
+  // ---- Find a customer: the search filters in place and keeps the box focused.
+  const search = (q) => evaluate(`
+    const box = __q('#cust-search'); box.focus(); box.value = ${JSON.stringify(q)};
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    return [[...document.querySelectorAll('#cust-list .row')].filter((r) => !r.hidden).map((r) => r.dataset.id),
+      document.activeElement.id, !__q('#no-match').hidden];`);
+  await evaluate(`await __tab('customers'); return true;`);
+  step('search: laksh', await search('laksh'));
+  step('search: lechumi', await search('lechumi'));
+  step('search: zzz', await search('zzz'));
+  step('search: cleared', await search(''));
+  step('detail: running balance', await evaluate(`
+    document.querySelector('#cust-list .row[data-id="c1"]').click(); await new Promise((r) => setTimeout(r, 50));
+    return [...document.querySelectorAll('.row .s.bal')].map((x) => x.textContent);`));
+
+  // ---- Large text on and off again (so a --large screenshot below starts from off).
+  step('large text', await evaluate(`
+    await __tab('settings'); __q('#s-large').click(); const on = document.documentElement.classList.contains('large-text');
+    __q('#s-large').click(); const off = document.documentElement.classList.contains('large-text');
+    await __tab('home'); return [on, off];`));
 
   if (shot) {
     if (large) await evaluate(`await __tab('settings'); __q('#s-large').click(); await __tab('home'); window.scrollTo(0, 0); return true;`);

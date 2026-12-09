@@ -60,6 +60,14 @@ Edge cases that are handled:
 - **Numbers in three languages**: rendu / do / two, arai / aadha / half, dedh, saade teen, ainooru, hazaar…
 - **Native script**: Chrome's ta-IN / hi-IN recognisers return Tamil / Devanagari text, which is transliterated before parsing.
 
+On screen:
+
+- **Undo**: a saved entry's card has an Undo button. It reads the entry back first ("Delete Lakshmi akka ₹147 credit? Correct?"), so it still needs a Yes.
+- **Recent customers**: chips under the mic put "Lakshmi akka " in the command box; type or dictate the rest.
+- **Today**: credit given, money collected and the total due, then **Chase today**: up to three customers with a balance who have not paid for 14 days or more. Tapping one opens their page; reminders are still sent only by a tap.
+- **Customers**: search by name, phone digits or a misheard spelling ("lechumi"). Each row says when the customer last paid, and a customer's page shows the balance after every entry.
+- **Large text**: Settings → Voice → Large text, for this phone only.
+
 ## How it works
 
 ```

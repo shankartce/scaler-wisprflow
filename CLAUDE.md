@@ -47,6 +47,11 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     - `core/policy.js`: `MIN_CONFIDENCE`, `LARGE_AMOUNT` (re-exported by `engine.js`) and `pickParse`, which keeps
       the more confident of the rules and Gemini parses. Note: an exact tie at or above 0.7 currently goes to
       Gemini, although this file used to say "rules win ties".
+    - `core/insights.js`: read-only numbers for the screens: `todayTotals` (credit, collected, due since local
+      midnight), `chaseList` (balance > 0 and no payment for `CHASE_DAYS` = 14 days, or never paid and the first
+      entry that old; highest first, top 3), `lastPaymentTs`, `daysSince`, `withRunningBalance`, `recentCustomers`.
+    - `core/search.js`: `searchCustomers` by name, phone digits or a misheard spelling (the voice matcher);
+      never builds a RegExp from what was typed.
     - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an
       injected `fetch`. Voice-pipeline calls resolve to null on any failure. `catalogueFor(state)` is what the LLM sees.
     - `app/parse.js` (`createHybridParser`) and `app/record-command.js` (`createCommandRunner`: the serial queue,
@@ -74,7 +79,7 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
   - `serial.js`: one-at-a-time command queue (every voice/typed command goes through it).
   - `session.js` (shop session + refresh), `earpiece.js` (Media Session trigger), `dictation.js` (Wispr Flow
-    auto-submit), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
+    auto-submit; the app puts text in the box only through `setText`, or its poller submits it as dictation), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
     (contacts import, starter items from `public/data/starter-items.json`), `metrics.js` (pilot metrics),
     `admin.js` + `admin-data.js` (staff admin page).
   - `public/sw.js`: offline app shell (cache-first). Bump `CACHE` and add new modules to `SHELL` when adding files.
