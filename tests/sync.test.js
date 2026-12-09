@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore } from '../public/js/data.js';
+import { createStore, localBackend } from '../public/js/data.js';
 import { createOutbox, createSync, mergeRecord, supabaseRemote, toRow, fromRow } from '../public/js/sync.js';
 
 const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
@@ -284,4 +284,20 @@ test('syncNow during a running sync waits for it (so a caller sees its pull)', a
   await sync.syncNow();
   assert.ok(sync.status.pulledAt > 0, 'the second call returned only after the running pull finished');
   await first;
+});
+test('outbox save failure raises the same persist error', () => {
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = /** @type {any} */ ({
+    getItem: () => null,
+    setItem: () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); },
+  });
+  try {
+    const errors = [];
+    const outbox = createOutbox(localBackend('k', { onError: (err) => errors.push(err) }));
+    assert.doesNotThrow(() => outbox.push({ table: 'entries', record: { id: 'x1' } }));
+    assert.equal(outbox.size, 1, 'the change is still queued in memory');
+    assert.equal(errors.length, 1);
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev;
+  }
 });

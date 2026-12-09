@@ -28,10 +28,23 @@ function deviceId() {
   return id;
 }
 
+// A write this phone's storage refuses (usually because it is full) is never silent: the entry stays in memory,
+// still goes to the server through the outbox, and a banner says so until a retry succeeds.
+let outboxSaved = true;
+function paintPersist() {
+  const b = document.getElementById('persist-banner');
+  if (!b) return;
+  const lang = { 'ta-IN': 'ta', 'hi-IN': 'hi' }[store.state.settings.recogLang] || 'en';
+  b.hidden = store.persist.ok && outboxSaved;
+  b.textContent = say('notSaved', lang).text;
+}
+
 let session = loadSession(localStorage);
 const store = session
   ? createStore({ mode: 'pilot', shopId: session.shopId, deviceId: deviceId(), backend: localBackend('bolkhata.pilot.' + session.shopId) })
   : createStore();
+store.onPersist(paintPersist);
+setInterval(() => { if (!store.persist.ok) store.retrySave(); paintPersist(); }, 30000);
 if (store.mode === 'demo' && !store.state.settings.shopName) store.state.settings.shopName = 'Annai Stores';
 if (store.state.settings.autoListen == null) store.state.settings.autoListen = true;
 
@@ -47,7 +60,7 @@ if (store.mode === 'pilot') {
   };
   sync = createSync({
     store, remote,
-    outbox: createOutbox(localBackend('bolkhata.outbox.' + session.shopId)),
+    outbox: createOutbox(outboxBackend('bolkhata.outbox.' + session.shopId)),
     cursor: localBackend('bolkhata.cursor.' + session.shopId),
     onStatus: (st) => { syncStatus = st; paintSync(); },
   });
@@ -64,6 +77,12 @@ if (store.mode === 'pilot') {
   });
   window.addEventListener('online', () => sync.syncNow());
   window.addEventListener('offline', paintSync);
+}
+
+/** The outbox's localStorage, reporting whether its last write was kept (see paintPersist). */
+function outboxBackend(key) {
+  const b = localBackend(key);
+  return { load: b.load, save: (s) => { outboxSaved = b.save(s); paintPersist(); return outboxSaved; } };
 }
 
 /** Server config (Supabase URL + anon key), cached so a pilot phone can boot offline. */
@@ -905,6 +924,7 @@ fetch('/api/health').then((r) => r.json()).then((h) => {
 
 render();
 paintSync();
+paintPersist();
 
 // Keep the app shell available offline (service workers need localhost or HTTPS).
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

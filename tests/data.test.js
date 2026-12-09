@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore, seedData, emptyData, normaliseState, DEVICE_SETTINGS } from '../public/js/data.js';
+import { createStore, seedData, emptyData, normaliseState, DEVICE_SETTINGS, localBackend } from '../public/js/data.js';
 
 const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -177,4 +177,47 @@ test('"last entry" is this phone\'s own: an entry pulled from staff or another p
   s.applyRemote('entries', { id: 'staff1', customerId: c.id, type: 'opening', items: [], amount: 1700, ts: 1, deviceId: 'admin', updatedAt: Date.now() + 5000, voidedAt: null });
   s.applyRemote('entries', { id: 'p2', customerId: c.id, type: 'credit', items: [], amount: 30, ts: Date.now(), deviceId: 'D2', updatedAt: Date.now() + 9000, voidedAt: null });
   assert.equal(s.lastEntry().id, mine.id);
+});
+
+test('a failed save keeps the entry in memory, raises persist.ok=false, and the next good save clears it', () => {
+  let full = false;
+  let saved = null;
+  const backend = {
+    load: () => null,
+    save: (s) => { if (full) throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); saved = s; },
+  };
+  const store = createStore({ backend });
+  const seen = [];
+  store.onPersist((p) => seen.push(p));
+  let changes = 0;
+  store.onChange(() => { changes++; });
+  full = true;
+  const before = store.balance('c1');
+  const e = store.addEntry({ customerId: 'c1', type: 'credit', items: [], amount: 100 });
+  assert.ok(e && e.id, 'the entry is still returned');
+  assert.equal(store.balance('c1'), before + 100);
+  assert.equal(changes, 1);
+  assert.deepEqual(store.persist, { ok: false, error: 'quota' });
+  assert.deepEqual(seen.at(-1), { ok: false, error: 'quota' });
+  full = false;
+  assert.equal(store.retrySave(), true);
+  assert.equal(store.persist.ok, true);
+  assert.ok(JSON.parse(saved).entries.some((x) => x.id === e.id));
+});
+
+test('localBackend.save returns false and calls onError when storage throws', () => {
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = /** @type {any} */ ({
+    getItem: () => null,
+    setItem: () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); },
+  });
+  try {
+    const errors = [];
+    const b = localBackend('k', { onError: (err) => errors.push(err) });
+    assert.equal(b.save('x'), false);
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].message, 'quota');
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev;
+  }
 });

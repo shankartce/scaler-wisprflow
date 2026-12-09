@@ -195,6 +195,11 @@ const T = {
     ta: '{name} பாக்கி எதுவும் இல்லை.',
     hi: '{name} का कुछ बाकी नहीं.',
   },
+  notSaved: {
+    en: 'Not saved on this phone: storage is full. Free some space; entries still go to the server when online.',
+    ta: 'இந்த போனில் சேமிக்க முடியவில்லை: இடம் நிரம்பிவிட்டது. இடத்தை காலி செய்யுங்கள்; இணையம் வந்ததும் சர்வரில் சேமிக்கப்படும்.',
+    hi: 'इस फ़ोन पर सेव नहीं हुआ: जगह भर गई है. थोड़ी जगह खाली करें; इंटरनेट आने पर एंट्री सर्वर पर जाएगी.',
+  },
 };
 
 const KIND = {

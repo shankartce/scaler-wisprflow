@@ -175,6 +175,7 @@ code { background: #efece4; padding: 1px 5px; border-radius: 5px; }
 @media (min-width: 700px) {
   .mic { width: 190px; height: 190px; }
 }
+#persist-banner { margin: 8px 12px 0; }
 .badges { display: flex; gap: 6px; align-items: center; }
 .badge[hidden] { display: none; }
 /* Pilot: full-width tap-to-talk target and the earpiece "shop day" button. */

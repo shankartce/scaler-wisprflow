@@ -99,14 +99,21 @@ function memoryBackend() {
   return { load: () => saved, save: (s) => { saved = s; } };
 }
 
-/** localStorage-backed persistence. The key defaults to the demo key; pilot shops pass their own. */
-export function localBackend(key = STORE_KEY) {
+/**
+ * localStorage-backed persistence. The key defaults to the demo key; pilot shops pass their own.
+ * `save` never throws (callers run inside change listeners): it returns false and calls `onError`
+ * when the write fails, for example when storage is full.
+ * @param {string} [key]
+ * @param {{ onError?: (err: any) => void }} [opts]
+ */
+export function localBackend(key = STORE_KEY, { onError = () => {} } = {}) {
   return {
     load: () => {
       try { return localStorage.getItem(key); } catch { return null; }
     },
+    /** @param {string} s */
     save: (s) => {
-      try { localStorage.setItem(key, s); } catch { /* private mode: keep in memory */ }
+      try { localStorage.setItem(key, s); return true; } catch (err) { onError(err); return false; }
     },
   };
 }
@@ -121,6 +128,9 @@ export function createStore(opts = {}) {
     (typeof localStorage !== 'undefined' ? localBackend() : memoryBackend());
   const listeners = new Set();
   const changeListeners = new Set();
+  const persistListeners = new Set();
+  /** Whether the last write reached this phone's storage. A failed write keeps the state in memory. */
+  let persist = { ok: true, error: null };
   let state;
   try {
     const raw = backend.load();
@@ -129,8 +139,25 @@ export function createStore(opts = {}) {
   if (!state || !state.customers) state = mode === 'pilot' ? emptyData() : seedData(opts.now);
   state = normaliseState(state);
 
+  /** Write the whole state. Returns false (and raises `persist`) when the backend refuses it. */
+  const write = () => {
+    let ok;
+    let error = null;
+    try {
+      ok = backend.save(JSON.stringify(state)) !== false; // backends that return nothing count as success
+      if (!ok) error = 'not saved';
+    } catch (err) {
+      ok = false;
+      error = (err && err.message) || String(err);
+    }
+    if (ok !== persist.ok || error !== persist.error) {
+      persist = { ok, error };
+      persistListeners.forEach((fn) => fn({ ...persist }));
+    }
+    return ok;
+  };
   const save = () => {
-    backend.save(JSON.stringify(state));
+    write();
     listeners.forEach((fn) => fn(state));
   };
   /** Persist and announce a local write so the sync outbox can pick it up. */
@@ -148,6 +175,11 @@ export function createStore(opts = {}) {
     get deviceId() { return deviceId; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     onChange(fn) { changeListeners.add(fn); return () => changeListeners.delete(fn); },
+    /** `{ ok, error }` of the last write to this phone's storage. */
+    get persist() { return { ...persist }; },
+    onPersist(fn) { persistListeners.add(fn); return () => persistListeners.delete(fn); },
+    /** Try the write again now (after a quota error). Returns whether it was saved. */
+    retrySave() { return write(); },
 
     customer(id) { return state.customers.find((c) => c.id === id); },
     item(id) { return state.items.find((i) => i.id === id); },
