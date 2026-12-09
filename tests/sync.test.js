@@ -314,3 +314,17 @@ test('fullPull ignores a saved cursor and pulls from zero', async () => {
   assert.ok(asked.length >= 4);
   assert.ok(asked.every(([, after]) => after === 0), JSON.stringify(asked));
 });
+
+test('a settings row skipped while local settings wait is applied on a later pull', async () => {
+  const { store, remote, outbox, sync, cursor } = setup();
+  store.setSetting('shopName', 'Local');
+  remote.add('settings', { shopId: 'S1', shopName: 'Remote', updatedAt: 5 });
+  const at = remote.tables.settings[0].syncedAt;
+  await sync.pullOnce();
+  assert.equal(store.state.settings.shopName, 'Local', 'a local edit waiting to be pushed is not overwritten');
+  const saved = JSON.parse(cursor.load() || '{}');
+  assert.ok(!(saved.settings >= at), 'the cursor does not move past the skipped row');
+  outbox.ack(outbox.peek(100).map((c) => c.seq));
+  await sync.pullOnce();
+  assert.equal(store.state.settings.shopName, 'Remote');
+});

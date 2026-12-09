@@ -180,11 +180,16 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, fullPul
       for (const t of PULL_TABLES) {
         const rows = await remote.since(t, marks[t] || 0);
         for (const r of rows) {
-          marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
           if (t === 'settings') {
-            if (!outbox.has('settings')) { store.applyRemote('settings', r); applied++; }
+            // A local settings change is waiting to be pushed: skip this row without moving the cursor
+            // past it, so it is applied by a later pull instead of being lost.
+            if (outbox.has('settings')) continue;
+            store.applyRemote('settings', r);
+            applied++;
+            marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
             continue;
           }
+          marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
           const local = (store.state[t] || []).find((x) => x.id === r.id);
           store.applyRemote(t, mergeRecord(t, local, r));
           applied++;
