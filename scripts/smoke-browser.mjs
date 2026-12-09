@@ -217,16 +217,35 @@ try {
     }
   }
 
-  // ---- Offline: once the service worker has the shell, both the app and the landing page open with no network.
+  // ---- Landing page: the language switch, its memory across a reload, and no sideways scroll on a 360 px phone.
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await send('Page.navigate', { url: `http://localhost:${port}/` }); await sleep(1200);
+  const landing = (expr) => evaluate(`await document.fonts.ready; ${expr}`);
+  const hero = `return [document.documentElement.lang, document.querySelector('#hero-title').textContent,
+    document.documentElement.scrollWidth <= innerWidth, document.querySelector('#session-banner').hidden];`;
+  step('landing: English by default, no overflow at 360 px', await landing(hero));
+  await evaluate(`document.querySelector('[data-lang="ta"]').click(); return true;`);
+  step('landing: Tamil switch, no overflow at 360 px', await landing(hero));
+  await send('Page.reload'); await sleep(1200);
+  step('landing: the language choice survives a reload', await landing(`return document.documentElement.lang;`));
+  await evaluate(`document.querySelector('[data-lang="en"]').click(); return document.querySelector('.cta a').getAttribute('href');`);
+
+
+  // ---- Offline: once the service worker has the shell, both the app and the landing page (visited online just above) open with
+  // no network.
   // (Last, because navigating away drops the page helpers above.)
   await send('Network.enable');
   await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const offlineAt = async (path) => {
     await send('Page.navigate', { url: `http://localhost:${port}${path}` }); await sleep(800);
-    return evaluate(`return [document.body.className || null, Boolean(document.querySelector('#view')), document.title];`);
+    // The landing page's styles and script come from the runtime cache (they are not in SHELL), so a styled hero
+    // offline proves the first online visit cached them.
+    return evaluate(`return [document.body.className || null, Boolean(document.querySelector('#view')), document.title,
+      document.querySelector('.hero') ? getComputedStyle(document.querySelector('.hero')).backgroundImage !== 'none' : null];`);
   };
   step('offline: /app and / open from the service worker', [await offlineAt('/app'), await offlineAt('/')]);
   await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+
 } catch (err) {
   out.errors.push('driver: ' + (err.stack || err));
 } finally {

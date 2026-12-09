@@ -1,0 +1,253 @@
+/* BolKhata landing page. The look: a kirana shop at dusk. A red cloth bahi-khata on the counter, painted
+   signboard lettering, ballpoint rules on ledger paper, brass from the weighing scale.
+   This file is the static page, complete on its own; the "Motion" section at the end adds the 3D and the
+   scroll effects only where the browser supports them and the reader has not asked for reduced motion. */
+
+@font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap;
+  src: url(/fonts/baloo2-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20B9, U+2212; }
+@font-face { font-family: 'Baloo 2'; font-weight: 400 800; font-display: swap;
+  src: url(/fonts/baloo2-devanagari.woff2) format('woff2');
+  unicode-range: U+0900-097F, U+1CD0-1CF9, U+200C-200D, U+20A8, U+25CC, U+A830-A839, U+A8E0-A8FF; }
+@font-face { font-family: 'Baloo Thambi 2'; font-weight: 400 800; font-display: swap;
+  src: url(/fonts/baloothambi2-tamil.woff2) format('woff2');
+  unicode-range: U+0964-0965, U+0B82-0BFA, U+200C-200D, U+25CC; }
+/* A metric-matched stand-in while Baloo loads, so headings do not jump when it arrives. */
+@font-face { font-family: 'Baloo Fallback'; src: local('Arial'), local('Roboto'); size-adjust: 97%; ascent-override: 102%; descent-override: 42%; }
+
+:root {
+  --dusk: #0f2a22;
+  --dusk-2: #163b30;
+  --green: #1c8160;
+  --paper: #f7f5ef;
+  --sheet: #fffdf6;
+  --ink: #1f2933;
+  --ink-blue: #22306b;
+  --brass: #d9a441;
+  --brass-deep: #b8892b;
+  --red: #b03a2e;
+  --cloth: #8e2a22;
+  --muted: #5c6670;
+  --display: 'Baloo 2', 'Baloo Thambi 2', 'Baloo Fallback', system-ui, sans-serif;
+  --rule: rgba(34, 48, 107, .12);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Tamil', 'Noto Sans Devanagari', sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); line-height: 1.55; font-size: 1.0625rem; overflow-x: hidden; }
+img, svg { display: block; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; border-radius: 4px; }
+[hidden] { display: none !important; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.12; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; max-width: 62ch; }
+section { padding: clamp(56px, 9vw, 112px) clamp(20px, 6vw, 72px); }
+section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-width: 20ch; }
+.lead { font-size: clamp(1.0625rem, 2.2vw, 1.25rem); margin-top: 16px; }
+
+/* ---------- masthead ---------- */
+.masthead {
+  position: absolute; inset: 0 0 auto; z-index: 3;
+  display: flex; align-items: center; gap: 16px; padding: 16px clamp(20px, 6vw, 72px);
+  color: var(--paper);
+}
+.wordmark { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--display); font-weight: 800; font-size: 1.375rem; }
+.wordmark svg { background: var(--paper); border-radius: 8px; padding: 3px 4px; }
+.langs { display: flex; gap: 2px; margin-left: auto; background: rgba(247, 245, 239, .1); border-radius: 999px; padding: 3px; }
+.langs button {
+  border: 0; background: none; color: inherit; font: inherit; font-size: .9375rem; padding: 6px 12px;
+  border-radius: 999px; cursor: pointer; min-height: 40px;
+}
+.langs button[aria-pressed="true"] { background: var(--paper); color: var(--dusk); font-weight: 700; }
+.nav-demo { font-weight: 700; text-decoration: none; border-bottom: 2px solid var(--brass); padding-bottom: 2px; }
+@media (max-width: 520px) { .nav-demo { display: none; } .wordmark span { display: none; } }
+
+.session-banner {
+  position: relative; z-index: 4; max-width: none; margin: 0; padding: 12px clamp(20px, 6vw, 72px);
+  background: var(--brass); color: var(--dusk); font-weight: 600;
+}
+.session-banner a { font-weight: 800; }
+
+/* ---------- hero: the shop at dusk ---------- */
+.hero {
+  position: relative; overflow: hidden; color: var(--paper);
+  background:
+    radial-gradient(ellipse 60% 55% at 72% 18%, rgba(217, 164, 65, .32), transparent 70%),
+    linear-gradient(180deg, var(--dusk) 0%, var(--dusk-2) 100%);
+  padding-top: clamp(108px, 14vw, 150px);
+  display: grid; gap: clamp(28px, 5vw, 56px); align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); min-height: 100vh; } }
+.scene { position: absolute; inset: 0; pointer-events: none; }
+.scene svg { position: absolute; width: 100%; height: 100%; }
+.hero-copy, .stage { position: relative; z-index: 1; }
+.hero h1 {
+  font-size: clamp(2.5rem, 7vw, 4.6rem); font-weight: 800; letter-spacing: -.01em; max-width: 13ch;
+  color: var(--brass);
+  /* Painted-sign shading: a hard dark offset, like the brush shadow on a hand-lettered shop board. */
+  text-shadow: 3px 3px 0 rgba(0, 0, 0, .35);
+}
+.hero .lead { color: rgba(247, 245, 239, .9); }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 12px 24px;
+  border-radius: 14px; font: inherit; font-weight: 750; font-size: 1.0625rem; text-decoration: none; cursor: pointer;
+}
+.btn.primary { background: var(--brass); color: var(--dusk); border: 0; box-shadow: 0 6px 0 var(--brass-deep); }
+.btn.primary:active { transform: translateY(3px); box-shadow: 0 3px 0 var(--brass-deep); }
+.btn.ghost { background: transparent; color: var(--paper); border: 2px solid rgba(247, 245, 239, .55); }
+.install-ios, .hero .note { margin-top: 14px; font-size: .9375rem; color: rgba(247, 245, 239, .72); }
+
+/* The counter: a bahi-khata and the phone that replaces it. Final (open) state; Motion animates towards it. */
+/* --bw is the book's width; the open cover swings out to the left by about .77 of it, so the book keeps that
+   much room on its left and the whole counter fits its column from 360 px phones up. */
+.stage {
+  --bw: clamp(130px, 38vw, 200px);
+  min-height: 320px; display: flex; align-items: center; justify-content: center; gap: 0;
+  perspective: 1400px; perspective-origin: 40% 30%;
+}
+@media (min-width: 900px) { .stage { --bw: clamp(150px, 17vw, 240px); min-height: 420px; } }
+.book {
+  position: relative; width: var(--bw); aspect-ratio: 3 / 4; margin-left: calc(var(--bw) * .77);
+  flex: none;
+  transform-style: preserve-3d; transform: rotateX(18deg) rotateZ(-6deg);
+  filter: drop-shadow(0 24px 30px rgba(0, 0, 0, .45));
+}
+.page {
+  position: absolute; inset: 0; border-radius: 4px 10px 10px 4px; padding: 14% 8% 8% 17%;
+  background:
+    linear-gradient(90deg, transparent 11%, rgba(176, 58, 46, .55) 11% calc(11% + 2px), transparent calc(11% + 2px)),
+    repeating-linear-gradient(180deg, transparent 0 27px, var(--rule) 27px 28px),
+    var(--sheet);
+  color: var(--ink-blue);
+}
+.hand { font-family: var(--display); font-weight: 600; font-size: max(.75rem, calc(var(--bw) * .068)); line-height: 1.55; transform: rotate(-1.5deg); max-width: none; }
+.hand.sum { margin-top: .5em; font-size: max(1.1rem, calc(var(--bw) * .11)); font-weight: 800; text-decoration: underline 2px var(--red); text-underline-offset: 6px; }
+.cover {
+  position: absolute; inset: 0; border-radius: 4px 10px 10px 4px; transform-origin: left center;
+  transform: rotateY(-140deg); transform-style: preserve-3d;
+}
+.cover .front, .cover .inside { position: absolute; inset: 0; border-radius: inherit; backface-visibility: hidden; }
+.cover .front {
+  background:
+    linear-gradient(135deg, var(--brass) 0 22px, transparent 22px) top left / 100% 100% no-repeat,
+    linear-gradient(225deg, var(--brass) 0 22px, transparent 22px) top right / 100% 100% no-repeat,
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, .06) 0 2px, transparent 2px 5px),
+    var(--cloth);
+  display: grid; place-items: center; box-shadow: inset 0 0 0 6px rgba(0, 0, 0, .12);
+}
+/* The inside of the cover: the cloth turned over a plain board, seen once the book is open. */
+.cover .inside {
+  transform: rotateY(180deg);
+  background: linear-gradient(90deg, rgba(0, 0, 0, .18), transparent 30%), #e9dcc0;
+  box-shadow: inset 0 0 0 6px var(--cloth);
+}
+.cover span { font-family: var(--display); font-weight: 800; font-size: calc(var(--bw) * .14); color: var(--brass); letter-spacing: .02em; }
+.phone {
+  position: relative; flex: none; width: calc(var(--bw) * .72); aspect-ratio: 9 / 18.5; margin-left: -24px;
+  background: #101b17; border-radius: 28px; padding: 12px; transform: rotateY(-14deg) rotateZ(3deg) translateZ(60px);
+  box-shadow: 0 30px 40px rgba(0, 0, 0, .45), inset 0 0 0 2px rgba(255, 255, 255, .08);
+}
+.screen {
+  height: 100%; border-radius: 18px; padding: 18px 10px 12px 20px; color: var(--ink); font-weight: 650; font-size: max(.6875rem, calc(var(--bw) * .056)); line-height: 1.35;
+  background:
+    linear-gradient(90deg, transparent 12px, rgba(176, 58, 46, .45) 12px 13.5px, transparent 13.5px),
+    repeating-linear-gradient(180deg, transparent 0 19px, var(--rule) 19px 20px),
+    #f2f9f5;
+}
+.stamp {
+  display: inline-block; margin-bottom: 8px; padding: 0 8px; border: 2px solid var(--green); border-radius: 7px;
+  color: var(--green); font-weight: 800; transform: rotate(-5deg);
+}
+
+/* ---------- the problem: a ledger page ---------- */
+.problem { background: var(--paper); }
+.ledger {
+  margin-top: 36px; display: grid; gap: 0; border-radius: 6px; overflow: hidden;
+  background:
+    linear-gradient(90deg, transparent 30px, rgba(176, 58, 46, .5) 30px 32px, transparent 32px),
+    repeating-linear-gradient(180deg, transparent 0 31px, var(--rule) 31px 32px),
+    var(--sheet);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .05), 0 18px 40px -24px rgba(15, 42, 34, .35);
+}
+@media (min-width: 820px) { .ledger { grid-template-columns: repeat(3, 1fr); } }
+.ledger article { padding: 28px 24px 30px 48px; }
+@media (min-width: 820px) { .ledger article + article { border-left: 1.5px dashed rgba(34, 48, 107, .25); } }
+@media (max-width: 819px) { .ledger article + article { border-top: 1.5px dashed rgba(34, 48, 107, .25); } }
+.ledger h3 { color: var(--ink-blue); font-size: 1.35rem; margin-bottom: 8px; }
+
+/* ---------- how it works ---------- */
+.how { background: #efece2; }
+.how-grid { display: grid; gap: 40px; margin-top: 40px; }
+@media (min-width: 900px) { .how-grid { grid-template-columns: 1fr 1.1fr; align-items: start; } }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 26px; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 56px 1fr; column-gap: 16px; }
+.steps li::before {
+  content: counter(step); grid-row: span 2; font-family: var(--display); font-weight: 800; font-size: 2.6rem; line-height: 1;
+  color: var(--brass-deep);
+}
+.steps h3 { font-size: 1.5rem; color: var(--dusk); }
+.talk { display: grid; gap: 12px; padding: 22px; border-radius: 22px; background: var(--dusk); }
+.bubble { max-width: 34ch; padding: 12px 16px; border-radius: 18px; font-size: 1rem; line-height: 1.4; }
+.bubble.owner { justify-self: end; background: var(--green); color: #fff; border-bottom-right-radius: 4px; font-style: italic; }
+.bubble.app {
+  justify-self: start; color: var(--ink); border-bottom-left-radius: 4px; font-weight: 600;
+  background: linear-gradient(90deg, transparent 8px, rgba(176, 58, 46, .45) 8px 9.5px, transparent 9.5px), var(--sheet);
+  padding-left: 20px;
+}
+.bubble.app.saved { box-shadow: inset 0 0 0 2px var(--green); }
+
+/* ---------- safety: slips pinned to the board ---------- */
+.safety { background: var(--dusk); color: var(--paper); }
+.safety h2 { color: var(--brass); }
+.slips { margin-top: 40px; display: grid; gap: 22px; perspective: 1200px; }
+@media (min-width: 720px) { .slips { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1100px) { .slips { grid-template-columns: repeat(4, 1fr); } }
+.slip {
+  position: relative; padding: 30px 20px 24px; border-radius: 6px; color: var(--ink);
+  background: repeating-linear-gradient(180deg, transparent 0 27px, var(--rule) 27px 28px), var(--sheet);
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .5);
+}
+.slip:nth-child(1) { --tilt: -2deg; } .slip:nth-child(2) { --tilt: 1.5deg; }
+.slip:nth-child(3) { --tilt: -1deg; } .slip:nth-child(4) { --tilt: 2deg; }
+.slip { transform: rotate(var(--tilt)); }
+.slip::before {
+  content: ""; position: absolute; top: 10px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f4d38a, var(--brass-deep)); box-shadow: 0 2px 3px rgba(0, 0, 0, .35);
+}
+.slip h3 { font-size: 1.25rem; color: var(--ink-blue); margin-bottom: 8px; }
+
+/* ---------- languages ---------- */
+.langs-section { background: var(--paper); }
+.examples { margin-top: 36px; display: grid; gap: 18px; }
+@media (min-width: 900px) { .examples { grid-template-columns: repeat(3, 1fr); } }
+.examples figure { margin: 0; padding: 22px; border-radius: 16px; background: var(--sheet); border: 1px solid #e2ddd2; }
+.examples figcaption {
+  display: inline-block; font-weight: 700; font-size: .875rem; padding: 2px 10px; border-radius: 999px;
+  background: rgba(28, 129, 96, .12); color: var(--green);
+}
+.examples blockquote { margin: 14px 0 10px; font-family: var(--display); font-weight: 700; font-size: 1.3rem; color: var(--dusk); }
+.examples blockquote::before { content: '“'; } .examples blockquote::after { content: '”'; }
+.examples p { color: var(--muted); }
+
+/* ---------- pilot: a painted signboard ---------- */
+.pilot { background: #efece2; }
+.board {
+  display: inline-block; max-width: 100%; padding: 22px 28px; border-radius: 10px; background: var(--green);
+  box-shadow: inset 0 0 0 4px var(--brass), inset 0 0 0 9px var(--green), inset 0 0 0 10px rgba(247, 245, 239, .6), 0 16px 30px -14px rgba(15, 42, 34, .6);
+}
+.board h2 { color: var(--paper); font-size: clamp(1.7rem, 4.6vw, 2.8rem); font-weight: 800; text-shadow: 2px 2px 0 rgba(0, 0, 0, .25); max-width: 22ch; }
+.facts { margin: 28px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; max-width: 70ch; }
+.facts li { position: relative; padding-left: 34px; }
+.facts li::before {
+  content: ""; position: absolute; left: 0; top: .3em; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--brass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.2 3.2L15 7' fill='none' stroke='%230f2a22' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+
+/* ---------- join ---------- */
+.join { background: var(--paper); }
+
+/* ---------- footer ---------- */
+.foot { padding: 36px clamp(20px, 6vw, 72px) 48px; background: var(--dusk); color: rgba(247, 245, 239, .8); display: grid; gap: 8px; font-size: .9375rem; }
