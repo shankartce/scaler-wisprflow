@@ -1,0 +1,154 @@
+// Zero-dependency browser smoke for BolKhata (dev only, not run in CI: it needs a local Chrome).
+// Starts `node server.js` from a checkout with no env (demo mode), drives headless Chrome over the DevTools
+// protocol through the README demo script and every screen, and writes what the owner would see as JSON.
+// Run it on two checkouts and diff the JSON to prove a UI change kept every reply and balance.
+//
+// Usage: node scripts/smoke-browser.mjs [checkoutDir=.] [port=3210] [out.json=smoke.json] [shot.png]
+//          [--width 412 --height 915]   (phone-sized viewport for the screenshot)
+// Env:   CHROME_PATH (default: the usual Windows install path)
+// Exit:  1 when the page logged an error or a step threw.
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const argv = process.argv.slice(2);
+const flag = (name) => { const i = argv.indexOf(name); if (i < 0) return null; const v = argv[i + 1]; argv.splice(i, 2); return Number(v); };
+const width = flag('--width');
+const height = flag('--height');
+const [dir = '.', port = '3210', outFile = 'smoke.json', shot] = argv;
+const CHROME = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const dbgPort = Number(port) + 1000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const server = spawn(process.execPath, ['server.js'], { cwd: resolve(dir), env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, PORT: port }, stdio: ['ignore', 'pipe', 'pipe'] });
+await new Promise((r) => server.stdout.once('data', r));
+const profile = mkdtempSync(join(tmpdir(), 'bk-chrome-'));
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${dbgPort}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
+
+const out = { steps: [], errors: [] };
+try {
+  let targets;
+  for (let i = 0; i < 50; i++) {
+    try { targets = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json(); if (targets.some((t) => t.type === 'page')) break; } catch { /* not up yet */ }
+    await sleep(200);
+  }
+  const page = targets.find((t) => t.type === 'page');
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+  let id = 0;
+  const pending = new Map();
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); return; }
+    if (msg.method === 'Runtime.exceptionThrown') out.errors.push('exception: ' + (msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text));
+    if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') out.errors.push('console.error: ' + msg.params.args.map((a) => a.value ?? a.description).join(' '));
+    if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') out.errors.push('log: ' + msg.params.entry.text + ' ' + (msg.params.entry.url || ''));
+    if (msg.method === 'Page.javascriptDialogOpening') send('Page.handleJavaScriptDialog', { accept: true });
+  });
+  const send = (method, params = {}) => new Promise((r) => { const n = ++id; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+  const evaluate = async (expr) => {
+    const r = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
+    if (r.result.exceptionDetails) throw new Error('eval failed: ' + (r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text) + '\n' + expr);
+    return r.result.result.value;
+  };
+  await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+  if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  await send('Page.navigate', { url: `http://localhost:${port}/` });
+  await sleep(1500);
+
+  // Helpers inside the page.
+  await evaluate(`
+    window.__q = (s) => document.querySelector(s);
+    window.__wait = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 30)); } return null; };
+    window.__tab = async (name) => { document.querySelector('.tabs button[data-tab="' + name + '"]').click(); await new Promise((r) => setTimeout(r, 50)); };
+    window.__say = async (text) => {
+      const before = document.querySelector('#reply')?.outerHTML;
+      const input = document.querySelector('#typein');
+      input.value = text;
+      document.querySelector('#typeform').requestSubmit();
+      await window.__wait(() => document.querySelector('#reply')?.outerHTML !== before && document.querySelector('#mic-label')?.textContent === 'Tap to speak');
+      await new Promise((r) => setTimeout(r, 50));
+      const r = document.querySelector('#reply');
+      return { status: r.dataset.status, text: document.querySelector('#reply-text')?.textContent, rows: [...r.querySelectorAll('table.lines tr')].map((tr) => tr.textContent.replace(/\\s+/g, ' ').trim()), links: [...r.querySelectorAll('a.btn.wa')].map((a) => a.textContent.trim() + ' ' + a.getAttribute('href').slice(0, 40)) };
+    };
+    return true;`);
+  const step = (name, value) => { out.steps.push({ name, value }); };
+
+  // Reset the demo, quietly (no speech in headless), then the README script.
+  await evaluate(`window.confirm = () => true; return true;`);
+  await evaluate(`await __tab('settings'); __q('#s-reset').click(); await new Promise((r) => setTimeout(r, 50)); __q('#s-speak').click(); __q('#s-auto').click(); await __tab('home'); return true;`);
+  step('settings speak/auto off', await evaluate(`const s = window.bolkhata.store.state.settings; return [s.speak, s.autoListen];`));
+  step('persist banner hidden', await evaluate(`return __q('#persist-banner') ? __q('#persist-banner').hidden : 'no banner element';`));
+  for (const text of ['Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar', 'sari', 'Ravi 500 kuduthaan', 'sari',
+    'Who owes more than two thousand?', 'Cancel last entry', 'sari', 'Lechumi akka half kilo kadalai paruppu', '120', 'sari',
+    'Send reminder to Lakshmi akka']) {
+    step('say: ' + text, await evaluate(`return await __say(${JSON.stringify(text)});`));
+  }
+  step('balances', await evaluate(`const s = window.bolkhata.store; return Object.fromEntries(s.state.customers.map((c) => [c.id, s.balance(c.id)]));`));
+  step('home stats', await evaluate(`return [__q('#today-credit').textContent, __q('#total-due').textContent, __q('#recent').children.length];`));
+
+  // Chip.
+  step('chip', await evaluate(`
+    const before = __q('#reply').outerHTML;
+    [...document.querySelectorAll('.try .chip')].find((b) => b.dataset.say === 'Lakshmi akka evvalavu baaki?').click();
+    await __wait(() => __q('#reply').outerHTML !== before);
+    return __q('#reply-text').textContent;`));
+
+  // Customers, detail, reminders.
+  step('customers', await evaluate(`await __tab('customers'); return [...document.querySelectorAll('#view .row .t')].map((x) => x.textContent + ' ' + x.closest('.row').querySelector('.amt').textContent);`));
+  step('detail', await evaluate(`document.querySelector('#view .row.click').click(); await new Promise((r) => setTimeout(r, 50)); return [__q('.detail-head .t').textContent, __q('.detail-head .big').textContent, document.querySelectorAll('#view .list .row').length, Boolean(__q('a.btn.wa'))];`));
+  step('detail edit phone', await evaluate(`__q('#ec-phone').value = '98765 00999'; __q('#editcust').requestSubmit(); await new Promise((r) => setTimeout(r, 50)); return __q('.detail-head .s').textContent;`));
+  step('back', await evaluate(`__q('#back').click(); await new Promise((r) => setTimeout(r, 50)); return Boolean(__q('#addcust'));`));
+  step('add customer', await evaluate(`__q('#nc-name').value = 'Selvam'; __q('#nc-phone').value = '98765-01009'; __q('#addcust').requestSubmit(); await new Promise((r) => setTimeout(r, 50)); return [...document.querySelectorAll('#view .row .t')].some((x) => x.textContent === 'Selvam');`));
+  step('reminders', await evaluate(`
+    __q('#send-reminders').click(); await new Promise((r) => setTimeout(r, 50));
+    const first = __q('.detail-head .s').textContent + ' | ' + __q('.detail-head .t').textContent;
+    __q('#rq-next').click(); await new Promise((r) => setTimeout(r, 50));
+    const second = __q('.detail-head .s').textContent + ' | ' + __q('.detail-head .t').textContent;
+    __q('#back').click(); await new Promise((r) => setTimeout(r, 50));
+    return [first, second, Boolean(__q('#addcust'))];`));
+
+  // Prices.
+  step('prices', await evaluate(`
+    await __tab('prices');
+    const n = document.querySelectorAll('.price-row').length;
+    const al = document.querySelector('.price-row [data-f="aliases"]');
+    al.value = 'rice, arisi, chawal, test alias'; al.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    const pr = document.querySelector('.price-row [data-f="price"]');
+    pr.value = '62'; pr.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    __q('#ni-name').value = 'Rava'; __q('#ni-price').value = '48'; __q('#additem').requestSubmit();
+    await new Promise((r) => setTimeout(r, 50));
+    const item = window.bolkhata.store.state.items[0];
+    return [n, document.querySelectorAll('.price-row').length, item.aliases.join('|'), item.price, document.querySelector('.price-row .meta .note').textContent];`));
+
+  // Settings.
+  step('settings', await evaluate(`
+    await __tab('settings');
+    __q('#s-lang').value = 'ta-IN'; __q('#s-lang').dispatchEvent(new Event('change', { bubbles: true }));
+    __q('#s-shop').value = 'Test Stores'; __q('#s-shop').dispatchEvent(new Event('change', { bubbles: true }));
+    const st = window.bolkhata.store.state.settings;
+    return [st.recogLang, st.shopName, Boolean(__q('#s-login')), Boolean(__q('#s-reset')), __q('#llm-status').textContent.slice(0, 30)];`));
+  step('engine badge', await evaluate(`return __q('#engine-badge').textContent;`));
+  await evaluate(`await __tab('home'); return true;`);
+  step('home after tabs', await evaluate(`return [Boolean(__q('#mic')), Boolean(__q('#typein')), __q('#typein').type, __q('.mic-hint').textContent];`));
+
+  if (shot) {
+    const r = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(shot, Buffer.from(r.result.data, 'base64'));
+  }
+  ws.close();
+} catch (err) {
+  out.errors.push('driver: ' + (err.stack || err));
+} finally {
+  chrome.kill();
+  server.kill();
+}
+writeFileSync(outFile, JSON.stringify(out, null, 2));
+for (const s of out.steps) console.log(s.name.slice(0, 48).padEnd(48), JSON.stringify(s.value).slice(0, 100));
+// Chrome blocks navigator.vibrate before the first real tap; that is headless noise, not an app error.
+const errors = out.errors.filter((e) => !/navigator\.vibrate/.test(e));
+console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : `ok: ${out.steps.length} steps, no console errors`);
+process.exit(errors.length ? 1 : 0);

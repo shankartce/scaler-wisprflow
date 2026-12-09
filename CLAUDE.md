@@ -16,6 +16,9 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 - Run: `node server.js` (Node 18+) → http://localhost:3000, or `docker compose up --build`
 - Test all: `npm test` (`node --test tests/*.test.js`). Type check: `npm run typecheck` (`tsc --noEmit` over the
   JSDoc-typed modules listed in `tsconfig.json`; add every new module there). CI (`.github/workflows/ci.yml`) runs both.
+- Browser smoke (dev only, needs local Chrome; `CHROME_PATH` to override): `npm run smoke -- [dir] [port] [out.json]
+  [shot.png] [--width 412 --height 915]` drives the README script and every screen in headless Chrome. Run it on two
+  checkouts and diff the JSON to prove a UI change kept every reply and balance.
 - Run one test: `node --test --test-name-pattern="correction" tests/engine.test.js`
 - No build step, bundler or runtime npm dependencies. Keep it that way: the server uses only
   Node's standard library so `docker compose up` cannot fail on npm. Dev-only tools are allowed (from the
