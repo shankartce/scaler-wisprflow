@@ -151,3 +151,14 @@ test('chase card is left out when nobody is overdue', () => {
   for (const c of ['c3', 'c4']) store.addEntry({ customerId: c, type: 'payment', amount: 1 });
   assert.doesNotMatch(homeView(homeVm(store)), /class="chase"/);
 });
+
+// ------------------------------------------------------------------ keyboard reach (deferred minor)
+
+test('tappable rows on Home are links a keyboard can reach', () => {
+  const store = demo();
+  const e = store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
+  assert.match(entryRow(store, e), /^<a class="row click" href="#" data-open="c1">[\s\S]*<\/a>$/);
+  const html = homeView(homeVm(store));
+  assert.match(html, /<section class="chase"[^>]*><h2>Chase today<\/h2>\s*<a class="row click" href="#" data-open="c4">/);
+  assert.doesNotMatch(html, /<div class="row click"/);
+});

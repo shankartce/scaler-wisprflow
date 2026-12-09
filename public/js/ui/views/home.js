@@ -50,9 +50,9 @@ export function entryRow(store, e) {
     : e.type === 'opening' ? 'Opening balance'
       : (e.items || []).map((i) => `${formatQty(i.qty)} ${unitLabel(i.unit, i.qty)} ${i.name}`).join(', ');
   const sign = e.type === 'payment' ? '-' : '+';
-  return `<div class="row click" data-open="${esc(e.customerId)}"><div><div class="t">${esc(nm)}</div>
+  return `<a class="row click" href="#" data-open="${esc(e.customerId)}"><div><div class="t">${esc(nm)}</div>
     <div class="s">${esc(what)} · ${esc(fmtTime(e.ts))}</div></div>
-    <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></div>`;
+    <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></a>`;
 }
 
 /** "Chase today": the biggest dues that have gone unpaid longest ('' when nobody is overdue). */
@@ -60,8 +60,8 @@ export function chaseCard(store, now = Date.now()) {
   const list = chaseList(store, now);
   if (!list.length) return '';
   return `<section class="chase" aria-label="Customers to chase today"><h2>Chase today</h2>
-    ${list.map((c) => `<div class="row click" data-open="${esc(c.id)}"><div><div class="t">${esc(c.name)}</div>
-      <div class="days">not paid for ${c.days} days</div></div><div class="amt credit">${rupees(c.balance)}</div></div>`).join('')}
+    ${list.map((c) => `<a class="row click" href="#" data-open="${esc(c.id)}"><div><div class="t">${esc(c.name)}</div>
+      <div class="days">not paid for ${c.days} days</div></div><div class="amt credit">${rupees(c.balance)}</div></a>`).join('')}
   </section>`;
 }
 

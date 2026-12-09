@@ -8,6 +8,11 @@ import { buildBill, buildBillSpeech, waLink } from '../../whatsapp.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
 
+/** Red only when the customer owes money: 'credit' (owes), 'settled' (nothing due) or 'advance' (paid ahead). */
+export function balanceClass(balance) {
+  return balance > 0 ? 'credit' : balance < 0 ? 'advance' : 'settled';
+}
+
 /** "paid today", "paid yesterday", "paid 12 days ago" or "never paid". */
 export function paidText(store, customerId, now = Date.now()) {
   const ts = lastPaymentTs(store, customerId);
@@ -26,9 +31,9 @@ export function customersView({ store, due, now = Date.now() }) {
     <h2>Customers · highest due first</h2>
     <input id="cust-search" type="search" placeholder="Search name or phone" aria-label="Search customers" autocomplete="off">
     <div class="list" id="cust-list">${list.map((c) => `
-      <div class="row click" data-open="${esc(c.id)}" data-id="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
+      <a class="row click" href="#" data-open="${esc(c.id)}" data-id="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
       <div class="s">${esc(c.phone || 'no phone')} · ${esc(paidText(store, c.id, now))}</div></div>
-      <div class="amt credit">${rupees(c.balance)}</div></div>`).join('')}</div>
+      <div class="amt ${balanceClass(c.balance)}">${rupees(c.balance)}</div></a>`).join('')}</div>
     <div class="empty-note" id="no-match" hidden>No customer matches</div>
     <h2>Add customer</h2>
     <form id="addcust" class="list" style="padding:14px">
@@ -73,7 +78,7 @@ export function detailView({ store, customer: c }) {
     <div class="detail-head">
       <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
       <div class="s">${esc(c.phone || 'no phone')} · bills in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
-      <div class="big">${rupees(bal)}</div><div class="s">balance due</div>
+      <div class="big${bal > 0 ? '' : ' ' + balanceClass(bal)}">${rupees(bal)}</div><div class="s">${bal > 0 ? 'balance due' : bal < 0 ? 'paid in advance' : 'nothing due'}</div>
       <div class="actions">
         ${bal > 0 && c.phone ? `<a class="btn wa" data-track="reminder_text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
       </div>

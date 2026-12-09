@@ -189,14 +189,18 @@ h2 { font-size: var(--fs-l); margin: 18px 0 var(--sp-2); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: var(--sp-3) 14px;
   min-height: 56px; border-top: 1px solid var(--line); }
 .row:first-child { border-top: 0; }
-.row.click { cursor: pointer; }
+/* Tappable rows are links (so a keyboard reaches them) that look like rows. The list clips overflow, so the
+   focus ring is drawn inside the row. */
+.row.click { cursor: pointer; color: inherit; text-decoration: none; }
 .row.click:active { background: var(--green-bg); }
+.row.click:focus-visible { outline-offset: -3px; }
 .row .t { font-weight: 650; font-size: var(--fs-m); }
 .row .s { font-size: var(--fs-xs); color: var(--muted); margin-top: 2px; }
 .row .s.bal { color: var(--ink); opacity: .7; }
 .amt { font-weight: 750; font-size: var(--fs-l); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .amt.credit { color: var(--ledger-red); }
-.amt.payment { color: var(--green); }
+.amt.payment, .amt.advance { color: var(--green); }
+.amt.settled { color: var(--muted); }
 .empty-note { padding: var(--sp-4); color: var(--muted); text-align: center; }
 
 #cust-search { width: 100%; min-height: var(--tap); padding: var(--sp-3) 14px; margin: 0 0 10px; font-size: var(--fs-m);
@@ -210,6 +214,8 @@ h2 { font-size: var(--fs-l); margin: 18px 0 var(--sp-2); }
   min-height: 40px; cursor: pointer; }
 .detail-head { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
 .detail-head .big { font-size: var(--fs-xxl); font-weight: 800; color: var(--ledger-red); font-variant-numeric: tabular-nums; }
+.detail-head .big.settled { color: var(--muted); }
+.detail-head .big.advance { color: var(--green); }
 
 /* ---------- forms ---------- */
 .field { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-3); }

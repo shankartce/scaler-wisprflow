@@ -116,7 +116,7 @@ test('customers view has a search box and a hidden no-match note', () => {
   const html = customersView({ store: demo(), due: [] });
   assert.match(html, /<input id="cust-search" type="search"/);
   assert.match(html, /<div class="empty-note" id="no-match" hidden>No customer matches<\/div>/);
-  assert.equal((html.match(/class="row click" data-open="c\d" data-id="c\d"/g) || []).length, 5);
+  assert.equal((html.match(/<a class="row click" href="#" data-open="c\d" data-id="c\d"/g) || []).length, 5);
 });
 
 test('detail shows a running balance ending at the current balance', () => {
@@ -164,4 +164,24 @@ test('Reset demo data re-applies the look, so Large text turns off with the rese
   });
   root.els['s-reset'].dispatchEvent(new Event('click'));
   assert.deepEqual(calls, ['reset', 'look:false', 'rerender']);
+});
+
+test('customer rows are links a keyboard can reach', () => {
+  const html = customersView({ store: demo(), due: [] });
+  assert.match(html, /<a class="row click" href="#" data-open="c4" data-id="c4">[\s\S]*?<\/a>/);
+  assert.doesNotMatch(html, /<div class="row click"/);
+});
+
+test('balances are red only when the customer owes money', () => {
+  const store = demo();
+  const settled = store.addCustomer({ name: 'Selvam', phone: '9876501009' });
+  const ahead = store.addCustomer({ name: 'Murugan', phone: '9876501010' });
+  store.addEntry({ customerId: ahead.id, type: 'payment', amount: 50 });
+  const list = customersView({ store, due: [] });
+  assert.match(list, /<div class="amt credit">₹2,450<\/div>/);
+  assert.match(list, new RegExp(`data-id="${settled.id}">[\\s\\S]*?<div class="amt settled">₹0</div>`));
+  assert.match(list, new RegExp(`data-id="${ahead.id}">[\\s\\S]*?<div class="amt advance">-₹50</div>`));
+  assert.match(detailView({ store, customer: store.customer('c1') }), /<div class="big">₹1,718<\/div><div class="s">balance due<\/div>/);
+  assert.match(detailView({ store, customer: settled }), /<div class="big settled">₹0<\/div><div class="s">nothing due<\/div>/);
+  assert.match(detailView({ store, customer: ahead }), /<div class="big advance">-₹50<\/div><div class="s">paid in advance<\/div>/);
 });

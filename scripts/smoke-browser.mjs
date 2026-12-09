@@ -187,6 +187,11 @@ try {
   step('search: lechumi', await search('lechumi'));
   step('search: zzz', await search('zzz'));
   step('search: cleared', await search(''));
+  // Keyboard: a customer row takes focus, and a real Enter key press opens it.
+  const focused = await evaluate(`const row = __q('#cust-list .row[data-id="c4"]'); row.focus(); return document.activeElement.dataset.id || null;`);
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+  step('keyboard: Enter on a focused row opens it', [focused, await evaluate(`await new Promise((r) => setTimeout(r, 100));
+    const name = __q('.detail-head .t')?.textContent || null; __q('#back')?.click(); await new Promise((r) => setTimeout(r, 50)); return name;`)]);
   step('detail: running balance', await evaluate(`
     document.querySelector('#cust-list .row[data-id="c1"]').click(); await new Promise((r) => setTimeout(r, 50));
     return [...document.querySelectorAll('.row .s.bal')].map((x) => x.textContent);`));
