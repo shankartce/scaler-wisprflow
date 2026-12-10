@@ -13,7 +13,9 @@
 //                        (503 no key, 429 rate limit, 413 over 1.5 MB, 502 Gemini failure)
 //   POST /api/tts     -> { text, lang } → audio/wav voice-note bill (503 no key, 429 rate limit, 502 failure)
 //   POST /api/admin/shops -> staff only (Bearer token): create a shop + its sign-in (201/400/403/409/503)
+//   POST /api/interest -> pilot sign-up from the landing page (201/204 honeypot/400 {field}/429/503 without Supabase)
 //   GET  /admin       -> staff admin page
+//   GET  /            -> landing page (public/landing.html); GET /app -> the ledger app (public/index.html)
 //   GET  /api/config  -> { supabaseUrl, supabaseAnonKey } for pilot sync, or {} (demo only)
 
 import http from 'node:http';
@@ -27,6 +29,7 @@ import { createLoginHandler, memoryFailures, supabaseFailures } from './server/a
 import { createLimiter } from './server/limiter.js';
 import { callGeminiTts, TTS_MAX_CHARS } from './server/tts.js';
 import { createAdminHandler } from './server/admin.js';
+import { createInterestHandler } from './server/interest.js';
 
 const ROOT = resolve(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const PORT = Number(process.env.PORT) || 3000;
@@ -46,6 +49,8 @@ const ttsLimiter = createLimiter({ max: 60 }); // voice notes per IP per 15 min 
 // carrier NAT address; over the limit the phone silently uses its rule parser.
 const llmLimiter = createLimiter({ max: Number(process.env.LLM_RATE_LIMIT) || 600 });
 const createShop = createAdminHandler({ supabase, pepper: PIN_PEPPER });
+// Pilot sign-ups: 5 per IP per 15 min (counted only once a sign-up passes the checks).
+const submitInterest = createInterestHandler({ supabase, limiter: createLimiter({ max: 5 }) });
 // Wrong-PIN log lives in Supabase (survives restarts and free-tier sleeps); in memory only without it.
 const login = createLoginHandler({ supabase, pepper: PIN_PEPPER, failures: supabase ? supabaseFailures(supabase) : memoryFailures() });
 
@@ -88,7 +93,7 @@ const server = http.createServer(withRequestLog(async (req, res) => {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       if (!LLM_ON) return send(res, 503, { error: 'key not set' });
       if (!llmLimiter.hit(clientIp(req))) return send(res, 429, { error: 'too many requests, using the rule parser' });
-      if (Number(req.headers['content-length']) > 1_500_000) return send(res, 413, { error: 'clip too large' }, { connection: 'close' });
+      if (Number(req.headers['content-length']) > 1_500_000) return send(res, 413, { error: 'clip too large' });
       let body;
       try { body = await readJson(req, 1_500_000); } catch { return send(res, 413, { error: 'clip too large' }); }
       if (!body || typeof body.audio !== 'string' || !body.audio) return send(res, 400, { error: 'audio required' });
@@ -124,6 +129,11 @@ const server = http.createServer(withRequestLog(async (req, res) => {
       const r = await login(await readJson(req, 2_000), clientIp(req));
       return send(res, r.status, r.json);
     }
+    if (pathname === '/api/interest') {
+      if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
+      const r = await submitInterest(await readJson(req, 4_000), clientIp(req));
+      return r.status === 204 ? (res.writeHead(204), res.end()) : send(res, r.status, r.json);
+    }
     if (pathname === '/api/admin/shops') {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
@@ -132,9 +142,13 @@ const server = http.createServer(withRequestLog(async (req, res) => {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
     if (pathname === '/admin' || pathname === '/admin/') return serveStatic(req, res, '/admin.html', ROOT);
+    // The landing page is the front door; the ledger app lives at /app (asset paths in index.html are absolute,
+    // so /app/ and deep links load it too). Any other path without an extension still opens the app.
+    if (pathname === '/') return serveStatic(req, res, '/landing.html', ROOT);
+    if (pathname === '/app' || pathname === '/app/') return serveStatic(req, res, '/index.html', ROOT);
     return serveStatic(req, res, pathname, ROOT);
   } catch (err) {
-    if (err && err.status === 413) return send(res, 413, { error: 'too large' }, { connection: 'close' });
+    if (err && err.status === 413) return send(res, 413, { error: 'too large' });
     console.error(err);
     return send(res, 500, { error: 'server error' });
   }

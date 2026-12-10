@@ -5,7 +5,7 @@
 import { toRow, fromRow } from './sync.js';
 import { refreshIfNeeded } from './session.js';
 import { computeMetrics } from './metrics.js';
-import { parseCustomerCsv, importBatch, importGate, wisprDictionary, metricsCsv } from './admin-data.js';
+import { parseCustomerCsv, importBatch, importGate, wisprDictionary, metricsCsv, interestTable } from './admin-data.js';
 import { istDate } from './dates.js';
 import { esc } from './ui/dom.js';
 
@@ -71,6 +71,8 @@ async function load() {
     })),
     customers: customers.map((r) => fromRow('customers', r)),
     items: items.map((r) => fromRow('items', r)),
+    // Read on its own: until migration 002 is applied the table is missing, and that must not break the page.
+    interest: await api('interest?select=*&order=created_at.desc&limit=500').catch(() => null),
   };
 }
 
@@ -125,6 +127,8 @@ function renderShops(msg = '') {
     <h2>Shops (${data.shops.length})</h2>
     <table class="grid"><tr><th>Code</th><th>Name</th><th class="r">Entries 7d</th><th class="r">First time</th><th class="r">Active days</th><th class="r">Overdue 30d+</th></tr>${rows || '<tr><td colspan="6">No shops yet</td></tr>'}</table>
     <div class="actions"><button class="btn secondary" id="export">Export metrics CSV</button><button class="btn secondary" id="reload">Refresh</button><button class="btn secondary" id="logout">Sign out</button></div>
+    <h2>Pilot sign-ups${data.interest ? ` (${data.interest.length})` : ''}</h2>
+    ${interestTable(data.interest)}
     <h2>Create shop</h2>
     <form id="create" class="list" style="padding:14px" autocomplete="off">
       <div class="field"><label for="c-code">Shop code (3–12 letters/digits)</label><input id="c-code" required></div>

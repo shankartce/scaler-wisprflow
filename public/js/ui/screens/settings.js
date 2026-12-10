@@ -34,13 +34,29 @@ export function shopCard({ store, pendingSync, contactsSupported }) {
     </form>`;
 }
 
+/** "Install BolKhata" (Chrome offers it), the iPhone steps, or nothing (installed, or no way to install). */
+export function installCard(install) {
+  if (install === 'prompt') {
+    return `<h2>App</h2><div class="list" style="padding:14px">
+      <p class="note">Put BolKhata on the home screen: it opens like an app and works with no signal.</p>
+      <div class="actions"><button class="btn" id="s-install">Install BolKhata</button></div></div>`;
+  }
+  if (install === 'ios') {
+    return `<h2>App</h2><div class="list" style="padding:14px">
+      <p class="note">To put BolKhata on the home screen: tap Share, then Add to Home Screen.</p></div>`;
+  }
+  return '';
+}
+
 /**
  * @param {{ store: any, llm: { on: boolean, model: string|null }, voices: { ta: boolean, hi: boolean },
- *   speechSupported: boolean, contactsSupported: boolean, pendingSync: number }} vm
+ *   speechSupported: boolean, contactsSupported: boolean, pendingSync: number,
+ *   install?: 'prompt'|'ios'|'installed'|'unsupported' }} vm
  */
-export function settingsView({ store, llm, voices, speechSupported, contactsSupported, pendingSync }) {
+export function settingsView({ store, llm, voices, speechSupported, contactsSupported, pendingSync, install }) {
   const st = store.state.settings;
   return `
+    ${installCard(install)}
     <h2>Recognition language</h2>
     <div class="list" style="padding:14px">
       <div class="field"><label for="s-lang">Speech recognition</label>
@@ -73,11 +89,13 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
  * @param {ParentNode} root
  * @param {{ store: any, bindSetup: () => void, signIn: (code: string, pin: string) => Promise<void>,
  *   syncNow: () => Promise<void>, pendingSync: () => number, signOut: () => void, resetDemo: () => void,
- *   rerender: () => void, confirm: (message: string) => boolean, applyLook?: () => void }} deps
+ *   rerender: () => void, confirm: (message: string) => boolean, applyLook?: () => void,
+ *   installApp?: () => Promise<unknown> }} deps
  */
-export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {} }) {
+export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {}, installApp = async () => null }) {
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   bindSetup();
+  $('#s-install')?.addEventListener('click', async () => { await installApp(); rerender(); });
   $('#s-login')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = $('#s-login-msg');

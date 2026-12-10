@@ -2,6 +2,7 @@
 // and the metrics CSV export. No DOM or network here, so they are unit-tested.
 
 import { parseSpokenDate } from './dates.js';
+import { esc } from './ui/dom.js';
 
 const LANGS = ['ta', 'hi', 'en'];
 const HEADER = /^\s*name\s*,/i;
@@ -121,4 +122,19 @@ export function metricsCsv(rows) {
     lines.push(vals.map(cell).join(','));
   }
   return lines.join('\n');
+}
+
+/**
+ * The "Pilot sign-ups" table for the admin page, rows already newest first. Every field goes through esc.
+ * rows is null when the interest table could not be read (migration 002 not applied yet).
+ * @param {Array<{ created_at: string, shop_name: string, area: string|null, phone: string, lang: string, role: string, note: string|null }>|null} rows
+ */
+export function interestTable(rows) {
+  if (!rows) return '<p class="note">Sign-ups could not be read. Has migration 002 (interest table) been applied?</p>';
+  if (!rows.length) return '<p class="note">No sign-ups yet.</p>';
+  return `<table class="grid"><tr><th>Date</th><th>Shop</th><th>Area</th><th>Phone</th><th>Lang</th><th>Role</th><th>Note</th></tr>${rows.map((r) => {
+    const tel = String(r.phone || '').replace(/\D/g, '');
+    return `<tr><td>${esc(String(r.created_at || '').slice(0, 10))}</td><td>${esc(r.shop_name)}</td><td>${esc(r.area || '')}</td>
+      <td><a href="tel:${tel}">${esc(r.phone)}</a></td><td>${esc(r.lang)}</td><td>${esc(r.role)}</td><td>${esc(r.note || '')}</td></tr>`;
+  }).join('')}</table>`;
 }

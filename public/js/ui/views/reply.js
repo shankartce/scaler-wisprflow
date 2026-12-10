@@ -3,6 +3,7 @@
 
 import { esc } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
+import { ICONS } from '../icons.js';
 
 /** @param {any} r */
 export function replyCard(r) {
@@ -32,11 +33,11 @@ export function replyCard(r) {
   // A fresh save can be undone with one tap; it runs the usual "cancel last entry" read-back, so it still
   // needs a Yes before anything changes (no Undo after an undo: that reply carries no entry).
   if (r.status === 'saved' && r.entry) {
-    html += '<div class="actions"><button class="btn secondary undo" data-say="Cancel last entry">↶ Undo</button></div>';
+    html += `<div class="actions"><button class="btn secondary undo" data-say="Cancel last entry">${ICONS.undo}Undo</button></div>`;
   }
   if (r.status === 'pending') {
-    html += `<div class="actions confirm"><button class="btn" data-say="yes">✓ Yes / Sari</button>
-      <button class="btn secondary" data-say="no">✗ No</button>
+    html += `<div class="actions confirm"><button class="btn" data-say="yes">${ICONS.yes}Yes / Sari</button>
+      <button class="btn secondary" data-say="no">${ICONS.no}No</button>
       <button class="btn secondary" data-say="cancel">Cancel</button></div>`;
   }
   if (r.list && r.list.length) {

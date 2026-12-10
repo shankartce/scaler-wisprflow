@@ -6,14 +6,22 @@
   <meta name="theme-color" content="#1c8160">
   <meta name="description" content="BolKhata - a voice-first udhaar (credit) book for kirana shop owners">
   <title>BolKhata – Voice Udhaar Book</title>
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BolKhata">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="/icons/splash-750x1334.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icons/splash-1170x2532.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="/icons/splash-1290x2796.png">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo" aria-hidden="true">₹</span>
+      <span class="logo" aria-hidden="true"><svg viewBox="9 5 46 54" width="30" height="34" aria-hidden="true"><g><rect x="13" y="9" width="38" height="46" rx="4" fill="#f7f5ef"/><path d="M13 20h38M13 28h38M13 36h38M13 44h38" stroke="#22306b" stroke-opacity=".16" stroke-width="1.2"/><path d="M20 9v46" stroke="#c0392b" stroke-width="1.6"/><path d="M25 17h17M25 24.5h17M26 17h4c8.5 0 8.5 15 0 15h-5l14 15" fill="none" stroke="#22306b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="24" y="50" width="20" height="3" rx="1.5" fill="#d9a441"/></g></svg></span>
       <div>
         <h1>BolKhata</h1>
         <p class="tag">Speak the udhaar. Hear it back.</p>
@@ -29,12 +37,12 @@
   <main id="view" aria-live="polite"></main>
 
   <nav class="tabs" aria-label="Screens">
-    <button data-tab="home" class="active"><span aria-hidden="true">🎙️</span>Home</button>
-    <button data-tab="customers"><span aria-hidden="true">👥</span>Customers</button>
-    <button data-tab="prices"><span aria-hidden="true">🏷️</span>Prices</button>
-    <button data-tab="settings"><span aria-hidden="true">⚙️</span>Settings</button>
+    <button data-tab="home" class="active"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Home</button>
+    <button data-tab="customers"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.2A6.5 6.5 0 0 1 21.5 20"/></svg>Customers</button>
+    <button data-tab="prices"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>Prices</button>
+    <button data-tab="settings"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>Settings</button>
   </nav>
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

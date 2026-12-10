@@ -61,6 +61,17 @@ test('with no env vars the server starts in demo mode and the LLM routes answer 
   } finally { srv.stop(); }
 });
 
+test('/api/interest answers 503 with no Supabase, so the landing form can say sign-ups open soon; GET is refused', async () => {
+  const srv = await startServer({});
+  try {
+    const res = await post(`${srv.url}/api/interest`, { shopName: 'Murugan Stores', phone: '9876543210', lang: 'ta', role: 'owner' });
+    assert.equal(res.status, 503);
+    assert.equal((await fetch(`${srv.url}/api/interest`)).status, 405);
+    // Sign-up bodies never reach the access log.
+    assert.ok(!srv.lines.some((l) => l.includes('9876543210')));
+  } finally { srv.stop(); }
+});
+
 const waitFor = async (fn, ms = 2000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -75,9 +86,14 @@ test('an oversized body gets 413 on every POST route, never 500', async () => {
   const srv = await startServer({ GEMINI_API_KEY: 'test-key-not-real' });
   try {
     const big = 'x'.repeat(3_000_000);
-    for (const path of ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops']) {
-      const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
-      assert.equal(res.status, 413, path);
+    // Several concurrent uploads per route: closing the socket before the body is read races the client's
+    // upload (ECONNRESET, "fetch failed"), and a single request only loses that race now and then.
+    const paths = ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops', '/api/interest', '/api/transcribe-parse'];
+    for (let round = 0; round < 4; round++) {
+      await Promise.all(paths.map(async (path) => {
+        const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
+        assert.equal(res.status, 413, path);
+      }));
     }
   } finally { srv.stop(); }
 });
@@ -109,5 +125,22 @@ test('health reports version, uptime and what is configured', async () => {
     assert.equal(typeof h.uptimeS, 'number');
     assert.equal(h.supabase, false);
     assert.equal(h.signIn, false);
+  } finally { srv.stop(); }
+});
+
+test('GET / serves the landing page; /app and /app/ serve the app with absolute asset paths', async () => {
+  const srv = await startServer({});
+  try {
+    const landing = await (await fetch(`${srv.url}/`)).text();
+    assert.match(landing, /<body class="landing"/);
+    for (const path of ['/app', '/app/', '/app?x=1', '/app#customers']) {
+      const res = await fetch(`${srv.url}${path}`);
+      assert.equal(res.status, 200, path);
+      const html = await res.text();
+      assert.match(html, /<main id="view"/, path);
+      assert.match(html, /src="\/js\/app\.js"/, path);
+      assert.match(html, /href="\/styles\.css"/, path);
+      assert.doesNotMatch(html, /(src|href)="(?!\/|https?:|#)/, `${path}: every asset path is absolute`);
+    }
   } finally { srv.stop(); }
 });

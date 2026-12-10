@@ -13,7 +13,8 @@ import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
 import { say } from './replies.js';
-import { $ } from './ui/dom.js';
+import { $, tabFromHash } from './ui/dom.js';
+import { createInstall } from './install.js';
 import { homeView } from './ui/views/home.js';
 import { customersView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
 import { pricesView, bindPrices } from './ui/screens/prices.js';
@@ -48,6 +49,9 @@ function paintPersist() {
 }
 
 const api = createApi({ fetch: globalThis.fetch.bind(globalThis), storage: localStorage });
+// Install button in Settings: Chrome's prompt can arrive at any time, so Settings re-renders when it does.
+const install = createInstall({ win: window });
+install.onChange(() => { if (tab === 'settings') renderSettings(); });
 
 let session = loadSession(localStorage);
 const store = session
@@ -119,7 +123,7 @@ const parse = createHybridParser({ parseRules, api, getState: () => store.state,
 const engine = createEngine({ store, parse });
 
 // ------------------------------------------------------------------ screen state
-let tab = 'home';
+let tab = tabFromHash(location.hash) || 'home'; // a home-screen shortcut opens /app#customers
 let detailId = null;
 let lastReply = null;
 let transcript = '';
@@ -464,7 +468,7 @@ function renderSettings() {
   const root = $('#view');
   root.innerHTML = settingsView({
     store, llm, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
-    contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0,
+    contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0, install: install.state(),
   });
   bindSettings(root, {
     store,
@@ -487,6 +491,7 @@ function renderSettings() {
     rerender: renderSettings,
     confirm: (m) => confirm(m),
     applyLook,
+    installApp: () => install.prompt(),
   });
 }
 
@@ -511,7 +516,10 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   tab = b.dataset.tab; detailId = null; reminders = null;
   if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
   if (clip && clip.active) { clip.abort(); clipOnly = false; micState = 'idle'; }
-  render();
+  // A short cross-fade between tabs where the browser supports View Transitions (never with reduced motion).
+  const doc = /** @type {any} */ (document);
+  if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(render);
+  else render();
 });
 
 // Delegated clicks: spoken-command chips, yes/no buttons, customer links.

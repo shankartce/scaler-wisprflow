@@ -115,7 +115,7 @@ test('customer rows say when each customer last paid', () => {
 test('customers view has a search box and a hidden no-match note', () => {
   const html = customersView({ store: demo(), due: [] });
   assert.match(html, /<input id="cust-search" type="search"/);
-  assert.match(html, /<div class="empty-note" id="no-match" hidden>No customer matches<\/div>/);
+  assert.match(html, /<div class="empty-note" id="no-match" hidden>[\s\S]*?<p>No customer matches<\/p><\/div>/);
   assert.equal((html.match(/<a class="row click" href="#" data-open="c\d" data-id="c\d"/g) || []).length, 5);
 });
 
@@ -184,4 +184,13 @@ test('balances are red only when the customer owes money', () => {
   assert.match(detailView({ store, customer: store.customer('c1') }), /<div class="big">₹1,718<\/div><div class="s">balance due<\/div>/);
   assert.match(detailView({ store, customer: settled }), /<div class="big settled">₹0<\/div><div class="s">nothing due<\/div>/);
   assert.match(detailView({ store, customer: ahead }), /<div class="big advance">-₹50<\/div><div class="s">paid in advance<\/div>/);
+});
+
+test('settings shows Install BolKhata when Chrome offers it, iPhone steps on iOS, nothing once installed', () => {
+  const store = demo();
+  assert.match(settingsView(settingsVm(store, { install: 'prompt' })), /<button class="btn" id="s-install">Install BolKhata<\/button>/);
+  assert.match(settingsView(settingsVm(store, { install: 'ios' })), /tap Share, then Add to Home Screen/);
+  for (const state of ['installed', 'unsupported', undefined]) {
+    assert.doesNotMatch(settingsView(settingsVm(store, { install: state })), /id="s-install"|Add to Home Screen/);
+  }
 });
