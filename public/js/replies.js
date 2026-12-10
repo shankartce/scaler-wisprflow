@@ -55,6 +55,11 @@ const T = {
     ta: '{name}, பழைய பாக்கி {amount}, {date} முதல். மொத்த பாக்கி {total}. சரியா?',
     hi: '{name}, पुराना बाकी {amount}, {date} से. कुल बाकी {total}. ठीक है?',
   },
+  futureDate: {
+    en: 'That date is in the future. Say since when it is owed.',
+    ta: 'அந்த தேதி இன்னும் வரவில்லை. பாக்கி எப்போதிலிருந்து என்று சொல்லுங்கள்.',
+    hi: 'वह तारीख अभी आई नहीं है. बताइए बाकी कब से है.',
+  },
   dateDefaulted: {
     en: 'I did not get the date, so I used today.',
     ta: 'தேதி புரியவில்லை, இன்றைய தேதியை வைத்தேன்.',
@@ -189,6 +194,11 @@ const T = {
     en: '{name} has nothing due.',
     ta: '{name} பாக்கி எதுவும் இல்லை.',
     hi: '{name} का कुछ बाकी नहीं.',
+  },
+  notSaved: {
+    en: 'Not saved on this phone: storage is full. Free some space; entries still go to the server when online.',
+    ta: 'இந்த போனில் சேமிக்க முடியவில்லை: இடம் நிரம்பிவிட்டது. இடத்தை காலி செய்யுங்கள்; இணையம் வந்ததும் சர்வரில் சேமிக்கப்படும்.',
+    hi: 'इस फ़ोन पर सेव नहीं हुआ: जगह भर गई है. थोड़ी जगह खाली करें; इंटरनेट आने पर एंट्री सर्वर पर जाएगी.',
   },
 };
 

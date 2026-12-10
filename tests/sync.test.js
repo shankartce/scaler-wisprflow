@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStore } from '../public/js/data.js';
+import { createStore, localBackend } from '../public/js/data.js';
 import { createOutbox, createSync, mergeRecord, supabaseRemote, toRow, fromRow } from '../public/js/sync.js';
 
 const mem = () => { let s = null; return { load: () => s, save: (x) => { s = x; } }; };
@@ -264,4 +264,78 @@ test('an outbox saved by the previous version (plain array) still loads and push
   assert.equal(outbox.size, 1);
   outbox.ack(outbox.peek(1).map((c) => c.seq));
   assert.equal(outbox.size, 0);
+});
+
+test('status.pulledAt is set only after a pull that succeeds', async () => {
+  const { remote, sync } = setup();
+  assert.equal(sync.status.pulledAt, null);
+  remote.fail = true;
+  await sync.pullOnce();
+  assert.equal(sync.status.pulledAt, null, 'a failed pull does not count');
+  remote.fail = false;
+  await sync.pullOnce();
+  assert.ok(sync.status.pulledAt > 0);
+});
+test('syncNow during a running sync waits for it (so a caller sees its pull)', async () => {
+  const { remote, sync } = setup();
+  const since = remote.since.bind(remote);
+  remote.since = async (...a) => { await new Promise((r) => setTimeout(r, 20)); return since(...a); };
+  const first = sync.syncNow();
+  await sync.syncNow();
+  assert.ok(sync.status.pulledAt > 0, 'the second call returned only after the running pull finished');
+  await first;
+});
+test('outbox save failure raises the same persist error', () => {
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = /** @type {any} */ ({
+    getItem: () => null,
+    setItem: () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); },
+  });
+  try {
+    const errors = [];
+    const outbox = createOutbox(localBackend('k', { onError: (err) => errors.push(err) }));
+    assert.doesNotThrow(() => outbox.push({ table: 'entries', record: { id: 'x1' } }));
+    assert.equal(outbox.size, 1, 'the change is still queued in memory');
+    assert.equal(errors.length, 1);
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage; else globalThis.localStorage = prev;
+  }
+});
+
+test('fullPull ignores a saved cursor and pulls from zero', async () => {
+  const store = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  const remote = fakeRemote();
+  const asked = [];
+  const since = remote.since.bind(remote);
+  remote.since = (t, after) => { asked.push([t, after]); return since(t, after); };
+  const cursor = { load: () => '{"entries":999999,"customers":999999}', save: () => {} };
+  const sync = createSync({ store, remote, outbox: createOutbox(mem()), cursor, fullPull: true });
+  await sync.pullOnce();
+  assert.ok(asked.length >= 4);
+  assert.ok(asked.every(([, after]) => after === 0), JSON.stringify(asked));
+});
+
+test('a settings row skipped while local settings wait is applied on a later pull', async () => {
+  const { store, remote, outbox, sync, cursor } = setup();
+  store.setSetting('shopName', 'Local');
+  remote.add('settings', { shopId: 'S1', shopName: 'Remote', updatedAt: 5 });
+  const at = remote.tables.settings[0].syncedAt;
+  await sync.pullOnce();
+  assert.equal(store.state.settings.shopName, 'Local', 'a local edit waiting to be pushed is not overwritten');
+  const saved = JSON.parse(cursor.load() || '{}');
+  assert.ok(!(saved.settings >= at), 'the cursor does not move past the skipped row');
+  outbox.ack(outbox.peek(100).map((c) => c.seq));
+  await sync.pullOnce();
+  assert.equal(store.state.settings.shopName, 'Remote');
+});
+
+test('a trimmed event is still in the outbox', () => {
+  const { store, remote, outbox } = setup();
+  remote.fail = true;
+  const first = store.addEvent({ type: 'command', source: 'typed' });
+  for (let i = 0; i < 599; i++) store.addEvent({ type: 'command', source: 'typed' });
+  assert.equal(store.state.events.length, 500, 'the phone keeps only the newest events');
+  const queued = outbox.peek(1000).filter((c) => c.table === 'events');
+  assert.equal(queued.length, 600);
+  assert.ok(queued.some((c) => c.record.id === first.id), 'a trimmed event is still pushed');
 });

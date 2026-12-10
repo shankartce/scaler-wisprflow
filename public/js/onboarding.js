@@ -48,3 +48,11 @@ export function loadStarterItems(store, list) {
   }
   return { added, skipped };
 }
+
+/**
+ * A pilot phone adds the starter list only after it has pulled from the server once: before that it
+ * cannot see items another phone of the shop already added (they have different ids, so both would sync).
+ */
+export function starterListReady(store, syncStatus) {
+  return store.mode !== 'pilot' || Boolean(syncStatus && syncStatus.pulledAt);
+}

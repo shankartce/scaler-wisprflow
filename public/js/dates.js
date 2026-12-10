@@ -55,8 +55,19 @@ function monthOf(tok) {
     ? MONTHS[k] : null;
 }
 
-/** Parse a spoken or typed date. Returns a ms timestamp (12:00 IST) or null. */
+/** Parse a spoken or typed date. Returns a ms timestamp (12:00 IST) or null (also for a day after today). */
 export function parseSpokenDate(text, now = Date.now()) {
+  const ts = parseAnyDate(text, now);
+  return ts != null && istDate(ts) > istDate(now) ? null : ts;
+}
+
+/** True when the text is a real date, but after today (so parseSpokenDate refused it). */
+export function isFutureDate(text, now = Date.now()) {
+  const ts = parseAnyDate(text, now);
+  return ts != null && istDate(ts) > istDate(now);
+}
+
+function parseAnyDate(text, now) {
   const raw = toLatin(String(text || '')).toLowerCase().trim();
   if (!raw) return null;
 

@@ -2,7 +2,8 @@
 
 This handbook covers the 8-week pilot with 50 Tamil Nadu shops: setting up a shop, the owner's daily use,
 how each pilot target is measured, and the known limits.
-The admin page is at `https://<app>/admin` (staff accounts only).
+The admin page is at `https://<app>/admin` (staff accounts only). Shops that asked to join from the landing page's
+form are listed there under **Pilot sign-ups**, newest first: call them from that list.
 
 ## 1. Shop setup checklist (target: under 30 minutes)
 
@@ -12,7 +13,7 @@ The admin page is at `https://<app>/admin` (staff accounts only).
    Write the code and PIN on the setup card you leave with the owner.
 
 **At the shop (owner's phone)**
-1. The phone needs Android 13 or later with Chrome up to date. Open the app link in Chrome, then use ⋮ → **Install app** (add to home screen).
+1. The phone needs Android 13 or later with Chrome up to date. Open the app link (`…onrender.com/app`) in Chrome and tap **Install BolKhata** in **Settings → App** (or ⋮ → **Install app**). Check that the BolKhata icon is on the home screen, and open the app from it from now on.
 2. **Pair the Bluetooth earpiece** in Android settings. Play any song to check that the button pauses it.
 3. Open BolKhata → **Settings → Shop sign-in** → enter the code and PIN. The app restarts empty, in pilot mode.
 4. Allow the microphone when asked. In Settings, set **Speech recognition** to Tamil (ta-IN), or to en-IN if the owner mixes in a lot of English.
@@ -34,7 +35,7 @@ The admin page is at `https://<app>/admin` (staff accounts only).
 
 ## 2. Daily use (what to teach the owner)
 
-- In the morning: open BolKhata and tap **Start shop day 🎧**. After that, one earpiece press starts listening, and a second press finishes.
+- In the morning: open BolKhata and tap **Start shop day** (the button with the earpiece icon). After that, one earpiece press starts listening, and a second press finishes.
 - Speak the udhaar while packing. BolKhata reads it back. Say **"sari"** to save it, or correct it ("no, milk two").
 - Nothing is saved without "sari". Amounts over ₹3,000 need a second "sari".
 - Mistakes: say "Cancel last entry", then "sari". The entry is voided, never deleted.

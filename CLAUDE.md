@@ -7,30 +7,72 @@ See README.md for the demo script and the edge cases it handles, and docs/pilot-
 **Current direction:** turning the demo into a pilot-ready product for 50 Tamil Nadu shops (an installable web app plus
 Supabase sync, shop code + PIN sign-in, earpiece and Wispr Flow voice modes, an admin page, pilot metrics). The approved design is
 `docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md`. Read it before changing architecture.
+**Next:** the architecture evolution (a modular monolith with ports and adapters, IndexedDB storage, an AI gateway with
+command traces and a Python evaluation pipeline, then AI features), in phases alongside the pilot:
+`docs/superpowers/specs/2026-12-08-architecture-evolution-design.md`. Phases 0-2 must not change any reply or balance.
 Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (shop session: empty per-shop store synced to Supabase).
+**URLs:** the landing page (story, install button, pilot sign-up, en/ta/hi) is at `/`; the ledger app is at `/app`
+(`docs/superpowers/specs/2026-12-09-premium-install-design.md`; hosting stays on Render free, ADR 009).
 
 ## Commands
 - Run: `node server.js` (Node 18+) → http://localhost:3000, or `docker compose up --build`
-- Test all: `npm test` (`node --test tests/*.test.js`)
+- Test all: `npm test` (`node --test tests/*.test.js`). Type check: `npm run typecheck` (`tsc --noEmit` over the
+  JSDoc-typed modules listed in `tsconfig.json`; add every new module there). CI (`.github/workflows/ci.yml`) runs both.
+- Browser smoke (dev only, needs local Chrome; `CHROME_PATH` to override): `npm run smoke -- [dir] [port] [out.json]
+  [shot.png] [--width 412 --height 915]` drives the README script and every screen in headless Chrome. Run it on two
+  checkouts and diff the JSON to prove a UI change kept every reply and balance. It also drives the landing page
+  (en/ta at 360 px, the sign-up form, the first-visit budget of 250 KB per language, the installed-copy redirect),
+  offline reloads of `/app` and `/`, and Chrome's installability check. `--manifest-shots public/screenshots`
+  regenerates the manifest screenshots; `node scripts/make-icons.mjs` regenerates the PNG icons and iOS splash
+  images from `public/icon.svg`.
 - Run one test: `node --test --test-name-pattern="correction" tests/engine.test.js`
-- No build step, bundler, linter or npm dependencies. Keep it that way: the server uses only
-  Node's standard library so `docker compose up` cannot fail on npm.
+- No build step, bundler or runtime npm dependencies. Keep it that way: the server uses only
+  Node's standard library so `docker compose up` cannot fail on npm. Dev-only tools are allowed (from the
+  architecture evolution's Phase 0: `typescript` for `tsc --noEmit --checkJs` over JSDoc types). Python is allowed
+  only in `eval/` (offline evaluation), never in the request path.
 
 ## Architecture
-- `server.js`: routing only (zero npm deps). Static files plus:
+- `server.js`: routing only (zero npm deps). `GET /` → `public/landing.html`, `/app` and `/app/` →
+  `public/index.html` (asset paths are absolute), any other extensionless path → the app. Static files plus:
   - `/api/health`, `/api/parse` (Gemini text parse), `/api/transcribe-parse` (Gemini audio → transcript + parse, 1.5 MB cap)
   - `/api/tts` (voice-note WAV, rate-limited per IP), `/api/config` (Supabase URL + anon key, or `{}`)
   - `/api/login` (shop code + PIN → Supabase session), `/api/admin/shops` (staff only), and `/admin` → `public/admin.html`
+  - `/api/interest` (pilot sign-up: 201, 204 for a filled honeypot, 400 `{field}`, 429 after 5 per IP per 15 min,
+    503 without Supabase). Bodies are never logged.
 
-  Each returns 503 when its env vars are unset. LLM calls time out after 6 s.
-- `server/`: `http.js` (send, readBody, serveStatic), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
+  Every response gets an `x-request-id` header and one JSON access-log line; an oversized body gets 413 on every
+  route; `/api/health` also reports `version`, `uptimeS`, `supabase` and `signIn`.
+  Each returns 503 when its env vars are unset. LLM calls time out after 6 s. `/api/parse` and `/api/transcribe-parse`
+  share a per-IP limit (`LLM_RATE_LIMIT` per 15 min, default 600); a 429 makes the phone fall back to the rules.
+- `server/`: `http.js` (send, readBody, serveStatic, withRequestLog), `limiter.js` (fixed-window rate limiter that
+  prunes expired keys), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
   (Gemini TTS, `pcmToWav`), `supabase.js` (GoTrue + PostgREST over fetch), `auth.js` (PIN → HMAC password with
-  `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete).
+  `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete), `interest.js`
+  (sign-ups, validated with the landing form's own `validateSignup`, written with the service role).
 - `supabase/migrations/001_pilot.sql`: tables (shops, customers, items, entries, events, settings, checkins) with RLS by
   `shop_id` from the JWT `app_metadata`; staff (`app_metadata.role = 'staff'`) see all shops; no delete policies.
+  `002_interest.sql`: the `interest` table (sign-ups), staff read only, no write policies (applied 2026-12-09).
+  Ask before applying any new migration to the live project.
 - `public/js/`: native ES modules loaded directly by the browser (`"type": "module"`), with no transpiling.
-  - `app.js`: UI screens and wiring. `parse()` runs the rule parser, tries `/api/parse`, and keeps
-    whichever result is more confident (rules win ties).
+  - `app.js`: the composition root. It builds the store, sync, API adapter, parser, engine and command runner, owns
+    the voice controls (mic, earpiece, Wispr Flow, read-back) and routes between screens. The layers (ADR 008):
+    - `core/policy.js`: `MIN_CONFIDENCE`, `LARGE_AMOUNT` (re-exported by `engine.js`) and `pickParse`, which keeps
+      the more confident of the rules and Gemini parses. Note: an exact tie at or above 0.7 currently goes to
+      Gemini, although this file used to say "rules win ties".
+    - `core/insights.js`: read-only numbers for the screens: `todayTotals` (credit, collected, due since local
+      midnight), `chaseList` (balance > 0 and no payment for `CHASE_DAYS` = 14 days, or never paid and the first
+      entry that old; highest first, top 3), `lastPaymentTs`, `daysSince`, `withRunningBalance`, `recentCustomers`.
+    - `core/search.js`: `searchCustomers` by name, phone digits or a misheard spelling (the voice matcher);
+      never builds a RegExp from what was typed.
+    - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an
+      injected `fetch`. Voice-pipeline calls resolve to null on any failure. `catalogueFor(state)` is what the LLM sees.
+    - `app/parse.js` (`createHybridParser`) and `app/record-command.js` (`createCommandRunner`: the serial queue,
+      recogniser alternatives and pilot command events): use cases with no DOM.
+    - `ui/dom.js` (`$`, `esc`, `fmtTime`, `langLabel`), `ui/views/{reply,home}.js` (pure views) and
+      `ui/screens/{customers,prices,settings}.js`.
+    - **To add a screen:** create `ui/screens/<name>.js` exporting `<name>View(vm) → html` (pure, every user value
+      through `esc`) and `bind<Name>(root, deps)` (listeners only; state and navigation arrive as `deps`). Add a view
+      test, and add the module to `SHELL` in `sw.js` and to `tsconfig.json`.
   - `engine.js`: the dialogue state machine (`createEngine({ store, parse })` → `engine.handle(text)`
     returns `{ status: 'saved'|'pending'|'info'|'error', text, en, lang, mode, ... }`). **All money
     maths lives here.**
@@ -40,14 +82,30 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     `whatsapp.js` (bill text plus a wa.me link), `speech.js` (Web Speech API push-to-talk and TTS).
   - `data.js`: `createStore({ backend, mode, shopId, deviceId })`. Demo mode seeds 5 customers and 15 items; pilot mode
     starts empty. Entries are append-only (`voidEntry`), and every write fires `onChange` for the sync outbox.
+    Lookups (`get`, `customer`, `item`) and balances are indexed, so change state only through the store's methods.
+    A failed save is never swallowed (`persist`, `onPersist`, `retrySave`; the app shows a banner). Unreadable stored
+    data is backed up and marked `recovered`, and sync then does a full pull. Only the newest `EVENTS_KEPT` (500)
+    events stay on the phone; the outbox still pushes every one.
+    Phone-only settings (`DEVICE_SETTINGS`: language, voice, mic, clip mode) are saved locally and never synced.
   - `sync.js`: outbox (sequence-numbered; refused rows set aside), `mergeRecord` (LWW; entries keep the earliest void),
     `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
   - `serial.js`: one-at-a-time command queue (every voice/typed command goes through it).
   - `session.js` (shop session + refresh), `earpiece.js` (Media Session trigger), `dictation.js` (Wispr Flow
-    auto-submit), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
+    auto-submit; the app puts text in the box only through `setText`, or its poller submits it as dictation), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
     (contacts import, starter items from `public/data/starter-items.json`), `metrics.js` (pilot metrics),
     `admin.js` + `admin-data.js` (staff admin page).
-  - `public/sw.js`: offline app shell (cache-first). Bump `CACHE` and add new modules to `SHELL` when adding files.
+  - `install.js`: `createInstall({ win })` → `state()` (`prompt`|`ios`|`installed`|`unsupported`), `prompt()`,
+    `onChange`; `isStandalone`, `isIOS`. Used by Settings → App and the landing page.
+  - `ui/icons.js` (stroke SVG icons) and `ui/illustrations.js` (`ART` empty-state scenes, `emptyNote`): inline SVG,
+    `aria-hidden`, 25 KB together at most (a test checks).
+  - `landing/`: the landing page's own modules, never loaded by the app. `copy.js` (`COPY` en/ta/hi, `copyFor`,
+    `pickLang`, `applyCopy`: text only through `textContent`), `landing.js` (language switch, install button,
+    session banner, sign-up form), `route.js` (`shouldOpenApp`), `tilt.js` (desktop pointer tilt), `signup.js`
+    (`validateSignup`, `sendSignup`, `messageKey`). `landing.html` ships the English text; every `data-i18n` key
+    must exist in all three languages (a test checks). `landing.css` holds the static page and, at the end, all motion.
+    Self-hosted fonts in `public/fonts/` (Baloo 2 Latin, Baloo Thambi 2 Tamil; OFL).
+  - `public/sw.js`: offline app shell (cache-first, and every same-origin GET is cached as it is fetched). Bump `CACHE`
+    and add new app modules to `SHELL` when adding files; `tests/sw.test.js` fails if an app import is missing.
 - `docs/`: pitch deck (`deck.html` and its PDF), `pilot-handbook.md` (field staff guide and metric definitions),
   `superpowers/` (design, plan, spike and field-test notes). Not part of the app.
 
@@ -73,6 +131,16 @@ Pilot invariants (from the design; apply to all new code):
 - Starter items carry no price (`priceStatus: 'unconfirmed'`) until the owner or staff confirms one.
 - The public demo (demo mode, seeded data) must keep working. Pilot shops start empty.
 
+Landing and install rules:
+- Landing-only assets (`landing.css`, `js/landing/`, `fonts/`) stay out of `SHELL`: the app's install never waits
+  for them, and the runtime cache keeps them after the first visit. The landing page stays under 250 KB per language.
+- All landing motion is CSS (scroll-driven animations) inside `prefers-reduced-motion: no-preference` and
+  `@supports (animation-timeline: view())`; without them the page is the finished still layout. No scroll handlers.
+  Don't put `overflow: hidden` on an ancestor of a `view()` animation (use `clip`): it freezes the timeline.
+- The app gets polish only: no 3D and no new runtime JavaScript beyond icon and illustration strings.
+- An installed copy (`display-mode: standalone` or `navigator.standalone`) that opens `/` goes straight to `/app`.
+- Landing copy states plan facts only (50 shops, Tamil Nadu, 8 weeks, ₹3,000) and quotes the app's real replies.
+
 ## Testing
 - Tests import the browser modules straight from `public/js/` and use an in-memory backend:
   `createStore({ backend: { load: () => null, save: () => {} } })`. They assert exact reply text
@@ -85,7 +153,7 @@ Pilot invariants (from the design; apply to all new code):
 
 ## Env
 Optional: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_TTS_MODEL` (default
-`gemini-3.8-flash-lite-tts`), `GEMINI_TTS_VOICE` (default `Kore`), `PORT` (default 3000).
+`gemini-3.8-flash-lite-tts`), `GEMINI_TTS_VOICE` (default `Kore`), `LLM_RATE_LIMIT` (default 600), `PORT` (default 3000).
 Pilot: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server only, never sent to the browser) and
 `PIN_PEPPER` (never change it mid-pilot: every shop's password depends on it). The app must still start with none of
 them set (demo mode).

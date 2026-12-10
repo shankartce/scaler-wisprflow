@@ -2,6 +2,7 @@
 // and the metrics CSV export. No DOM or network here, so they are unit-tested.
 
 import { parseSpokenDate } from './dates.js';
+import { esc } from './ui/dom.js';
 
 const LANGS = ['ta', 'hi', 'en'];
 const HEADER = /^\s*name\s*,/i;
@@ -36,7 +37,7 @@ export function parseCustomerCsv(text, { shopId, now = Date.now(), uuid = () => 
       if (!(opening > 0)) return fail('opening must be a number above 0');
       if (!dateRaw) return fail('oldest_date is needed with an opening balance');
       ts = /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateRaw) ? parseSpokenDate(dateRaw, now) : null;
-      if (ts == null) return fail('oldest_date must be a real date as DD/MM/YYYY');
+      if (ts == null) return fail('oldest_date must be a past date as DD/MM/YYYY');
     }
     const c = { id: uuid(), shopId, name, honorific: honorific.toLowerCase(), phone, lang, updatedAt: now };
     customers.push(c);
@@ -50,6 +51,41 @@ export function parseCustomerCsv(text, { shopId, now = Date.now(), uuid = () => 
     }
   });
   return { customers, entries, errors };
+}
+
+/**
+ * Send a parsed CSV batch: customers, then their opening entries. Rows carry fixed UUIDs and are
+ * upserted, so re-sending the same batch after a failure never duplicates anything.
+ * post(table, rows) throws on failure. Returns { ok, failedAt: 'customers'|'entries'|null, error }.
+ */
+export async function importBatch(batch, post) {
+  for (const table of ['customers', 'entries']) {
+    const rows = batch[table] || [];
+    if (!rows.length) continue;
+    try { await post(table, rows); } catch (err) {
+      return { ok: false, failedAt: table, error: String(err && err.message || err) };
+    }
+  }
+  return { ok: true, failedAt: null, error: null };
+}
+
+/**
+ * One unsaved CSV batch per shop, kept in storage (localStorage) so Retry re-sends the same ids even
+ * after a reload. start() refuses a second batch while one is pending: a re-paste would mint new ids
+ * and duplicate every customer (the schema has no unique phone).
+ */
+export function importGate(storage, shopId) {
+  const key = `bolkhata.import.${shopId}`;
+  const read = () => { try { return JSON.parse(storage.getItem(key) || 'null'); } catch { return null; } };
+  return {
+    get pending() { return read(); },
+    start(batch) {
+      if (read()) throw new Error('An earlier import is not fully saved: retry or discard it first.');
+      storage.setItem(key, JSON.stringify(batch));
+    },
+    finish() { storage.removeItem(key); },
+    discard() { storage.removeItem(key); },
+  };
 }
 
 /** Words for Wispr Flow's dictionary: customer display names, then item names and aliases. */
@@ -86,4 +122,19 @@ export function metricsCsv(rows) {
     lines.push(vals.map(cell).join(','));
   }
   return lines.join('\n');
+}
+
+/**
+ * The "Pilot sign-ups" table for the admin page, rows already newest first. Every field goes through esc.
+ * rows is null when the interest table could not be read (migration 002 not applied yet).
+ * @param {Array<{ created_at: string, shop_name: string, area: string|null, phone: string, lang: string, role: string, note: string|null }>|null} rows
+ */
+export function interestTable(rows) {
+  if (!rows) return '<p class="note">Sign-ups could not be read. Has migration 002 (interest table) been applied?</p>';
+  if (!rows.length) return '<p class="note">No sign-ups yet.</p>';
+  return `<table class="grid"><tr><th>Date</th><th>Shop</th><th>Area</th><th>Phone</th><th>Lang</th><th>Role</th><th>Note</th></tr>${rows.map((r) => {
+    const tel = String(r.phone || '').replace(/\D/g, '');
+    return `<tr><td>${esc(String(r.created_at || '').slice(0, 10))}</td><td>${esc(r.shop_name)}</td><td>${esc(r.area || '')}</td>
+      <td><a href="tel:${tel}">${esc(r.phone)}</a></td><td>${esc(r.lang)}</td><td>${esc(r.role)}</td><td>${esc(r.note || '')}</td></tr>`;
+  }).join('')}</table>`;
 }

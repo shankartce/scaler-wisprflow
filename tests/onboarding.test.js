@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createStore } from '../public/js/data.js';
-import { importContacts, loadStarterItems } from '../public/js/onboarding.js';
+import { importContacts, loadStarterItems, starterListReady } from '../public/js/onboarding.js';
 
 const pilot = () => createStore({ backend: { load: () => null, save: () => {} }, mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
 const starter = JSON.parse(readFileSync(new URL('../public/data/starter-items.json', import.meta.url), 'utf8'));
@@ -45,4 +45,13 @@ test('loadStarterItems adds unconfirmed items with price null and skips existing
   assert.equal(unconfirmed.length, starter.length - 1);
   assert.ok(unconfirmed.every((i) => i.price === null));
   assert.equal(store.state.items.find((i) => i.name === 'Ponni rice').price, 60);
+});
+
+test('starterListReady: demo always; a pilot phone only after its first successful pull', () => {
+  const demo = createStore({ backend: { load: () => null, save: () => {} } });
+  assert.equal(starterListReady(demo, null), true);
+  const pilot = createStore({ backend: { load: () => null, save: () => {} }, mode: 'pilot', shopId: 'S1' });
+  assert.equal(starterListReady(pilot, null), false, 'no sync yet');
+  assert.equal(starterListReady(pilot, { pulledAt: null }), false, 'never pulled: another phone may have added the list');
+  assert.equal(starterListReady(pilot, { pulledAt: 123 }), true);
 });

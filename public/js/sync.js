@@ -34,6 +34,7 @@ export function toRow(table, rec) {
 /** Database row → local record (camelCase, nulls dropped except voidedAt). */
 export function fromRow(table, row) {
   if (table === 'settings') return { shopId: row.shop_id, updatedAt: row.updated_at, ...(row.data || {}) };
+  /** @type {Record<string, any>} */
   const rec = {};
   for (const [k, v] of Object.entries(row)) {
     const key = camel(k);
@@ -118,10 +119,13 @@ const isAuthError = (err) => err && (err.status === 401 || err.status === 403);
 /** A 4xx that will fail the same way on every retry (bad row, too large), not a network or auth problem. */
 const isRowError = (err) => err && err.status >= 400 && err.status < 500 && ![401, 403, 408, 429].includes(err.status);
 
-export function createSync({ store, remote, outbox, cursor, batch = 100, onStatus = () => {} }) {
+/**
+ * `fullPull`: ignore the saved pull cursor and pull everything (after the local ledger was found unreadable).
+ */
+export function createSync({ store, remote, outbox, cursor, batch = 100, fullPull = false, onStatus = /** @type {(status: object) => void} */ (() => {}) }) {
   let marks = {};
-  try { marks = JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
-  const status = { pending: outbox.size, lastError: null, lastSyncAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
+  try { marks = fullPull ? {} : JSON.parse(cursor.load() || '{}'); } catch { marks = {}; }
+  const status = { pending: outbox.size, lastError: null, lastSyncAt: null, pulledAt: null, running: false, authExpired: false, rejected: outbox.rejected.length };
   const emit = () => { status.pending = outbox.size; status.rejected = outbox.rejected.length; onStatus({ ...status }); };
   const fail = (err) => {
     status.lastError = String(err && err.message || err);
@@ -176,11 +180,16 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
       for (const t of PULL_TABLES) {
         const rows = await remote.since(t, marks[t] || 0);
         for (const r of rows) {
-          marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
           if (t === 'settings') {
-            if (!outbox.has('settings')) { store.applyRemote('settings', r); applied++; }
+            // A local settings change is waiting to be pushed: skip this row without moving the cursor
+            // past it, so it is applied by a later pull instead of being lost.
+            if (outbox.has('settings')) continue;
+            store.applyRemote('settings', r);
+            applied++;
+            marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
             continue;
           }
+          marks[t] = Math.max(marks[t] || 0, r.syncedAt || 0);
           const local = (store.state[t] || []).find((x) => x.id === r.id);
           store.applyRemote(t, mergeRecord(t, local, r));
           applied++;
@@ -189,6 +198,7 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
       }
       status.lastError = null;
       status.authExpired = false;
+      status.pulledAt = Date.now();
     } catch (err) {
       status.lastError = String(err && err.message || err);
       if (isAuthError(err)) status.authExpired = true;
@@ -197,8 +207,14 @@ export function createSync({ store, remote, outbox, cursor, batch = 100, onStatu
     return applied;
   }
 
-  async function syncNow() {
-    if (status.running) return { pushed: 0, pulled: 0 };
+  let inFlight = null;
+  /** Push then pull. A call during a running sync joins it instead of returning early. */
+  function syncNow() {
+    if (!inFlight) inFlight = runSync().finally(() => { inFlight = null; });
+    return inFlight;
+  }
+
+  async function runSync() {
     status.running = true;
     try {
       let pushed = 0;
@@ -236,6 +252,7 @@ export function supabaseRemote({ url, anonKey, getToken, fetch = globalThis.fetc
     ...extra,
   });
   const httpError = async (what, res) => {
+    /** @type {Error & { status?: number }} */
     const err = new Error(`${what}: HTTP ${res.status} ${await res.text().catch(() => '')}`.trim());
     err.status = res.status;
     return err;

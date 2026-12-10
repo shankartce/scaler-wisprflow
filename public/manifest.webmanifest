@@ -1,10 +1,28 @@
 {
-  "name": "BolKhata",
+  "id": "/app",
+  "name": "BolKhata – Voice Udhaar Book",
   "short_name": "BolKhata",
-  "description": "Voice-first udhaar (credit) book for kirana shops",
-  "start_url": "/",
+  "description": "Voice-first udhaar (credit) book for kirana shops: speak the entry in Tamil, Hindi or English, hear it read back, and say sari to save.",
+  "lang": "en-IN",
+  "start_url": "/app",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#f7f5ef",
   "theme_color": "#1c8160",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "New entry", "short_name": "Entry", "url": "/app#home", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Customers", "short_name": "Customers", "url": "/app#customers", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ],
+  "screenshots": [
+    { "src": "/screenshots/home.png", "sizes": "824x1830", "type": "image/png", "form_factor": "narrow", "label": "Speak an udhaar entry and hear it read back" },
+    { "src": "/screenshots/customers.png", "sizes": "824x1830", "type": "image/png", "form_factor": "narrow", "label": "Find any customer and see what they owe" }
+  ]
 }

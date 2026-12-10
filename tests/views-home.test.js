@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createStore } from '../public/js/data.js';
+import { esc, langLabel, LANG_NAME } from '../public/js/ui/dom.js';
+import { replyCard } from '../public/js/ui/views/reply.js';
+import { homeView, entryRow, setupCard, TRY } from '../public/js/ui/views/home.js';
+
+const mem = () => ({ load: () => null, save: () => {} });
+const demo = () => createStore({ backend: mem() });
+const EVIL = '<img src=x onerror=alert(1)>';
+const homeVm = (store, extra = {}) => ({
+  store, reply: null, transcript: '', contactsSupported: false, speechSupported: true, ttsSupported: true,
+  earpiece: { supported: false, armed: false }, ...extra,
+});
+
+test('esc escapes the five HTML characters', () => {
+  assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
+  assert.equal(esc(null), '');
+  assert.equal(langLabel('ta-IN'), 'Tamil');
+  assert.equal(LANG_NAME.hi, 'Hindi');
+});
+
+test('reply card: ready state, pending draft with yes/no/cancel, and total', () => {
+  assert.match(replyCard(null), /Ready/);
+  const html = replyCard({
+    status: 'pending', text: 'Lakshmi akka, 2 kilo Ponni rice, ₹120. Total due ₹1,838. Correct?', en: 'x', lang: 'en',
+    draft: { kind: 'credit', customer: 'Lakshmi akka', total: 120, balanceAfter: 1838,
+      lines: [{ qty: 2, unit: 'kg', name: 'Ponni rice', price: 60, amount: 120 }] },
+  });
+  assert.match(html, /data-say="yes"/);
+  assert.match(html, /data-say="no"/);
+  assert.match(html, /data-say="cancel"/);
+  assert.match(html, /₹120/);
+  assert.match(html, /₹1,838/);
+  assert.match(html, /Waiting for confirmation/);
+});
+
+test('reply card escapes user values', () => {
+  const html = replyCard({ status: 'error', text: EVIL, en: EVIL, lang: 'ta', editable: EVIL, chips: [{ to: EVIL }] });
+  assert.match(html, /&lt;img/);
+  assert.doesNotMatch(html, /<img src=x/);
+});
+
+test("home view shows today's credit, total due and the recent entries", () => {
+  const store = demo();
+  store.addEntry({ customerId: 'c3', type: 'credit', items: [{ qty: 1, unit: 'packet', name: 'Aavin milk', price: 27, amount: 27 }], amount: 27 });
+  const html = homeView(homeVm(store));
+  assert.match(html, /id="total-due">₹8,485</); // 1718+950+1240+2450+2100 + 27
+  assert.match(html, /id="today-credit">₹27</);
+  assert.match(html, /<input id="typein" type="text"/);
+  assert.match(html, /Ravi anna/);
+  assert.equal((html.match(/class="chip" data-say=/g) || []).length, TRY.length);
+  assert.doesNotMatch(html, /This browser has no speech recognition/);
+  assert.match(homeView(homeVm(demo(), { speechSupported: false })), /This browser has no speech recognition/);
+});
+
+test('home view shows the earpiece button only when supported, armed state included', () => {
+  const store = demo();
+  assert.doesNotMatch(homeView(homeVm(store)), /id="shopday"/);
+  assert.match(homeView(homeVm(store, { earpiece: { supported: true, armed: false } })), /Start shop day/);
+  assert.match(homeView(homeVm(store, { earpiece: { supported: true, armed: true } })), /Earpiece ready/);
+});
+
+test('setup card shows only for a pilot shop that has not finished setup', () => {
+  assert.equal(setupCard({ store: demo(), contactsSupported: true }), '');
+  const pilot = createStore({ backend: mem(), mode: 'pilot' });
+  assert.match(setupCard({ store: pilot, contactsSupported: true }), /Pick customers from contacts/);
+  assert.doesNotMatch(setupCard({ store: pilot, contactsSupported: false }), /contacts/);
+  pilot.setSetting('onboarded', true);
+  assert.equal(setupCard({ store: pilot, contactsSupported: true }), '');
+});
+
+test('entry row escapes user values', () => {
+  const store = createStore({ backend: mem(), mode: 'pilot' });
+  const c = store.addCustomer({ name: '<b>x</b>' });
+  const e = store.addEntry({ customerId: c.id, type: 'credit', items: [{ qty: 1, unit: 'kg', name: EVIL, price: 1, amount: 1 }], amount: 1 });
+  const html = entryRow(store, e);
+  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /<b>x<\/b>|<img src=x/);
+});
+
+// ------------------------------------------------------------------ counter flow (Task 2)
+
+test('saved card offers Undo; undo-done and pending cards do not', () => {
+  const entry = { id: 'x', customerId: 'c1', type: 'credit', amount: 147 };
+  const saved = replyCard({ status: 'saved', text: 'Saved. Lakshmi akka total due ₹1,865.', lang: 'en', entry });
+  assert.match(saved, /<button class="btn secondary undo" data-say="Cancel last entry">/);
+  const undone = replyCard({ status: 'saved', text: 'Deleted. Lakshmi akka total due ₹1,718.', lang: 'en' });
+  assert.doesNotMatch(undone, /class="btn secondary undo"/);
+  assert.doesNotMatch(replyCard({ status: 'pending', text: 'Correct?', lang: 'en' }), /class="btn secondary undo"/);
+});
+
+test("pending card's yes/no/cancel sit in .actions.confirm", () => {
+  const html = replyCard({ status: 'pending', text: 'Correct?', lang: 'en' });
+  assert.match(html, /<div class="actions confirm"><button class="btn" data-say="yes">/);
+});
+
+test('home shows recent-customer chips only after an entry, newest first', () => {
+  const store = demo();
+  assert.doesNotMatch(homeView(homeVm(store)), /data-prefill/);
+  store.addEntry({ customerId: 'c3', type: 'credit', amount: 27, ts: Date.now() - 1000 });
+  store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
+  const html = homeView(homeVm(store));
+  const chips = [...html.matchAll(/data-prefill="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(chips, ['Lakshmi akka ', 'Ravi anna ']);
+});
+
+test('examples are open in the demo and folded for a pilot shop with 10 entries', () => {
+  assert.match(homeView(homeVm(demo())), /<details class="try" open>/);
+  const pilot = createStore({ backend: mem(), mode: 'pilot' });
+  const c = pilot.addCustomer({ name: 'Selvam' });
+  for (let i = 0; i < 9; i++) pilot.addEntry({ customerId: c.id, type: 'credit', amount: 10 });
+  assert.match(homeView(homeVm(pilot)), /<details class="try" open>/);
+  pilot.addEntry({ customerId: c.id, type: 'credit', amount: 10 });
+  const folded = homeView(homeVm(pilot));
+  assert.match(folded, /<details class="try">/);
+  assert.equal((folded.match(/class="chip" data-say=/g) || []).length, TRY.length);
+});
+
+test('recent-customer chips escape the name', () => {
+  const store = createStore({ backend: mem(), mode: 'pilot' });
+  const c = store.addCustomer({ name: '<b>x</b>' });
+  store.addEntry({ customerId: c.id, type: 'credit', amount: 1 });
+  const html = homeView(homeVm(store));
+  assert.match(html, /data-prefill="&lt;b&gt;x&lt;\/b&gt; "/);
+  assert.doesNotMatch(html, /<b>x<\/b>/);
+});
+
+// ------------------------------------------------------------------ day summary (Task 4)
+
+test('home shows credit, collected and total due for today', () => {
+  const store = demo();
+  store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
+  const html = homeView(homeVm(store));
+  assert.match(html, /id="today-credit">₹147</);
+  assert.match(html, /id="today-collected">₹0</);
+  assert.match(html, /id="total-due">₹8,605</);
+});
+
+test('chase card lists Selvi akka then Ravi anna on the seed and links to each', () => {
+  const html = homeView(homeVm(demo()));
+  assert.match(html, /<section class="chase"/);
+  const opens = [...html.matchAll(/<section class="chase"[\s\S]*?<\/section>/g)][0][0];
+  const order = [...opens.matchAll(/data-open="(c\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ['c4', 'c3']);
+  assert.match(opens, /Selvi akka<\/div>\s*<div class="days">not paid for 20 days<\/div><\/div><div class="amt credit">₹2,450</);
+});
+
+test('chase card is left out when nobody is overdue', () => {
+  const store = demo();
+  for (const c of ['c3', 'c4']) store.addEntry({ customerId: c, type: 'payment', amount: 1 });
+  assert.doesNotMatch(homeView(homeVm(store)), /class="chase"/);
+});
+
+// ------------------------------------------------------------------ keyboard reach (deferred minor)
+
+test('tappable rows on Home are links a keyboard can reach', () => {
+  const store = demo();
+  const e = store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
+  assert.match(entryRow(store, e), /^<a class="row click" href="#" data-open="c1">[\s\S]*<\/a>$/);
+  const html = homeView(homeVm(store));
+  assert.match(html, /<section class="chase"[^>]*><h2>Chase today<\/h2>\s*<a class="row click" href="#" data-open="c4">/);
+  assert.doesNotMatch(html, /<div class="row click"/);
+});
+
+test('tabFromHash opens the tab a shortcut names and ignores anything else', async () => {
+  const { tabFromHash } = await import('../public/js/ui/dom.js');
+  assert.equal(tabFromHash('#customers'), 'customers');
+  assert.equal(tabFromHash('#home'), 'home');
+  assert.equal(tabFromHash(''), null);
+  assert.equal(tabFromHash('#admin'), null);
+  assert.equal(tabFromHash('#<img>'), null);
+});

@@ -155,3 +155,33 @@ test('typed text survives a re-render and still waits for Enter', (t) => {
   key(fresh, 'Enter', 13);
   assert.deepEqual(calls, [{ text: 'Ravi 5', source: 'typed' }]);
 });
+
+test('text the app puts in the box (a customer chip) is not dictation; dictation after it submits the whole line', (t) => {
+  t.after(() => mock.timers.reset());
+  const { input, calls, w } = setup({ pollMs: 250 });
+  w.setText('Lakshmi akka ');
+  assert.equal(input.value, 'Lakshmi akka ');
+  mock.timers.tick(3000);
+  assert.equal(calls.length, 0, 'the poller does not mistake the chip text for dictation');
+  assert.deepEqual(w.snapshot(), { value: 'Lakshmi akka ', dictated: false, pending: false });
+  input.value = 'Lakshmi akka two kilo rice'; // Wispr Flow appends without events
+  mock.timers.tick(250);
+  mock.timers.tick(700);
+  assert.deepEqual(calls, [{ text: 'Lakshmi akka two kilo rice', source: 'wispr' }]);
+});
+
+test('setText cancels a pending auto-submit and typed text after it still waits for Enter', (t) => {
+  t.after(() => mock.timers.reset());
+  const { input, calls, w } = setup({ pollMs: 250 });
+  type(input, 'Ravi');
+  w.setText('Selvi akka ');
+  mock.timers.tick(2000);
+  assert.equal(calls.length, 0);
+  key(input, 'Unidentified', 229);
+  mock.timers.tick(10);
+  type(input, 'Selvi akka 200');
+  mock.timers.tick(2000);
+  assert.equal(calls.length, 0);
+  key(input, 'Enter', 13);
+  assert.deepEqual(calls, [{ text: 'Selvi akka 200', source: 'typed' }]);
+});

@@ -5,6 +5,9 @@ const STORE_KEY = 'bolkhata.v1';
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** Events kept on the phone (the newest). Every event still goes to the server through the outbox. */
+export const EVENTS_KEPT = 500;
+
 export function seedData(now = Date.now()) {
   const customers = [
     { id: 'c1', name: 'Lakshmi', honorific: 'akka', phone: '9876501001', lang: 'ta' },
@@ -33,6 +36,7 @@ export function seedData(now = Date.now()) {
   ];
 
   // Opening balances are stored as ledger entries so every rupee is traceable.
+  /** @type {Array<[string, number, number]>} */
   const opening = [
     ['c1', 1718, 12], ['c2', 950, 9], ['c3', 1240, 15], ['c4', 2450, 20], ['c5', 2100, 11],
   ];
@@ -81,10 +85,15 @@ export function normaliseState(raw) {
     voidedAt: e.voidedAt ?? null,
     updatedAt: e.updatedAt ?? e.ts ?? 0,
   }));
-  s.events = s.events || [];
+  s.events = (s.events || []).slice(-EVENTS_KEPT);
   s.settings = s.settings || {};
   return s;
 }
+
+/** Settings that belong to one phone (its mic, language, voice), not the shop: kept local, never synced. */
+export const DEVICE_SETTINGS = ['recogLang', 'autoListen', 'speak', 'clipMode', 'autoOpenWa', 'largeText'];
+const isDeviceSetting = (k) => DEVICE_SETTINGS.includes(k);
+const sharedSettings = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !isDeviceSetting(k)));
 
 const uuid = () => globalThis.crypto.randomUUID();
 
@@ -93,14 +102,25 @@ function memoryBackend() {
   return { load: () => saved, save: (s) => { saved = s; } };
 }
 
-/** localStorage-backed persistence. The key defaults to the demo key; pilot shops pass their own. */
-export function localBackend(key = STORE_KEY) {
+/**
+ * localStorage-backed persistence. The key defaults to the demo key; pilot shops pass their own.
+ * `save` never throws (callers run inside change listeners): it returns false and calls `onError`
+ * when the write fails, for example when storage is full.
+ * @param {string} [key]
+ * @param {{ onError?: (err: any) => void }} [opts]
+ */
+export function localBackend(key = STORE_KEY, { onError = () => {} } = {}) {
   return {
     load: () => {
       try { return localStorage.getItem(key); } catch { return null; }
     },
+    /** Keep unreadable stored text under its own key, so nothing overwrites it. */
+    backup: (raw) => {
+      try { localStorage.setItem(`${key}.corrupt.${Date.now()}`, raw); } catch (err) { onError(err); }
+    },
+    /** @param {string} s */
     save: (s) => {
-      try { localStorage.setItem(key, s); } catch { /* private mode: keep in memory */ }
+      try { localStorage.setItem(key, s); return true; } catch (err) { onError(err); return false; }
     },
   };
 }
@@ -115,16 +135,41 @@ export function createStore(opts = {}) {
     (typeof localStorage !== 'undefined' ? localBackend() : memoryBackend());
   const listeners = new Set();
   const changeListeners = new Set();
+  const persistListeners = new Set();
+  /** Whether the last write reached this phone's storage. A failed write keeps the state in memory. */
+  let persist = { ok: true, error: null };
   let state;
-  try {
-    const raw = backend.load();
-    state = raw ? JSON.parse(raw) : null;
-  } catch { state = null; }
+  let raw = null;
+  try { raw = backend.load(); } catch { raw = null; }
+  try { state = raw ? JSON.parse(raw) : null; } catch { state = null; }
+  // Stored text that can't be read is kept (backup) before anything is written over it; sync then
+  // pulls everything back from the server (`recovered` → a full pull).
+  const recovered = Boolean(raw) && (!state || !state.customers);
+  if (recovered && typeof backend.backup === 'function') {
+    try { backend.backup(raw); } catch { /* keep going: the app must still open */ }
+  }
   if (!state || !state.customers) state = mode === 'pilot' ? emptyData() : seedData(opts.now);
   state = normaliseState(state);
 
+  /** Write the whole state. Returns false (and raises `persist`) when the backend refuses it. */
+  const write = () => {
+    let ok;
+    let error = null;
+    try {
+      ok = backend.save(JSON.stringify(state)) !== false; // backends that return nothing count as success
+      if (!ok) error = 'not saved';
+    } catch (err) {
+      ok = false;
+      error = (err && err.message) || String(err);
+    }
+    if (ok !== persist.ok || error !== persist.error) {
+      persist = { ok, error };
+      persistListeners.forEach((fn) => fn({ ...persist }));
+    }
+    return ok;
+  };
   const save = () => {
-    backend.save(JSON.stringify(state));
+    write();
     listeners.forEach((fn) => fn(state));
   };
   /** Persist and announce a local write so the sync outbox can pick it up. */
@@ -135,25 +180,62 @@ export function createStore(opts = {}) {
   const stamp = () => Date.now();
   const meta = () => ({ shopId, updatedAt: stamp() });
 
+  // In-memory indexes, kept in step with every write below (state is only changed through the store):
+  // records by id per table, each customer's entries in ledger order, and a per-customer balance cache.
+  // A balance is summed from that customer's entries in ledger order, so it equals a full scan exactly.
+  const INDEXED = ['customers', 'items', 'entries'];
+  /** @type {Record<string, Map<string, any>>} */
+  let byId = {};
+  /** @type {Map<string, any[]>} */
+  let byCustomer = new Map();
+  /** @type {Map<string, number>} */
+  const balances = new Map();
+  const indexEntry = (e) => {
+    if (!byCustomer.has(e.customerId)) byCustomer.set(e.customerId, []);
+    byCustomer.get(e.customerId).push(e);
+    balances.delete(e.customerId);
+  };
+  const rebuild = () => {
+    byId = Object.fromEntries(INDEXED.map((t) => [t, new Map(state[t].map((r) => [r.id, r]))]));
+    byCustomer = new Map();
+    balances.clear();
+    state.entries.forEach(indexEntry);
+  };
+  rebuild();
+
   const store = {
     get state() { return state; },
     get mode() { return mode; },
     get shopId() { return shopId; },
     get deviceId() { return deviceId; },
+    /** True when stored data existed but could not be read (it was backed up, and this store started fresh). */
+    get recovered() { return recovered; },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     onChange(fn) { changeListeners.add(fn); return () => changeListeners.delete(fn); },
+    /** `{ ok, error }` of the last write to this phone's storage. */
+    get persist() { return { ...persist }; },
+    onPersist(fn) { persistListeners.add(fn); return () => persistListeners.delete(fn); },
+    /** Try the write again now (after a quota error). Returns whether it was saved. */
+    retrySave() { return write(); },
 
-    customer(id) { return state.customers.find((c) => c.id === id); },
-    item(id) { return state.items.find((i) => i.id === id); },
+    /** O(1) lookup of a customer, item or entry by id. */
+    get(table, id) { return byId[table] ? byId[table].get(id) : undefined; },
+    customer(id) { return byId.customers.get(id); },
+    item(id) { return byId.items.get(id); },
 
     displayName(c) {
       return c.honorific ? `${c.name} ${c.honorific}` : c.name;
     },
 
     balance(customerId) {
-      return state.entries
-        .filter((e) => e.customerId === customerId && live(e))
-        .reduce((sum, e) => sum + (e.type === 'payment' ? -e.amount : e.amount), 0);
+      let b = balances.get(customerId);
+      if (b === undefined) {
+        b = (byCustomer.get(customerId) || [])
+          .filter(live)
+          .reduce((sum, e) => sum + (e.type === 'payment' ? -e.amount : e.amount), 0);
+        balances.set(customerId, b);
+      }
+      return b;
     },
 
     customersByDue() {
@@ -163,8 +245,8 @@ export function createStore(opts = {}) {
     },
 
     entriesFor(customerId) {
-      return state.entries
-        .filter((e) => e.customerId === customerId && live(e))
+      return (byCustomer.get(customerId) || [])
+        .filter(live)
         .sort((a, b) => b.ts - a.ts);
     },
 
@@ -205,22 +287,24 @@ export function createStore(opts = {}) {
         deviceId, recordedBy: deviceId, voidedAt: null, ...meta(),
       };
       state.entries.push(entry);
+      byId.entries.set(entry.id, entry);
+      indexEntry(entry);
       changed('entries', entry);
       return entry;
     },
 
     /** Entries are append-only: cancelling marks them void instead of deleting them. */
     voidEntry(id, reason) {
-      const e = state.entries.find((x) => x.id === id);
+      const e = byId.entries.get(id);
       if (!e) return null;
-      if (!e.voidedAt) { e.voidedAt = stamp(); e.voidReason = reason; }
+      if (!e.voidedAt) { e.voidedAt = stamp(); e.voidReason = reason; balances.delete(e.customerId); }
       e.updatedAt = stamp();
       changed('entries', e);
       return e;
     },
 
     setEntryOutcome(id, outcome) {
-      const e = state.entries.find((x) => x.id === id);
+      const e = byId.entries.get(id);
       if (!e) return null;
       e.outcome = outcome;
       e.updatedAt = stamp();
@@ -231,6 +315,7 @@ export function createStore(opts = {}) {
     addCustomer({ name, honorific = '', phone = '', lang = 'ta' }) {
       const c = { id: uuid(), name, honorific, phone, lang, ...meta() };
       state.customers.push(c);
+      byId.customers.set(c.id, c);
       changed('customers', c);
       return c;
     },
@@ -250,6 +335,7 @@ export function createStore(opts = {}) {
         ...meta(),
       };
       state.items.push(it);
+      byId.items.set(it.id, it);
       changed('items', it);
       return it;
     },
@@ -269,26 +355,29 @@ export function createStore(opts = {}) {
       const it = store.item(id);
       if (!it) return;
       state.items = state.items.filter((i) => i.id !== id);
+      byId.items.delete(id);
       changed('items', { ...it, deletedAt: stamp(), updatedAt: stamp() });
     },
 
     addEvent({ type, source = null, ts }) {
       const ev = { id: uuid(), type, source, ts: ts || Date.now(), deviceId, ...meta() };
       state.events.push(ev);
+      if (state.events.length > EVENTS_KEPT) state.events.splice(0, state.events.length - EVENTS_KEPT);
       changed('events', ev);
       return ev;
     },
 
     setSetting(key, value) {
       state.settings[key] = value;
-      changed('settings', { ...state.settings, shopId, updatedAt: stamp() });
+      if (isDeviceSetting(key)) { save(); return; }
+      changed('settings', { ...sharedSettings(state.settings), shopId, updatedAt: stamp() });
     },
 
     /** Apply a record pulled from the server. Does not fire onChange (it must not be pushed back). */
     applyRemote(table, record) {
       if (table === 'settings') {
         const { shopId: _s, updatedAt: _u, ...rest } = record;
-        state.settings = { ...state.settings, ...rest };
+        state.settings = { ...state.settings, ...sharedSettings(rest) }; // old rows may still hold phone-only keys
         save();
         return;
       }
@@ -296,21 +385,36 @@ export function createStore(opts = {}) {
       if (!Array.isArray(list)) return;
       if (table === 'items' && record.deletedAt) {
         state.items = list.filter((x) => x.id !== record.id);
+        byId.items.delete(record.id);
         save();
         return;
       }
-      const idx = list.findIndex((x) => x.id === record.id);
-      if (idx >= 0) list[idx] = { ...list[idx], ...record };
-      else list.push(table === 'entries' ? { voidedAt: null, ...record } : record);
+      const index = byId[table];
+      const existing = index ? index.get(record.id) : list.find((x) => x.id === record.id);
+      if (existing) {
+        const before = existing.customerId;
+        Object.assign(existing, record); // the same record object, so every index keeps pointing at it
+        if (table === 'entries') {
+          if (existing.customerId !== before) rebuild();
+          else balances.delete(existing.customerId);
+        }
+      } else {
+        const rec = table === 'entries' ? { voidedAt: null, ...record } : record;
+        list.push(rec);
+        if (index) index.set(rec.id, rec);
+        if (table === 'entries') indexEntry(rec);
+      }
       save();
     },
 
     reset() {
       state = normaliseState(mode === 'pilot' ? emptyData() : seedData(opts.now));
+      rebuild();
       save();
     },
 
     exportJSON() { return JSON.stringify(state, null, 2); },
   };
+  if (recovered) write(); // the main key holds readable data again
   return store;
 }

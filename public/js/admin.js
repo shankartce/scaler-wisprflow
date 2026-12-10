@@ -5,12 +5,12 @@
 import { toRow, fromRow } from './sync.js';
 import { refreshIfNeeded } from './session.js';
 import { computeMetrics } from './metrics.js';
-import { parseCustomerCsv, wisprDictionary, metricsCsv } from './admin-data.js';
+import { parseCustomerCsv, importBatch, importGate, wisprDictionary, metricsCsv, interestTable } from './admin-data.js';
 import { istDate } from './dates.js';
+import { esc } from './ui/dom.js';
 
 const KEY = 'bolkhata.staff';
 const $ = (sel) => document.querySelector(sel);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
 const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 
@@ -71,6 +71,8 @@ async function load() {
     })),
     customers: customers.map((r) => fromRow('customers', r)),
     items: items.map((r) => fromRow('items', r)),
+    // Read on its own: until migration 002 is applied the table is missing, and that must not break the page.
+    interest: await api('interest?select=*&order=created_at.desc&limit=500').catch(() => null),
   };
 }
 
@@ -125,6 +127,8 @@ function renderShops(msg = '') {
     <h2>Shops (${data.shops.length})</h2>
     <table class="grid"><tr><th>Code</th><th>Name</th><th class="r">Entries 7d</th><th class="r">First time</th><th class="r">Active days</th><th class="r">Overdue 30d+</th></tr>${rows || '<tr><td colspan="6">No shops yet</td></tr>'}</table>
     <div class="actions"><button class="btn secondary" id="export">Export metrics CSV</button><button class="btn secondary" id="reload">Refresh</button><button class="btn secondary" id="logout">Sign out</button></div>
+    <h2>Pilot sign-ups${data.interest ? ` (${data.interest.length})` : ''}</h2>
+    ${interestTable(data.interest)}
     <h2>Create shop</h2>
     <form id="create" class="list" style="padding:14px" autocomplete="off">
       <div class="field"><label for="c-code">Shop code (3–12 letters/digits)</label><input id="c-code" required></div>
@@ -182,8 +186,32 @@ function balance(shopId, customerId) {
     .reduce((s, e) => s + (e.type === 'payment' ? -e.amount : e.amount), 0);
 }
 
+// A CSV batch that was not fully saved is kept (fixed UUIDs, importGate) so Retry re-sends the same rows.
+// While one is pending, a new import is refused: a re-paste would mint new ids and duplicate customers.
+const postRows = (table, rows) => api(`${table}?on_conflict=id`, {
+  method: 'POST', body: rows.map((x) => toRow(table, x)), prefer: 'resolution=merge-duplicates,return=minimal',
+});
+
+async function sendImport(shop, batch, { retry = false } = {}) {
+  const gate = importGate(localStorage, shop.id);
+  try { if (!retry) gate.start(batch); } catch (err) {
+    renderShop(shop, 'customers', err.message);
+    return;
+  }
+  document.querySelectorAll('#csv-go, #csv-retry, #csv-discard').forEach((b) => { b.disabled = true; });
+  const r = await importBatch(batch, postRows);
+  if (!r.ok) {
+    const what = r.failedAt === 'entries' ? 'Customers were saved but their old dues were not' : 'Nothing was saved';
+    renderShop(shop, 'customers', `${what}: ${r.error}`); // shows Retry / Discard; import stays off
+    return;
+  }
+  gate.finish();
+  await refresh(`Imported ${batch.customers.length} customer(s) and ${batch.entries.length} opening balance(s).`);
+}
+
 function customersTab(shop) {
   const cs = forShop(data.customers, shop.id);
+  const pending = importGate(localStorage, shop.id).pending;
   return {
     html: `<table class="grid"><tr><th>Customer</th><th>Phone</th><th>Lang</th><th class="r">Balance</th></tr>
       ${cs.map((c) => `<tr><td>${esc(c.name)} ${esc(c.honorific || '')}</td><td>${esc(c.phone || '')}</td><td>${esc(c.lang || '')}</td><td class="r">${inr(balance(shop.id, c.id))}</td></tr>`).join('') || '<tr><td colspan="4">No customers yet</td></tr>'}</table>
@@ -191,9 +219,16 @@ function customersTab(shop) {
       <p class="note">One customer per line: <code>name,honorific,phone,lang,opening,oldest_date</code> — e.g.
         <code>Lakshmi,akka,9876501001,ta,1700,12/11/2026</code>. The date is when the oldest unpaid purchase was.</p>
       <textarea class="csv" id="csv" spellcheck="false"></textarea>
-      <div id="csv-out" class="note"></div>
-      <div class="actions"><button class="btn" id="csv-go">Check and import</button></div>`,
+      <div id="csv-out" class="note">${pending ? `<span class="err">An earlier import of ${pending.customers.length} customer(s) was not fully saved.</span><br>
+        <button class="btn" id="csv-retry">Retry saving</button> <button class="btn secondary" id="csv-discard">Discard it</button>` : ''}</div>
+      <div class="actions"><button class="btn" id="csv-go" ${pending ? 'disabled' : ''}>Check and import</button></div>`,
     bind() {
+      $('#csv-retry')?.addEventListener('click', () => sendImport(shop, pending, { retry: true }));
+      $('#csv-discard')?.addEventListener('click', () => {
+        if (!confirm('Discard the unsaved import? Customers already saved stay; their old dues must be entered again.')) return;
+        importGate(localStorage, shop.id).discard();
+        refresh('Discarded. The customer list is reloaded, so a new paste is checked against what was saved.'); // fresh phones for the duplicate check
+      });
       $('#csv-go').addEventListener('click', async () => {
         const r = parseCustomerCsv($('#csv').value, { shopId: shop.id, existing: cs });
         const out = $('#csv-out');
@@ -202,12 +237,7 @@ function customersTab(shop) {
           return;
         }
         if (!r.customers.length) { out.textContent = 'Nothing to import.'; return; }
-        try {
-          await api('customers?on_conflict=id', { method: 'POST', body: r.customers.map((c) => toRow('customers', c)), prefer: 'resolution=merge-duplicates,return=minimal' });
-          if (r.entries.length) await api('entries?on_conflict=id', { method: 'POST', body: r.entries.map((e) => toRow('entries', e)), prefer: 'resolution=merge-duplicates,return=minimal' });
-          await refresh();
-          renderShop(shop, 'customers', `Imported ${r.customers.length} customer(s) and ${r.entries.length} opening balance(s).`);
-        } catch (err) { out.innerHTML = `<span class="err">${esc(err.message)}</span>`; }
+        await sendImport(shop, r);
       });
     },
   };

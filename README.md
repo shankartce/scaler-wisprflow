@@ -7,7 +7,8 @@ weighing rice, eyes are on the customer. BolKhata lets the owner **say** the ent
 Tamil / Hindi / English ("Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"), hears it
 read back with the new total, and saves only after a spoken "sari" / "haan" / "ok".
 
-**Live demo:** https://bolkhata-u3w6.onrender.com (free tier: the first load can take ~50 s while it wakes up)
+**Live demo:** https://bolkhata-u3w6.onrender.com/app, with the story and pilot sign-up at
+https://bolkhata-u3w6.onrender.com (free tier: the first load can take ~50 s while it wakes up)
 
 ## Run it (one command)
 
@@ -15,8 +16,9 @@ read back with the new total, and saves only after a spoken "sari" / "haan" / "o
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. No keys, no `.env` and no database are needed. All data lives in the
-browser's localStorage, and the app starts with 5 demo customers and 15 priced items.
+Open **http://localhost:3000/app** for the ledger (http://localhost:3000 is the landing page). No keys, no `.env`
+and no database are needed. All data lives in the browser's localStorage, and the app starts with 5 demo customers
+and 15 priced items.
 
 Without Docker: `node server.js` (Node 18+, zero npm dependencies). Tests: `npm test`.
 
@@ -36,6 +38,17 @@ Copy `.env.example` to `.env`, or run `GEMINI_API_KEY=... docker compose up`. If
 (more than 6 s), errors or runs out of quota, the app silently falls back to the rule parser.
 **The LLM never does price maths**: it only returns `{intent, customer, items:[{name, qty, unit}], amount, confidence}`,
 and all totals are calculated in code from the shop's own price list.
+
+## Install it on a phone
+
+BolKhata is an installable web app (no Play Store). It opens full screen from its own icon and works offline once
+it has loaded.
+
+- **Android (Chrome):** open the landing page or `/app` and tap **Install BolKhata** (also in **Settings → App**),
+  or use Chrome's ⋮ menu → **Install app**. Long-press the icon for the **New entry** and **Customers** shortcuts.
+- **iPhone (Safari):** tap **Share**, then **Add to Home Screen**. The app shows the same steps.
+
+An installed copy always opens the ledger, even one installed before the landing page moved the app to `/app`.
 
 ## The seven voice commands (demo script)
 
@@ -59,6 +72,14 @@ Edge cases that are handled:
 - **Units**: a quantity without a unit uses the item's default unit, and grams, ml and dozens are converted.
 - **Numbers in three languages**: rendu / do / two, arai / aadha / half, dedh, saade teen, ainooru, hazaar…
 - **Native script**: Chrome's ta-IN / hi-IN recognisers return Tamil / Devanagari text, which is transliterated before parsing.
+
+On screen:
+
+- **Undo**: a saved entry's card has an Undo button. It reads the entry back first ("Delete Lakshmi akka ₹147 credit? Correct?"), so it still needs a Yes.
+- **Recent customers**: chips under the mic put "Lakshmi akka " in the command box; type or dictate the rest.
+- **Today**: credit given, money collected and the total due, then **Chase today**: up to three customers with a balance who have not paid for 14 days or more. Tapping one opens their page; reminders are still sent only by a tap.
+- **Customers**: search by name, phone digits or a misheard spelling ("lechumi"). Each row says when the customer last paid, and a customer's page shows the balance after every entry.
+- **Large text**: Settings → Voice → Large text, for this phone only.
 
 ## How it works
 

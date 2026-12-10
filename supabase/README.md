@@ -3,6 +3,9 @@
 - Project ref: `qqsllhdymtgqluvhvnlz`, URL `https://qqsllhdymtgqluvhvnlz.supabase.co`
 - Schema: [`migrations/001_pilot.sql`](migrations/001_pilot.sql), applied 2026-12-08 as migration `001_pilot`.
   Changes go in a new numbered file (`002_….sql`), never by editing an applied one.
+- [`migrations/002_interest.sql`](migrations/002_interest.sql): pilot sign-ups from the landing page (`interest`
+  table; the server writes with the service role, staff read), applied 2026-12-09 as migration `002_interest`.
+  Checked after applying: RLS on, one staff-only select policy, and an insert as `anon` is refused.
 
 ## What the schema guarantees
 - **One boundary: `shop_id`.** A shop user (JWT `app_metadata.shop_id`) reads and writes only its own rows. Staff

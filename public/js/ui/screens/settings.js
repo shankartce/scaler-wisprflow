@@ -1,0 +1,134 @@
+// Settings screen: recognition language, voice, shop name, AI parser status, shop sign-in (or the pilot
+// shop's setup and sync), and data export/reset. The view is pure (vm → html); bindSettings attaches the
+// same listeners as before, scoped to `root`, with sign-in, sync and reset supplied by app.js.
+
+import { esc, langLabel } from '../dom.js';
+
+export const LOGIN_ERRORS = {
+  'wrong-pin': 'Wrong shop code or PIN.',
+  locked: 'Too many tries. Wait 15 minutes and try again.',
+  'not-a-shop': 'This account is not a shop account.',
+  'bad-request': 'Shop code is 3–12 letters or digits; PIN is 4 digits.',
+  offline: 'No internet. Sign-in needs a connection once.',
+  unavailable: 'Shop sign-in is not available on this server yet.',
+};
+
+/** @param {{ store: any, pendingSync: number, contactsSupported: boolean }} vm */
+export function shopCard({ store, pendingSync, contactsSupported }) {
+  if (store.mode === 'pilot') {
+    const pending = pendingSync;
+    return `<h2>Setup</h2><div class="list" style="padding:14px">
+      <div class="actions">${contactsSupported ? '<button class="btn secondary" id="setup-contacts">Pick customers from contacts</button>' : ''}
+      <button class="btn secondary" id="setup-items">Add starter item list</button></div><p class="note" id="setup-msg"></p></div>
+      <h2>Shop</h2><div class="list" style="padding:14px">
+      <p class="note">Signed in as a pilot shop. ${pending ? `${pending} change(s) waiting to sync.` : 'Everything is synced.'}</p>
+      <div class="actions"><button class="btn secondary" id="s-sync">Sync now</button><button class="btn secondary" id="s-logout">Sign out</button></div></div>`;
+  }
+  return `<h2>Shop sign-in</h2>
+    <form id="s-login" class="list" style="padding:14px" autocomplete="off">
+      <p class="note">Pilot shops: sign in with the shop code and PIN from your BolKhata field staff.</p>
+      <div class="field"><label for="s-code">Shop code</label><input id="s-code" autocapitalize="none" required></div>
+      <div class="field"><label for="s-pin">PIN</label><input id="s-pin" type="password" inputmode="numeric" maxlength="4" required></div>
+      <p class="note" id="s-login-msg"></p>
+      <button class="btn" type="submit">Sign in</button>
+    </form>`;
+}
+
+/** "Install BolKhata" (Chrome offers it), the iPhone steps, or nothing (installed, or no way to install). */
+export function installCard(install) {
+  if (install === 'prompt') {
+    return `<h2>App</h2><div class="list" style="padding:14px">
+      <p class="note">Put BolKhata on the home screen: it opens like an app and works with no signal.</p>
+      <div class="actions"><button class="btn" id="s-install">Install BolKhata</button></div></div>`;
+  }
+  if (install === 'ios') {
+    return `<h2>App</h2><div class="list" style="padding:14px">
+      <p class="note">To put BolKhata on the home screen: tap Share, then Add to Home Screen.</p></div>`;
+  }
+  return '';
+}
+
+/**
+ * @param {{ store: any, llm: { on: boolean, model: string|null }, voices: { ta: boolean, hi: boolean },
+ *   speechSupported: boolean, contactsSupported: boolean, pendingSync: number,
+ *   install?: 'prompt'|'ios'|'installed'|'unsupported' }} vm
+ */
+export function settingsView({ store, llm, voices, speechSupported, contactsSupported, pendingSync, install }) {
+  const st = store.state.settings;
+  return `
+    ${installCard(install)}
+    <h2>Recognition language</h2>
+    <div class="list" style="padding:14px">
+      <div class="field"><label for="s-lang">Speech recognition</label>
+        <select id="s-lang">${['en-IN', 'ta-IN', 'hi-IN'].map((l) => `<option value="${l}" ${st.recogLang === l ? 'selected' : ''}>${langLabel(l)} (${l})</option>`).join('')}</select></div>
+      <p class="note">en-IN handles mixed Tanglish/Hinglish best. ta-IN and hi-IN return native script, which BolKhata transliterates before parsing.</p>
+    </div>
+    <h2>Voice</h2>
+    <div class="list">
+      <label class="toggle">Speak replies aloud <input type="checkbox" id="s-speak" ${st.speak !== false ? 'checked' : ''}></label>
+      <label class="toggle">Listen for "sari / no" after a question <input type="checkbox" id="s-auto" ${st.autoListen ? 'checked' : ''}></label>
+      <label class="toggle">Open WhatsApp automatically for reminders <input type="checkbox" id="s-wa" ${st.autoOpenWa ? 'checked' : ''}></label>
+      <label class="toggle">Large text (this phone only) <input type="checkbox" id="s-large" ${st.largeText ? 'checked' : ''}></label>
+    </div>
+    <p class="note">Voices on this device: Tamil ${voices.ta ? '✓' : '✗ (English fallback)'} · Hindi ${voices.hi ? '✓' : '✗ (English fallback)'} · Mic ${speechSupported ? '✓' : '✗'}</p>
+    <h2>Shop</h2>
+    <div class="list" style="padding:14px"><div class="field"><label for="s-shop">Shop name on WhatsApp bills</label><input id="s-shop" value="${esc(st.shopName || '')}"></div></div>
+    <h2>AI parser</h2>
+    <div class="list" style="padding:14px">
+      <p class="note" id="llm-status">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (works offline from the AI, no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
+    </div>
+    ${shopCard({ store, pendingSync, contactsSupported })}
+    <h2>Data</h2>
+    <div class="list" style="padding:14px">
+      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the BolKhata server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
+      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
+    </div>`;
+}
+
+/**
+ * @param {ParentNode} root
+ * @param {{ store: any, bindSetup: () => void, signIn: (code: string, pin: string) => Promise<void>,
+ *   syncNow: () => Promise<void>, pendingSync: () => number, signOut: () => void, resetDemo: () => void,
+ *   rerender: () => void, confirm: (message: string) => boolean, applyLook?: () => void,
+ *   installApp?: () => Promise<unknown> }} deps
+ */
+export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {}, installApp = async () => null }) {
+  const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
+  bindSetup();
+  $('#s-install')?.addEventListener('click', async () => { await installApp(); rerender(); });
+  $('#s-login')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#s-login-msg');
+    msg.textContent = 'Signing in…';
+    try {
+      await signIn($('#s-code').value.trim().toLowerCase(), $('#s-pin').value.trim());
+    } catch (err) {
+      msg.textContent = LOGIN_ERRORS[err.message] || 'Sign-in failed.';
+    }
+  });
+  $('#s-sync')?.addEventListener('click', async () => { await syncNow(); rerender(); });
+  $('#s-logout')?.addEventListener('click', () => {
+    const pending = pendingSync();
+    if (!confirm(pending ? `${pending} change(s) have not synced yet. They stay on this phone and sync after you sign in again. Sign out?` : 'Sign out of this shop?')) return;
+    signOut();
+  });
+  $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
+  $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
+  $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
+  $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
+  $('#s-large').addEventListener('change', (e) => { store.setSetting('largeText', e.target.checked); applyLook(); });
+  $('#s-shop').addEventListener('change', (e) => store.setSetting('shopName', e.target.value.trim()));
+  $('#s-export').addEventListener('click', () => {
+    const blob = new Blob([store.exportJSON()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `bolkhata-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  });
+  $('#s-reset')?.addEventListener('click', () => {
+    if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
+    resetDemo();
+    applyLook(); // the reset clears phone-only look settings such as Large text
+    rerender();
+  });
+}

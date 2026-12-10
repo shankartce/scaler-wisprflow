@@ -309,6 +309,42 @@ test('opening balance: unclear date re-asks once, then uses today with a warning
   assert.equal(store.lastEntry().outcome, 'corrected', 're-asking counts as not first time');
 });
 
+test('opening balance: a future date gets a "that date is in the future" reply, never a hang', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  const before = store.balance('c1');
+  await engine.handle('Lakshmi akka old balance 1700');
+  let r = await engine.handle('20 December 2099');
+  assert.equal(r.status, 'pending');
+  assert.equal(engine.mode, 'askOpeningDate');
+  assert.match(r.en, /in the future/);
+  await engine.handle('12 November');
+  r = await engine.handle('20 December 2099');
+  assert.equal(r.status, 'pending', 'in the confirm step too');
+  assert.equal(engine.mode, 'confirm');
+  assert.match(r.en, /in the future/);
+  r = await engine.handle('sari');
+  assert.equal(r.status, 'saved');
+  assert.equal(new Date(store.lastEntry().ts + 330 * 60000).toISOString().slice(5, 10), '11-12');
+  assert.equal(store.balance('c1'), before + 1700);
+});
+
+test('opening balance confirm: items said by mistake do not crash, the draft stays', async () => {
+  const { createStore: mk } = await import('../public/js/data.js');
+  const { createEngine: eng } = await import('../public/js/engine.js');
+  const store = mk({ backend: { load: () => null, save: () => {} } });
+  const engine = eng({ store });
+  await engine.handle('Lakshmi akka old balance 1700');
+  await engine.handle('12 November');
+  const r = await engine.handle('two kilo rice');
+  assert.equal(r.status, 'pending');
+  assert.equal(engine.mode, 'confirm');
+  assert.equal((await engine.handle('sari')).status, 'saved');
+  assert.equal(store.lastEntry().amount, 1700);
+});
+
 test('opening balance over ₹3000 needs the second confirmation', async () => {
   const { createStore: mk } = await import('../public/js/data.js');
   const { createEngine: eng } = await import('../public/js/engine.js');

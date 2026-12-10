@@ -1,5 +1,6 @@
 // Small HTTP helpers shared by the server routes (Node standard library only).
 import { readFile, stat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 
 const TYPES = {
@@ -20,13 +21,45 @@ export function send(res, status, body, headers = {}) {
   res.end(payload);
 }
 
+/**
+ * Read a request body up to `limit` bytes. A larger body rejects with an Error whose `status` is 413.
+ * The rest of the body is drained (not destroyed), so the client still receives the 413 response.
+ * @param {import('node:http').IncomingMessage} req
+ * @param {number} [limit]
+ * @returns {Promise<string>}
+ */
 export function readBody(req, limit = 100_000) {
   return new Promise((ok, fail) => {
-    let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > limit) { fail(new Error('too large')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => ok(Buffer.concat(chunks).toString('utf8')));
+    let size = 0; let over = false; const chunks = [];
+    const tooLarge = () => { over = true; chunks.length = 0; fail(Object.assign(new Error('too large'), { status: 413 })); };
+    if (Number(req.headers && req.headers['content-length']) > limit) tooLarge();
+    req.on('data', (c) => {
+      if (over) return;
+      size += c.length;
+      if (size > limit) tooLarge(); else chunks.push(c);
+    });
+    req.on('end', () => { if (!over) ok(Buffer.concat(chunks).toString('utf8')); });
     req.on('error', fail);
   });
+}
+
+/**
+ * Wrap a request handler: every response gets an `x-request-id` header (the caller's, if well formed) and
+ * one JSON access-log line when it finishes. Bodies, headers and IPs are never logged.
+ */
+export function withRequestLog(handler, { log = (line) => console.log(line), now = Date.now } = {}) {
+  return (req, res) => {
+    const start = now();
+    const given = String(req.headers['x-request-id'] || '');
+    const id = /^[\w-]{8,64}$/.test(given) ? given : randomUUID();
+    res.setHeader('x-request-id', id);
+    res.on('finish', () => {
+      let path = '';
+      try { path = new URL(req.url, 'http://localhost').pathname; } catch { path = '?'; }
+      log(JSON.stringify({ t: new Date().toISOString(), id, method: req.method, path, status: res.statusCode, ms: now() - start }));
+    });
+    return handler(req, res);
+  };
 }
 
 export async function serveStatic(req, res, pathname, ROOT) {

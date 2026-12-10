@@ -18,19 +18,8 @@ export function validShopCredentials(code, pin) {
   return CODE_RE.test(String(code ?? '')) && PIN_RE.test(String(pin ?? ''));
 }
 
-/** Fixed-window attempt counter per key (shop code). hit() returns false once the key is over the limit. */
-export function createLimiter({ max = 5, windowMs = 15 * 60 * 1000, now = Date.now } = {}) {
-  const hits = new Map();
-  return {
-    hit(key) {
-      const t = now();
-      const rec = hits.get(key);
-      if (!rec || t - rec.start > windowMs) { hits.set(key, { start: t, count: 1 }); return true; }
-      rec.count++;
-      return rec.count <= max;
-    },
-  };
-}
+// The limiter lives in ./limiter.js (shared by every route); re-exported so existing imports keep working.
+export { createLimiter } from './limiter.js';
 
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;

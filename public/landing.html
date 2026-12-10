@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // Installed copies open the ledger, never this page (same rule as /js/landing/route.js).
+    if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) location.replace('/app');
+  </script>
+  <meta name="theme-color" content="#0f2a22">
+  <meta name="description" content="BolKhata: a credit book for kirana shops that you talk to, in Tamil, Hindi or English. It reads every entry back and saves it only when you say sari.">
+  <title>BolKhata – Speak the udhaar. Hear it back.</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="BolKhata">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="/icons/splash-750x1334.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icons/splash-1170x2532.png">
+  <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="/icons/splash-1290x2796.png">
+  <link rel="preload" href="/fonts/baloo2-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/landing.css">
+  <script type="module" src="/js/landing/landing.js"></script>
+</head>
+<body class="landing">
+  <header class="masthead">
+    <a class="wordmark" href="/" aria-label="BolKhata home">
+      <svg viewBox="9 5 46 54" width="26" height="30" aria-hidden="true"><rect x="13" y="9" width="38" height="46" rx="4" fill="#f7f5ef"/><path d="M13 20h38M13 28h38M13 36h38M13 44h38" stroke="#22306b" stroke-opacity=".16" stroke-width="1.2"/><path d="M20 9v46" stroke="#c0392b" stroke-width="1.6"/><path d="M25 17h17M25 24.5h17M26 17h4c8.5 0 8.5 15 0 15h-5l14 15" fill="none" stroke="#22306b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="24" y="50" width="20" height="3" rx="1.5" fill="#d9a441"/></svg><span>BolKhata</span>
+    </a>
+    <div class="langs" role="group" aria-label="Language" data-i18n-aria="langGroup">
+      <button type="button" data-lang="en" aria-pressed="true">English</button>
+      <button type="button" data-lang="ta" aria-pressed="false" lang="ta">தமிழ்</button>
+      <button type="button" data-lang="hi" aria-pressed="false" lang="hi">हिंदी</button>
+    </div>
+    <a class="nav-demo" href="/app" data-i18n="navDemo">Try the demo</a>
+  </header>
+
+  <p class="session-banner" id="session-banner" hidden>
+    <span data-i18n="bannerText">You are signed in to your shop.</span> <a href="/app" data-i18n="bannerLink">Continue to your shop</a>
+  </p>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="scene" aria-hidden="true"><svg viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMax slice" focusable="false">
+  <defs>
+    <radialGradient id="glow"><stop offset="0" stop-color="#d9a441" stop-opacity=".55"/><stop offset="1" stop-color="#d9a441" stop-opacity="0"/></radialGradient>
+    <symbol id="jar" viewBox="0 0 40 62" width="40" height="62"><rect x="8" y="0" width="24" height="9" rx="2" fill="#5d4c22"/><rect x="2" y="9" width="36" height="53" rx="9" fill="currentColor"/><rect x="8" y="18" width="5" height="30" rx="2.5" fill="#fff" opacity=".07"/></symbol>
+    <symbol id="pk" viewBox="0 0 30 50" width="30" height="50"><path d="M2 6l4-6h18l4 6v44H2z" fill="currentColor"/><rect x="6" y="18" width="18" height="12" rx="2" fill="#fff" opacity=".08"/></symbol>
+  </defs>
+  <g class="far" color="#24493c">
+    <rect x="770" y="200" width="670" height="10" fill="#2f5a4b"/><rect x="770" y="370" width="670" height="10" fill="#2f5a4b"/><rect x="770" y="540" width="670" height="10" fill="#2f5a4b"/>
+    <rect x="770" y="120" width="8" height="440" fill="#2f5a4b"/>
+    <use href="#jar" x="790" y="138"/><use href="#jar" x="837" y="138"/><use href="#jar" x="887" y="138"/><use href="#jar" x="938" y="138" class="lit"/><use href="#pk" x="990" y="150" class="lit"/><use href="#jar" x="1027" y="138"/><use href="#jar" x="1074" y="138"/><use href="#jar" x="1121" y="138"/><use href="#jar" x="1175" y="138"/><use href="#jar" x="1229" y="138"/><use href="#pk" x="1279" y="150" class="lit"/><use href="#pk" x="1314" y="150"/><use href="#jar" x="1349" y="138"/><use href="#pk" x="1396" y="150"/><use href="#jar" x="790" y="308"/><use href="#pk" x="838" y="320"/><use href="#jar" x="873" y="308"/><use href="#pk" x="925" y="320" class="lit"/><use href="#jar" x="960" y="308" class="lit"/><use href="#jar" x="1006" y="308"/><use href="#pk" x="1057" y="320"/><use href="#jar" x="1094" y="308"/><use href="#jar" x="1147" y="308"/><use href="#jar" x="1195" y="308"/><use href="#jar" x="1242" y="308"/><use href="#pk" x="1295" y="320"/><use href="#pk" x="1334" y="320"/><use href="#jar" x="1371" y="308"/><use href="#jar" x="790" y="478"/><use href="#pk" x="841" y="490" class="lit"/><use href="#jar" x="881" y="478"/><use href="#jar" x="932" y="478" class="lit"/><use href="#jar" x="986" y="478"/><use href="#jar" x="1037" y="478" class="lit"/><use href="#pk" x="1089" y="490" class="lit"/><use href="#jar" x="1123" y="478"/><use href="#pk" x="1175" y="490"/><use href="#pk" x="1210" y="490" class="lit"/><use href="#jar" x="1244" y="478" class="lit"/><use href="#pk" x="1294" y="490"/><use href="#jar" x="1329" y="478" class="lit"/><use href="#jar" x="1377" y="478" class="lit"/>
+  </g>
+  <g class="near">
+    <circle cx="905" cy="150" r="260" fill="url(#glow)"/>
+    <path d="M905 0v122" stroke="#0a1f19" stroke-width="2"/>
+    <path d="M893 122h24l-4 10h-16z" fill="#0a1f19"/>
+    <circle cx="905" cy="146" r="15" fill="#f6dc9c"/>
+  </g>
+  <g class="front">
+    <rect x="0" y="852" width="1440" height="48" fill="#2b2015"/>
+    <rect x="0" y="852" width="1440" height="6" fill="#5a4126"/>
+    <g fill="#b8892b">
+      <path d="M1268 852l10-22h44l10 22z"/>
+      <rect x="1296" y="700" width="8" height="130"/>
+      <rect x="1226" y="696" width="148" height="7" rx="3.5"/>
+      <circle cx="1300" cy="694" r="9"/>
+      <path d="M1232 703l-22 62M1232 703l22 62M1368 703l-22 62M1368 703l22 62" stroke="#b8892b" stroke-width="1.6"/>
+      <path d="M1200 765h64a32 12 0 0 1-64 0zM1336 765h64a32 12 0 0 1-64 0z"/>
+    </g>
+  </g>
+</svg></div>
+      <div class="hero-copy">
+        <h1 id="hero-title" data-i18n="heroTitle">Speak the udhaar. Hear it back.</h1>
+        <p class="lead" data-i18n="heroLead">BolKhata is a credit book for kirana shops that you talk to, in Tamil, Hindi or English. It reads every entry back and saves it only when you say sari.</p>
+        <div class="cta">
+          <a class="btn primary" href="/app" data-i18n="ctaDemo">Try the demo</a>
+          <button class="btn ghost" type="button" id="install" hidden data-i18n="ctaInstall">Install BolKhata</button>
+        </div>
+        <p class="install-ios" id="install-ios" hidden data-i18n="installIos">On iPhone: tap Share, then Add to Home Screen.</p>
+        <p class="note" data-i18n="heroNote">The demo needs no sign-up. It runs on your phone with sample customers.</p>
+      </div>
+      <div class="stage" aria-hidden="true">
+        <div class="counter">
+        <div class="book">
+          <div class="page">
+            <p class="hand">Lakshmi akka</p>
+            <p class="hand">Ponni rice 2 kg · Aavin milk 1</p>
+            <p class="hand sum">₹147</p>
+          </div>
+          <div class="cover"><div class="front"><span>கணக்கு</span></div><div class="inside"></div></div>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <span class="stamp">Saved</span>
+            <p>Saved. Lakshmi akka total due ₹1,865.</p>
+          </div>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="problem" aria-labelledby="problem-title">
+      <h2 id="problem-title" data-i18n="problemTitle">The notebook on the counter works, until the day it doesn't.</h2>
+      <div class="ledger">
+        <article><h3 data-i18n="problem1T">Pages smudge and go missing</h3><p data-i18n="problem1">One notebook holds months of credit. A wet page or a torn corner, and nobody can prove what is owed.</p></article>
+        <article><h3 data-i18n="problem2T">Totals by hand, at the busiest hour</h3><p data-i18n="problem2">Adding up one customer's dues while three more wait at the counter is where mistakes creep in.</p></article>
+        <article><h3 data-i18n="problem3T">Asking for money is awkward</h3><p data-i18n="problem3">Reminding a regular customer feels rude, so dues quietly grow.</p></article>
+      </div>
+    </section>
+
+    <section class="how" aria-labelledby="how-title">
+      <h2 id="how-title" data-i18n="howTitle">Three steps, while you pack the bag</h2>
+      <div class="how-grid">
+        <ol class="steps">
+          <li><h3 data-i18n="step1T">Speak</h3><p data-i18n="step1">Press the earpiece button or the mic and say the entry the way you always would.</p></li>
+          <li><h3 data-i18n="step2T">Hear it back</h3><p data-i18n="step2">BolKhata reads the entry and the new total aloud.</p></li>
+          <li><h3 data-i18n="step3T">Say sari</h3><p data-i18n="step3">Only then is it written in the book. Say no to fix it.</p></li>
+        </ol>
+        <div class="talk">
+          <p class="bubble owner" data-i18n="sayOwner1">Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar</p>
+          <p class="bubble app" data-i18n="sayApp1">Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?</p>
+          <p class="bubble owner" data-i18n="sayOwner2">Sari</p>
+          <p class="bubble app saved" data-i18n="sayApp2">Saved. Lakshmi akka total due ₹1,865.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="safety" aria-labelledby="safety-title">
+      <h2 id="safety-title" data-i18n="safetyTitle">Built so the book never changes behind your back</h2>
+      <div class="slips">
+        <article class="slip"><h3 data-i18n="safe1T">Nothing is saved until you say sari</h3><p data-i18n="safe1">Every entry is read back first. Silence or a no means nothing is written.</p></article>
+        <article class="slip"><h3 data-i18n="safe2T">Big entries are asked twice</h3><p data-i18n="safe2">Anything above ₹3,000 needs a second sari.</p></article>
+        <article class="slip"><h3 data-i18n="safe3T">Works with no signal</h3><p data-i18n="safe3">Entries are saved on the phone first and sync when the network comes back.</p></article>
+        <article class="slip"><h3 data-i18n="safe4T">Reminders go only when you tap</h3><p data-i18n="safe4">BolKhata prepares the WhatsApp bill. You decide whether to send it; nothing goes out on its own.</p></article>
+      </div>
+    </section>
+
+    <section class="langs-section" aria-labelledby="langs-title">
+      <h2 id="langs-title" data-i18n="langsTitle">Speak the way your shop speaks</h2>
+      <p class="lead" data-i18n="langsLead">Tamil, Hindi, English, or all three in one sentence. Names, numbers and units are understood in each.</p>
+      <div class="examples">
+        <figure><figcaption data-i18n="exTaLabel">Tamil</figcaption>
+          <blockquote>Ravi 500 kuduthaan</blockquote><p lang="ta">Ravi anna ₹500 கொடுத்தார். பாக்கி ₹740. சரியா?</p></figure>
+        <figure><figcaption data-i18n="exHiLabel">Hindi</figcaption>
+          <blockquote>Fatima didi ko do kilo atta udhaar</blockquote><p lang="hi">Fatima didi, 2 kilo Atta, ₹110. कुल बाकी ₹2,210. ठीक है?</p></figure>
+        <figure><figcaption data-i18n="exEnLabel">English</figcaption>
+          <blockquote>Who owes more than two thousand?</blockquote><p>2 customers owe more than ₹2,000: Selvi akka ₹2,450, Fatima didi ₹2,100.</p></figure>
+      </div>
+    </section>
+
+    <section class="pilot" aria-labelledby="pilot-title">
+      <div class="board"><h2 id="pilot-title" data-i18n="pilotTitle">The pilot: 50 shops in Tamil Nadu, 8 weeks</h2></div>
+      <p class="lead" data-i18n="pilotLead">Field staff set up each shop in under half an hour: customers from the phone's contacts, a starter list of items, and old dues entered once.</p>
+      <ul class="facts">
+        <li data-i18n="pilot1">Runs on an Android phone with Chrome. A Bluetooth earpiece is optional.</li>
+        <li data-i18n="pilot2">Each shop's book belongs to that shop alone, and is backed up whenever the phone is online.</li>
+        <li data-i18n="pilot3">Mistakes are crossed out, never erased: every entry keeps its history.</li>
+      </ul>
+    </section>
+
+    <section class="join" id="join" aria-labelledby="join-title">
+      <div class="join-copy">
+        <h2 id="join-title" data-i18n="joinTitle">Join the pilot</h2>
+        <p class="lead" data-i18n="joinLead">Run a kirana shop in Tamil Nadu, or know one that should try BolKhata? Leave a number and our field team will call.</p>
+      </div>
+      <form class="signup" id="signup" novalidate>
+        <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <label for="f-shop" data-i18n="formShop">Shop name</label>
+        <input id="f-shop" name="shopName" type="text" required minlength="2" maxlength="80" autocomplete="organization">
+        <label for="f-area" data-i18n="formArea">Area or town (optional)</label>
+        <input id="f-area" name="area" type="text" maxlength="80" autocomplete="address-level2">
+        <label for="f-phone" data-i18n="formPhone">Mobile number</label>
+        <input id="f-phone" name="phone" type="tel" inputmode="tel" required maxlength="16" autocomplete="tel">
+        <label for="f-role" data-i18n="formRole">You are</label>
+        <select id="f-role" name="role">
+          <option value="owner" data-i18n="roleOwner">The shop owner</option>
+          <option value="staff" data-i18n="roleStaff">Someone who works at the shop</option>
+          <option value="other" data-i18n="roleOther">Someone who knows the shop</option>
+        </select>
+        <label for="f-note" data-i18n="formNote">Anything we should know (optional)</label>
+        <textarea id="f-note" name="note" rows="3" maxlength="300"></textarea>
+        <button class="btn primary" type="submit" data-i18n="formSubmit">Ask for a call</button>
+        <p class="form-msg" id="signup-msg" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p data-i18n="footerText">BolKhata · a voice-first udhaar book for kirana shops</p>
+    <p><a href="/app" data-i18n="footerDemo">Open the demo</a> · <a href="/admin" data-i18n="footerStaff">Field staff sign-in</a></p>
+  </footer>
+</body>
+</html>
