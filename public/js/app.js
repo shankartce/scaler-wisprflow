@@ -1,4 +1,4 @@
-// BolKhata app: the composition root. It builds the store, sync, API adapter, parser, engine and command
+// Munshi app: the composition root. It builds the store, sync, API adapter, parser, engine and command
 // runner, owns the voice controls (push-to-talk mic, earpiece, Wispr Flow dictation, spoken read-back) and
 // routes between the screens in ui/ (each screen renders a pure view and binds its own listeners).
 

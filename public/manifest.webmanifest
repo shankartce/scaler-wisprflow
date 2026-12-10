@@ -1,7 +1,7 @@
 {
   "id": "/app",
-  "name": "BolKhata – Voice Udhaar Book",
-  "short_name": "BolKhata",
+  "name": "Munshi – Voice Udhaar Book",
+  "short_name": "Munshi",
   "description": "Voice-first udhaar (credit) book for kirana shops: speak the entry in Tamil, Hindi or English, hear it read back, and say sari to save.",
   "lang": "en-IN",
   "start_url": "/app",

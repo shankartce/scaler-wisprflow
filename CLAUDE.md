@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-BolKhata: a voice-first udhaar (credit) ledger PWA for kirana shops. The owner speaks mixed
+Munshi (formerly BolKhata; renamed 2026-12-10 because another product uses that name): a voice-first udhaar (credit)
+ledger PWA for kirana shops, positioned as the voice accountant at the counter. The owner speaks mixed
 Tamil / Hindi / English, the app reads the entry back, and saves only after a spoken confirmation.
 See README.md for the demo script and the edge cases it handles, and docs/pilot-handbook.md for the pilot.
 
@@ -161,3 +162,9 @@ See `.env.example`. Never commit `.env`.
 
 ## Docs
 - Designs: `docs/superpowers/specs/`. Implementation plans: `docs/superpowers/plans/`.
+
+## Naming
+The product is **Munshi** (Tamil முன்ஷி, Hindi मुंशी). Change only display text: the `bolkhata.*` localStorage keys,
+the `bolkhata-shell-` cache prefix, the `@shops.bolkhata.app` sign-in emails, the `bolkhata_count` column,
+`window.bolkhata`, the Docker service and the `BOLKHATA_URL` keepalive variable keep the old name on purpose, because renaming them
+breaks live sign-ins and stored data.

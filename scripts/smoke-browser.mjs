@@ -1,4 +1,4 @@
-// Zero-dependency browser smoke for BolKhata (dev only, not run in CI: it needs a local Chrome).
+// Zero-dependency browser smoke for Munshi (dev only, not run in CI: it needs a local Chrome).
 // Starts `node server.js` from a checkout with no env (demo mode), drives headless Chrome over the DevTools
 // protocol through the README demo script and every screen, and writes what the owner would see as JSON.
 // Run it on two checkouts and diff the JSON to prove a UI change kept every reply and balance.

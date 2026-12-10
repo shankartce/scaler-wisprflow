@@ -1,4 +1,4 @@
-// BolKhata data layer: seed data + a tiny store backed by localStorage
+// Munshi data layer: seed data + a tiny store backed by localStorage
 // (or an in-memory map when running under Node for tests).
 
 const STORE_KEY = 'bolkhata.v1';

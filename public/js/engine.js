@@ -1,4 +1,4 @@
-// BolKhata dialogue engine.
+// Munshi dialogue engine.
 // Takes one transcript at a time, keeps a small state machine, and returns a reply:
 //   { status: 'saved' | 'pending' | 'info' | 'error', text, en, lang, ...extras }
 // Nothing is written to the ledger until the owner confirms. All price maths is here,

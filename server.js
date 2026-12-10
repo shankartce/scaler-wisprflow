@@ -1,4 +1,4 @@
-// BolKhata server: serves the web app and a few small APIs. Zero npm dependencies
+// Munshi server: serves the web app and a few small APIs. Zero npm dependencies
 // (Node standard library only), so `docker compose up` cannot fail on npm.
 //
 //   GET  /api/health  -> { ok, llm: "gemini" | "off", model, version, uptimeS, supabase, signIn }
@@ -155,5 +155,5 @@ const server = http.createServer(withRequestLog(async (req, res) => {
 }));
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`BolKhata running on http://localhost:${PORT}  (LLM parser: ${LLM_ON ? 'Gemini ' + GEMINI_MODEL : 'off - rule-based parser'}; shop sign-in: ${supabase && PIN_PEPPER ? 'on' : 'off'})`);
+  console.log(`Munshi running on http://localhost:${PORT}  (LLM parser: ${LLM_ON ? 'Gemini ' + GEMINI_MODEL : 'off - rule-based parser'}; shop sign-in: ${supabase && PIN_PEPPER ? 'on' : 'off'})`);
 });

@@ -35,7 +35,7 @@ export function customersView({ store, due, now = Date.now() }) {
       <a class="row click" href="#" data-open="${esc(c.id)}" data-id="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
       <div class="s">${esc(c.phone || 'no phone')} · ${esc(paidText(store, c.id, now))}</div></div>
       <div class="amt ${balanceClass(c.balance)}">${rupees(c.balance)}</div></a>`).join('')}</div>
-    ${list.length ? '' : emptyNote(ART.noCustomers, 'No customers yet. Add one below, or say an entry with a new name and BolKhata asks to add them.', ' id="no-customers"')}
+    ${list.length ? '' : emptyNote(ART.noCustomers, 'No customers yet. Add one below, or say an entry with a new name and Munshi asks to add them.', ' id="no-customers"')}
     ${emptyNote(ART.noMatch, 'No customer matches', ' id="no-match" hidden')}
     <h2>Add customer</h2>
     <form id="addcust" class="list" style="padding:14px">

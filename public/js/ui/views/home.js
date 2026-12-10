@@ -38,7 +38,7 @@ export function setupCard({ store, contactsSupported }) {
       <button class="btn ${ni ? 'secondary' : ''}" id="setup-items">${contactsSupported ? '2' : '1'}. Add starter item list${ni ? ` (${ni})` : ''}</button>
     </div>
     <p class="note">Old dues: say "<b>Lakshmi akka old balance 1700</b>" and then when it is from ("12 November" or "3 maasam munnaadi").
-      Prices: the first time an item is used, BolKhata asks its price once.</p>
+      Prices: the first time an item is used, Munshi asks its price once.</p>
     <p class="note" id="setup-msg"></p>
     <div class="actions"><button class="btn secondary" id="setup-done">Done with setup</button></div>
   </section>`;

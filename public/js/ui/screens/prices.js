@@ -10,7 +10,7 @@ export function pricesView({ store }) {
   const units = UNITS;
   return `
     <h2>Price list</h2>
-    ${store.state.items.some((i) => i.priceStatus === 'unconfirmed') ? `<p class="note">${store.state.items.filter((i) => i.priceStatus === 'unconfirmed').length} item(s) have no price yet. Fill them here, or BolKhata asks the first time each is used.</p>` : ''}
+    ${store.state.items.some((i) => i.priceStatus === 'unconfirmed') ? `<p class="note">${store.state.items.filter((i) => i.priceStatus === 'unconfirmed').length} item(s) have no price yet. Fill them here, or Munshi asks the first time each is used.</p>` : ''}
     <p class="note">Aliases are the words people actually say: Tamil, Hindi, English or brand names. Changes save instantly.</p>
     <div class="list" id="prices">${store.state.items.map((it) => `
       <div class="price-row" data-id="${esc(it.id)}">

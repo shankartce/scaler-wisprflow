@@ -1,4 +1,4 @@
-// The reply card on the home screen: what BolKhata heard and answered, the draft being confirmed, and its
+// The reply card on the home screen: what Munshi heard and answered, the draft being confirmed, and its
 // buttons, lists and links. Pure: (reply) → html.
 
 import { esc } from '../dom.js';

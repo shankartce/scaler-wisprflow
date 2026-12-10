@@ -50,7 +50,7 @@ export function createEarpieceTrigger({
       if (!audio) { audio = makeAudio(); audio.loop = true; }
       await audio.play();
       if (typeof MediaMetadata !== 'undefined') {
-        mediaSession.metadata = new MediaMetadata({ title: 'BolKhata', artist: 'Shop day' });
+        mediaSession.metadata = new MediaMetadata({ title: 'Munshi', artist: 'Shop day' });
       }
       for (const a of ACTIONS) {
         try { mediaSession.setActionHandler(a, () => press(a)); } catch { /* action unsupported */ }

@@ -1,5 +1,5 @@
 // Small illustrations for empty screens, drawn like ballpoint sketches in a khata: indigo ink lines with a
-// touch of BolKhata green and brass. Static strings (no user values), decorative (aria-hidden), about 1 KB each.
+// touch of Munshi green and brass. Static strings (no user values), decorative (aria-hidden), about 1 KB each.
 
 const INK = '#22306b';
 const GREEN = '#1c8160';

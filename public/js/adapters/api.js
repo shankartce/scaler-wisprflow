@@ -1,4 +1,4 @@
-// The BolKhata server's HTTP API, behind an injected `fetch` so it runs under `node --test`.
+// The Munshi server's HTTP API, behind an injected `fetch` so it runs under `node --test`.
 // Every call that feeds the voice pipeline resolves to null on failure: the rule parser stays in charge.
 
 const CONFIG_KEY = 'bolkhata.config';

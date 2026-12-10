@@ -1,9 +1,9 @@
-# BolKhata — a voice-first udhaar (credit) book for kirana shops
+# Munshi — a voice-first udhaar (credit) book for kirana shops
 
 > Speak the udhaar. Hear it read back. Confirm without touching the phone.
 
 Kirana owners lose money because credit entries get skipped during the rush: hands are busy
-weighing rice, eyes are on the customer. BolKhata lets the owner **say** the entry in mixed
+weighing rice, eyes are on the customer. Munshi lets the owner **say** the entry in mixed
 Tamil / Hindi / English ("Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"), hears it
 read back with the new total, and saves only after a spoken "sari" / "haan" / "ok".
 
@@ -41,10 +41,10 @@ and all totals are calculated in code from the shop's own price list.
 
 ## Install it on a phone
 
-BolKhata is an installable web app (no Play Store). It opens full screen from its own icon and works offline once
+Munshi is an installable web app (no Play Store). It opens full screen from its own icon and works offline once
 it has loaded.
 
-- **Android (Chrome):** open the landing page or `/app` and tap **Install BolKhata** (also in **Settings → App**),
+- **Android (Chrome):** open the landing page or `/app` and tap **Install Munshi** (also in **Settings → App**),
   or use Chrome's ⋮ menu → **Install app**. Long-press the icon for the **New entry** and **Customers** shortcuts.
 - **iPhone (Safari):** tap **Share**, then **Add to Home Screen**. The app shows the same steps.
 
@@ -52,7 +52,7 @@ An installed copy always opens the ledger, even one installed before the landing
 
 ## The seven voice commands (demo script)
 
-| # | Say | BolKhata replies |
+| # | Say | Munshi replies |
 |---|---|---|
 | 1 | "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar" | "Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?" (yellow) |
 | 2–3 | "sari" / "haan" / "ok", or a correction: "no, milk two" | Saved (green), or the entry is re-read with the change. Nothing saves without confirmation. |
@@ -147,4 +147,4 @@ Design: [`docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md`](docs/supe
 
 ## Pitch deck
 
-`docs/BolKhata_Pitch_Deck.pdf`
+`docs/Munshi_Pitch_Deck.pdf`
