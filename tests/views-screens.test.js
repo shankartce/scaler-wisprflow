@@ -194,3 +194,16 @@ test('settings shows Install Munshi when Chrome offers it, iPhone steps on iOS, 
     assert.doesNotMatch(settingsView(settingsVm(store, { install: state })), /id="s-install"|Add to Home Screen/);
   }
 });
+
+test("the reminder queue from Munshi's brief shows the tone and the bill's closing line in the customer's language", async () => {
+  const { remindersView } = await import('../public/js/ui/screens/customers.js');
+  const { createStore } = await import('../public/js/data.js');
+  const store = createStore({ backend: { load: () => null, save: () => {} } });
+  const c = store.customer('c4');
+  const html = remindersView({ store, voiceOk: false, reminders: { i: 0, voice: {}, list: [{ customer: c, balance: 2450, hasPhone: true, tone: 'firm', days: 20 }] } });
+  assert.match(html, /tone: Firm/);
+  assert.match(html, /The bill ends: “இந்த பாக்கி 20 நாட்களாக நிலுவையில் உள்ளது\./);
+  assert.match(html, /href="https:\/\/wa\.me\/919876501004\?text=[^"]*%E0%AE%87%E0%AE%A8%E0%AF%8D%E0%AE%A4/, 'the wa.me text carries the firm line');
+  const plain = remindersView({ store, voiceOk: false, reminders: { i: 0, voice: {}, list: [{ customer: c, balance: 2450, hasPhone: true }] } });
+  assert.doesNotMatch(plain, /tone:|rq-tone/, 'the plain queue from Customers is unchanged');
+});

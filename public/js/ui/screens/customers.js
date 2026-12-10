@@ -4,7 +4,7 @@
 
 import { esc, fmtTime, LANG_NAME } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
-import { buildBill, buildBillSpeech, waLink } from '../../whatsapp.js';
+import { buildBill, buildBillSpeech, waLink, closingLine } from '../../whatsapp.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
 import { TONE_LABEL } from '../views/home.js';
@@ -146,6 +146,7 @@ export function remindersView({ store, reminders, voiceOk }) {
           : '<button class="btn secondary" id="rq-add">Add number</button>'}
         <button class="btn secondary" id="rq-next">Next →</button>
       </div>
+      ${item.tone && item.tone !== 'gentle' ? `<p class="note" id="rq-tone">The bill ends: “${esc(closingLine(c.lang, item.tone, item.days, ''))}”</p>` : ''}
       <p class="note" id="rq-msg"></p>
     </div>`;
 }
