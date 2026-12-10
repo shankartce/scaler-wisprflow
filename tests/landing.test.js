@@ -54,3 +54,13 @@ test('applyCopy writes the text, aria labels and placeholders a language needs',
   assert.equal(aria.attrs['aria-label'], COPY.ta.langGroup);
   assert.equal(ph.attrs.placeholder, COPY.ta.heroNote);
 });
+
+test("the landing page's Munshi's-brief quotes are the app's real replies for the demo data", async () => {
+  const { createStore } = await import('../public/js/data.js');
+  const { createEngine } = await import('../public/js/engine.js');
+  for (const lang of LANGS) {
+    const engine = createEngine({ store: createStore({ backend: { load: () => null, save: () => {} } }) });
+    const r = await engine.handle(COPY[lang].collectOwner);
+    assert.equal(r.text, COPY[lang].collectApp, lang);
+  }
+});

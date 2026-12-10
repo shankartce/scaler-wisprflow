@@ -1,6 +1,9 @@
-# Munshi — a voice-first udhaar (credit) book for kirana shops
+# Munshi — the voice accountant at the kirana counter
 
-> Speak the udhaar. Hear it read back. Confirm without touching the phone.
+> Speak the udhaar. Hear it read back. Confirm without touching the phone. Then let Munshi tell you who to collect from.
+
+*Munshi was called BolKhata until 2026-12-10; it was renamed because another product uses that name. Storage keys,
+sign-in emails and the Render URL keep the old name on purpose (see CLAUDE.md → Naming).*
 
 Kirana owners lose money because credit entries get skipped during the rush: hands are busy
 weighing rice, eyes are on the customer. Munshi lets the owner **say** the entry in mixed
@@ -60,6 +63,7 @@ An installed copy always opens the ledger, even one installed before the landing
 | 5 | "Who owes more than two thousand?" / "Lakshmi akka evvalavu baaki?" | Spoken answer plus an on-screen list |
 | 6 | "Cancel last entry" / "last entry delete pannu" | Reads back the entry, removes it on "sari" |
 | 7 | "Send reminder to Lakshmi akka" | Opens WhatsApp (wa.me) with an itemised bill in the customer's language |
+| 8 | "Munshi, who should I chase today?" / "yaar kitta baaki kekkanum" / "aaj kisse paise maangne hain" | "Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days." Then tap **Remind these 3** on Munshi's brief: the reminder queue opens with each customer's tone |
 
 Edge cases that are handled:
 
@@ -77,7 +81,14 @@ On screen:
 
 - **Undo**: a saved entry's card has an Undo button. It reads the entry back first ("Delete Lakshmi akka ₹147 credit? Correct?"), so it still needs a Yes.
 - **Recent customers**: chips under the mic put "Lakshmi akka " in the command box; type or dictate the rest.
-- **Today**: credit given, money collected and the total due, then **Chase today**: up to three customers with a balance who have not paid for 14 days or more. Tapping one opens their page; reminders are still sent only by a tap.
+- **Today**: credit given, money collected and the total due.
+- **Munshi's brief** (Collections Copilot, `core/collections.js`): up to three customers with a balance and no payment
+  for 7 days, ranked by balance × how overdue they are. Anyone reminded in the last 3 days is left out. Each row says
+  why ("20 days · never paid", "40 days since last payment · usually pays in 20 days") and picks a tone: **Gentle**
+  for good payers, **This week**, or **Firm** for slow payers and big month-old dues. The tone changes only the closing
+  line of the WhatsApp bill. **Remind these N** opens the reminder queue; each bill still goes only on a tap. After
+  reminders, the card shows what was collected within 7 days. The ranking is plain code, not an LLM, so it never
+  invents an amount.
 - **Customers**: search by name, phone digits or a misheard spelling ("lechumi"). Each row says when the customer last paid, and a customer's page shows the balance after every entry.
 - **Large text**: Settings → Voice → Large text, for this phone only.
 

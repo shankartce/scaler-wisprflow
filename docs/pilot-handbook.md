@@ -40,8 +40,11 @@ form are listed there under **Pilot sign-ups**, newest first: call them from tha
 - Nothing is saved without "sari". Amounts over ₹3,000 need a second "sari".
 - Mistakes: say "Cancel last entry", then "sari". The entry is voided, never deleted.
 - With no signal, entries are still saved on the phone. The badge shows "n waiting" and they sync later.
-- At night: "Who owes more than two thousand?" → Customers → **Send reminders**. Tap **Send bill**, and optionally **+ Voice note**,
-  one customer at a time. Nothing is sent automatically.
+- Collections: **Munshi's brief** on Home lists up to three customers to remind today, with a tone (Gentle, This week, Firm).
+  The owner can also ask "Munshi, who should I chase today?" ("yaar kitta baaki kekkanum", "aaj kisse paise maangne hain").
+  Tap **Remind these 3**, then **Send bill** (and optionally **+ Voice note**) one customer at a time. Nothing is sent
+  automatically. Whoever was reminded drops off the brief for 3 days.
+- At night: "Who owes more than two thousand?" → Customers → **Send reminders** for everyone else who owes.
 
 ## 3. Pilot targets and how they are measured
 
