@@ -86,9 +86,14 @@ test('an oversized body gets 413 on every POST route, never 500', async () => {
   const srv = await startServer({ GEMINI_API_KEY: 'test-key-not-real' });
   try {
     const big = 'x'.repeat(3_000_000);
-    for (const path of ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops', '/api/interest']) {
-      const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
-      assert.equal(res.status, 413, path);
+    // Several concurrent uploads per route: closing the socket before the body is read races the client's
+    // upload (ECONNRESET, "fetch failed"), and a single request only loses that race now and then.
+    const paths = ['/api/parse', '/api/tts', '/api/login', '/api/admin/shops', '/api/interest', '/api/transcribe-parse'];
+    for (let round = 0; round < 4; round++) {
+      await Promise.all(paths.map(async (path) => {
+        const res = await fetch(`${srv.url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: big });
+        assert.equal(res.status, 413, path);
+      }));
     }
   } finally { srv.stop(); }
 });

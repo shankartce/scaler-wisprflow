@@ -93,7 +93,7 @@ const server = http.createServer(withRequestLog(async (req, res) => {
       if (req.method !== 'POST') return send(res, 405, { error: 'POST only' });
       if (!LLM_ON) return send(res, 503, { error: 'key not set' });
       if (!llmLimiter.hit(clientIp(req))) return send(res, 429, { error: 'too many requests, using the rule parser' });
-      if (Number(req.headers['content-length']) > 1_500_000) return send(res, 413, { error: 'clip too large' }, { connection: 'close' });
+      if (Number(req.headers['content-length']) > 1_500_000) return send(res, 413, { error: 'clip too large' });
       let body;
       try { body = await readJson(req, 1_500_000); } catch { return send(res, 413, { error: 'clip too large' }); }
       if (!body || typeof body.audio !== 'string' || !body.audio) return send(res, 400, { error: 'audio required' });
@@ -148,7 +148,7 @@ const server = http.createServer(withRequestLog(async (req, res) => {
     if (pathname === '/app' || pathname === '/app/') return serveStatic(req, res, '/index.html', ROOT);
     return serveStatic(req, res, pathname, ROOT);
   } catch (err) {
-    if (err && err.status === 413) return send(res, 413, { error: 'too large' }, { connection: 'close' });
+    if (err && err.status === 413) return send(res, 413, { error: 'too large' });
     console.error(err);
     return send(res, 500, { error: 'server error' });
   }
