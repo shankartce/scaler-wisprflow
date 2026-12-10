@@ -18,6 +18,31 @@ const L = {
   },
 };
 
+/**
+ * The closing line by tone (Collections Copilot). 'gentle' is the original thank-you line, so a bill with no tone
+ * reads exactly as before. {days} is filled from the brief; the amount is never in this line (it is in the bill).
+ */
+const CLOSE = {
+  en: {
+    normal: 'A gentle reminder: please clear the balance this week. Thank you!',
+    firm: 'This balance has been pending for {days} days. Please pay it within 3 days. Thank you.',
+  },
+  ta: {
+    normal: 'இந்த வாரத்திற்குள் பாக்கியைச் செலுத்துங்கள். நன்றி!',
+    firm: 'இந்த பாக்கி {days} நாட்களாக நிலுவையில் உள்ளது. தயவுசெய்து 3 நாட்களுக்குள் செலுத்துங்கள். நன்றி.',
+  },
+  hi: {
+    normal: 'कृपया इस हफ़्ते बाकी चुका दें. धन्यवाद!',
+    firm: 'यह बाकी {days} दिनों से बकाया है. कृपया 3 दिन में भुगतान करें. धन्यवाद.',
+  },
+};
+
+/** The closing line for `tone` in `lang`, or `fallback` (the gentle thank-you) when there is no tone. */
+export function closingLine(lang, tone, days, fallback) {
+  const t = CLOSE[lang] && CLOSE[lang][tone];
+  return t ? t.replace('{days}', String(days ?? '')) : fallback;
+}
+
 function fmtDate(ts) {
   const d = new Date(ts);
   const dd = String(d.getDate()).padStart(2, '0');
@@ -25,7 +50,7 @@ function fmtDate(ts) {
   return `${dd}/${mm}`;
 }
 
-export function buildBill(store, customer, { maxEntries = 12 } = {}) {
+export function buildBill(store, customer, { maxEntries = 12, tone = null, days = null } = {}) {
   const lang = L[customer.lang] ? customer.lang : 'en';
   const t = L[lang];
   const name = store.displayName(customer);
@@ -47,7 +72,7 @@ export function buildBill(store, customer, { maxEntries = 12 } = {}) {
       lines.push(`   • ${formatQty(it.qty)} ${u} ${it.name} = ${rupees(it.amount)}`);
     }
   }
-  lines.push('', `*${t.total}: ${rupees(store.balance(customer.id))}*`, '', t.thanks);
+  lines.push('', `*${t.total}: ${rupees(store.balance(customer.id))}*`, '', closingLine(lang, tone, days, t.thanks));
   return lines.join('\n');
 }
 
@@ -96,7 +121,7 @@ const fill = (tpl, v) => tpl.replace(/\{(\w+)\}/g, (_, k) => (v[k] != null ? Str
  * A short spoken bill for a WhatsApp voice note, in the customer's language: greeting, shop,
  * the last 5 entries (older ones summed as an earlier balance), then the total due.
  */
-export function buildBillSpeech(store, customer, { maxEntries = 5 } = {}) {
+export function buildBillSpeech(store, customer, { maxEntries = 5, tone = null, days = null } = {}) {
   const lang = SPEECH[customer.lang] ? customer.lang : 'en';
   const t = SPEECH[lang];
   const date = (ts) => new Date(ts).toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
@@ -118,6 +143,6 @@ export function buildBillSpeech(store, customer, { maxEntries = 5 } = {}) {
       parts.push(fill(items ? t.credit : t.creditPlain, { date: date(e.ts), items, amount }));
     }
   }
-  parts.push(fill(t.total, { total: spokenAmount(store.balance(customer.id)) }), t.thanks);
+  parts.push(fill(t.total, { total: spokenAmount(store.balance(customer.id)) }), closingLine(lang, tone, days, t.thanks).replace(/!$/, '.'));
   return parts.join(' ');
 }

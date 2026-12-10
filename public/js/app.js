@@ -8,6 +8,7 @@ import { createSync, createOutbox, supabaseRemote } from './sync.js';
 import { createEngine } from './engine.js';
 import { parseRules, replaceWord } from './parser.js';
 import { dueCustomers } from './whatsapp.js';
+import { copilotBrief } from './core/collections.js';
 import { createClipRecorder } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
@@ -392,6 +393,7 @@ function renderHome() {
   bindMic();
   paintMic();
   $('#shopday')?.addEventListener('click', toggleShopDay);
+  $('#brief-remind')?.addEventListener('click', startBriefReminders);
   bindSetup(renderHome);
   // Dictated text (Wispr Flow) submits itself after 700 ms of quiet; typed text waits for Enter / Go.
   if (dictationWatcher) dictationWatcher.dispose();
@@ -420,7 +422,18 @@ function renderHome() {
 // ------------------------------------------------------------------ screens (ui/screens/*)
 // Screen state lives here; each screen module renders a view and binds its listeners to #view.
 let reminders = null; // { list: dueCustomers(), i, voice: { [customerId]: File } }
-const track = (type) => { if (store.mode === 'pilot') store.addEvent({ type }); };
+// Reminder events (with a customer) are kept in the demo too: Munshi's brief snoozes whoever was just reminded.
+const track = (type, extra = {}) => { if (store.mode === 'pilot' || extra.customerId) store.addEvent({ type, ...extra }); };
+
+/** "Remind these" on Munshi's brief: the reminder queue for the brief's customers, each with its tone. */
+function startBriefReminders() {
+  const list = copilotBrief(store, Date.now()).map((r) => {
+    const customer = store.customer(r.id);
+    return { customer, balance: r.balance, hasPhone: String(customer.phone || '').replace(/\D/g, '').length >= 10, tone: r.tone, days: r.days };
+  });
+  reminders = { list, i: 0, voice: {} };
+  detailId = null; tab = 'customers'; render();
+}
 const canShareFiles = () => {
   try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'bill.wav', { type: 'audio/wav' })] })); } catch { return false; }
 };

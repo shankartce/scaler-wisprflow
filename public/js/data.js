@@ -359,8 +359,12 @@ export function createStore(opts = {}) {
       changed('items', { ...it, deletedAt: stamp(), updatedAt: stamp() });
     },
 
-    addEvent({ type, source = null, ts }) {
+    /** `customerId` and `tone` (reminder events) stay on this phone: sync pushes only the events table's columns. */
+    addEvent({ type, source = null, ts, customerId, tone }) {
+      /** @type {Record<string, any>} */
       const ev = { id: uuid(), type, source, ts: ts || Date.now(), deviceId, ...meta() };
+      if (customerId) ev.customerId = customerId;
+      if (tone) ev.tone = tone;
       state.events.push(ev);
       if (state.events.length > EVENTS_KEPT) state.events.splice(0, state.events.length - EVENTS_KEPT);
       changed('events', ev);

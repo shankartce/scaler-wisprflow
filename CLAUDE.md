@@ -63,6 +63,12 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     - `core/insights.js`: read-only numbers for the screens: `todayTotals` (credit, collected, due since local
       midnight), `chaseList` (balance > 0 and no payment for `CHASE_DAYS` = 14 days, or never paid and the first
       entry that old; highest first, top 3), `lastPaymentTs`, `daysSince`, `withRunningBalance`, `recentCustomers`.
+    - `core/collections.js` (Collections Copilot): `copilotBrief` (balance > 0, no payment for `BRIEF_DAYS` = 7,
+      not reminded in `SNOOZE_DAYS` = 3; ranked by balance × lateness; top 3), `payerProfile` (new/reliable/slow from
+      the median payment gap), `pickTone` (gentle/normal/firm), `reminderEffect` (₹ paid within 7 days of a
+      reminder). Deterministic, read-only; the home card "Munshi's brief" and the `chase` voice intent use it. Tones
+      change only the bill's closing line (`whatsapp.js` `closingLine`); reminders still go only on the owner's tap.
+      Reminder events keep `customerId`/`tone` on the phone only (the events table has no such columns).
     - `core/search.js`: `searchCustomers` by name, phone digits or a misheard spelling (the voice matcher);
       never builds a RegExp from what was typed.
     - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an

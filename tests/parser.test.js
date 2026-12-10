@@ -121,3 +121,16 @@ test('replaceWord matches whole words only, also in Tamil script, and returns nu
   assert.equal(replaceWord('milk two', 'sugar', 'x'), null);
   assert.equal(replaceWord('a.c milk', '.', 'x'), null, 'a lone dot is not a word');
 });
+test('Collections Copilot: "who should I chase today" in three languages, and "Munshi" is a wake word, not a name', () => {
+  for (const t of ['who should I chase today', 'Munshi, who should I chase today?', 'yaar kitta baaki kekkanum',
+    'aaj kisse paise maangne hain', 'who to remind today', 'collections brief']) {
+    assert.equal(p(t).intent, 'chase', t);
+  }
+  assert.equal(p('yaar kitta baaki kekkanum').lang, 'ta');
+  assert.equal(p('aaj kisse paise maangne hain').lang, 'hi');
+  assert.equal(p('send reminder to Lakshmi akka').intent, 'reminder');
+  assert.equal(p('remind everyone').intent, 'reminder');
+  const c = p('Munshi Lakshmi akka two kilo ponni rice udhaar');
+  assert.equal(c.intent, 'credit');
+  assert.equal(c.customer, 'lakshmi akka');
+});

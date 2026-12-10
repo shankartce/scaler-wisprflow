@@ -213,6 +213,14 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
 .chase .row { min-height: var(--tap); }
 .chase .row:first-of-type { border-top: 0; }
 .chase .days { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.brief .end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.brief .tone { font-size: var(--fs-xs); font-weight: 700; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.brief .tone.gentle { background: #e3f3ec; color: #136048; }
+.brief .tone.normal { background: #fbf1dc; color: #7a5a14; }
+.brief .tone.firm { background: #fbe4e1; color: #8e2a1e; }
+.brief-foot { padding: var(--sp-2) 14px var(--sp-3); border-top: 1px solid var(--line); }
+.brief-foot .btn { width: 100%; }
+.brief-foot .note { margin: var(--sp-2) 0 0; }
 
 h2 { font-size: var(--fs-l); margin: 18px 0 var(--sp-2); }
 .list { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }

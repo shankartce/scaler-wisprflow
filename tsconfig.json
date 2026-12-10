@@ -26,6 +26,7 @@
     "server/interest.js",
     "public/js/core/policy.js",
     "public/js/core/insights.js",
+    "public/js/core/collections.js",
     "public/js/core/search.js",
     "public/js/landing/route.js",
     "public/js/landing/copy.js",
