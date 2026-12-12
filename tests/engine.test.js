@@ -425,3 +425,79 @@ test('"Munshi, ..." before a command is ignored: the same read-back and balance'
   await engine.handle('sari');
   assert.equal(bal('c1'), 1865);
 });
+
+// Field report: saying "Yes" made Munshi say "cancelled". A native-script yes now works in every yes/no step,
+// and a reply Munshi can't read asks again instead of cancelling.
+test('undo: a Tamil-script "yes" (எஸ்) voids the entry', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  await engine.handle('ஓகே');
+  assert.equal(bal('c1'), 1838);
+  await engine.handle('cancel last entry');
+  const d = await engine.handle('எஸ்');
+  assert.equal(d.status, 'saved');
+  assert.equal(bal('c1'), 1718);
+});
+
+test('undo: an unclear reply asks yes or no again and keeps the question open', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  await engine.handle('sari');
+  await engine.handle('last entry delete pannu');
+  const q = await engine.handle('blah');
+  assert.equal(q.status, 'pending');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(engine.mode, 'undo');
+  assert.equal(bal('c1'), 1838, 'nothing changed on an unclear reply');
+  const d = await engine.handle('ஆமாம்');
+  assert.equal(d.status, 'saved');
+  assert.equal(bal('c1'), 1718);
+});
+
+test('undo: "no" still cancels', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  await engine.handle('sari');
+  await engine.handle('cancel last entry');
+  const n = await engine.handle('வேண்டாம்');
+  assert.equal(n.en, 'Cancelled. Nothing saved.');
+  assert.equal(bal('c1'), 1838);
+});
+
+test('new customer: "ஓகே" adds them, an unclear reply asks again', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Selvam two kilo atta udhaar');
+  const q = await engine.handle('hmm what');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(engine.mode, 'newCustomer');
+  const p = await engine.handle('ஓகே');
+  assert.match(p.en, /Phone number for Selvam/);
+  await engine.handle('skip');
+  const s = await engine.handle('theek hai');
+  assert.equal(s.status, 'saved');
+  const c = store.state.customers.find((x) => x.name === 'Selvam');
+  assert.equal(store.balance(c.id), 110);
+});
+
+test('large entry: "हाँ जी" passes both confirmations, an unclear reply re-asks', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Fatima 50 kilo rice and 2 litre oil udhaar');
+  const big = await engine.handle('yes boss');
+  assert.match(big.en, /That is large\. Confirm\?/);
+  const q = await engine.handle('umm Selvaraj');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(engine.mode, 'large');
+  assert.equal(bal('c5'), 2100);
+  const s = await engine.handle('हाँ जी');
+  assert.equal(s.status, 'saved');
+  assert.equal(bal('c5'), 2100 + 3320);
+});
+
+test('confirm: repeated and polite yeses save ("sari sari sari", "saringka")', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  assert.equal((await engine.handle('sari sari sari')).status, 'saved');
+  await engine.handle('Ravi 500 kuduthaan');
+  assert.equal((await engine.handle('saringka')).status, 'saved');
+  assert.equal(bal('c1'), 1838);
+});

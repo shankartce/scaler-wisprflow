@@ -4,16 +4,40 @@
 // (sari / haan / no / prices / phone numbers) where a network round-trip is wasteful.
 
 import { readNumber, isUnitWord, UNIT_WORDS } from './numbers.js';
-import { HONORIFICS, itemWordScore } from './match.js';
+import { HONORIFICS, itemWordScore, levenshtein } from './match.js';
 import { toLatin, scriptOf } from './translit.js';
 
 const set = (s) => new Set(s.split(/\s+/).filter(Boolean));
 
 export const CONFIRM_WORDS = set(`sari seri sariye correct yes yeah yep yup ok okay okey k haan han ha haa
   haanji haanji theek thik thikhai thikh done confirm confirmed aamaa aama ama amam right save sure
-  accha acha bilkul podu pannu sollu saridhan saridaan perfect fine`);
+  accha acha bilkul podu pannu sollu saridhan saridaan perfect fine
+  es yas yess yah yea yeh oke okey okk okie okies alright allright aamaam aamam aamaa aamanga sariya sarida
+  sarithaan sarithan seri seriya proceed ahead theeke sahi sahee`);
 export const DENY_WORDS = set(`no nope illa illai ille venam vendam vendaam vendaa nahi nahin nai na
-  wrong thappu thappa galat mat`);
+  wrong thappu thappa galat mat nako noo naheen nahee`);
+// Words a short yes/no reply may carry without changing its meaning: "theek hai", "sari da", "yes boss",
+// "sari thaan", "go ahead". They never make a reply on their own.
+const REPLY_PARTICLES = set(`hai haina hain da pa ma nga ngka boss bro thaan dhaan than ji jee go am maam
+  ah aa re yaar`);
+// Tamil polite endings: "saringka" -> "sari", "illanga" -> "illa", "podunga" -> "podu".
+const POLITE_SUFFIX = /(ngka|ngga|nga|nge|ngo|ngal)$/;
+
+/** Map one token of a short reply to its yes/no word, stripping a polite ending if that is what hides it. */
+function replyWord(t) {
+  if (CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t)) return t;
+  const stem = t.replace(POLITE_SUFFIX, '');
+  if (stem !== t && (CONFIRM_WORDS.has(stem) || DENY_WORDS.has(stem))) return stem;
+  return t;
+}
+
+/** A yes word one typing slip away ("yse", "okai"), only while a yes/no question is open. */
+function fuzzyConfirm(t) {
+  if (t.length < 3) return false;
+  const near = (words) => [...words].filter((w) => w.length >= 2 && Math.abs(w.length - t.length) <= 1 && levenshtein(w, t) <= 1);
+  return near(CONFIRM_WORDS).length > 0 && near(DENY_WORDS).length === 0 && near(CANCEL_WORDS).length === 0;
+}
+
 export const CANCEL_WORDS = set(`cancel leave chodo choddo vidu vittudu stop discard forget`);
 const UNDO_VERBS = set(`cancel delete undo remove erase hatao hata hatado mitao mita azhi azhichidu
   azhichu thookku thookidu thookkidu nikal nikalo kaatu clear`);
@@ -213,7 +237,8 @@ function extractItems(tagged) {
 /**
  * Parse an utterance.
  * @param {string} text  raw transcript
- * @param {{customers?: Array, items?: Array}} ctx  saved data (used to tag item words)
+ * @param {{customers?: Array, items?: Array, expectYesNo?: boolean}} ctx  saved data (used to tag item words);
+ *   expectYesNo while a yes/no question is open (allows a one-slip fuzzy yes)
  */
 export function parseRules(text, ctx = {}) {
   const toks = normalize(text);
@@ -232,16 +257,26 @@ export function parseRules(text, ctx = {}) {
   }
 
   // --- Short replies: yes / no / cancel ------------------------------------------
-  const nonFiller = content.filter((t) => !FILLER.has(t) && t !== 'please');
-  if (nonFiller.length && nonFiller.length <= 3) {
-    if (nonFiller.every((t) => CONFIRM_WORDS.has(t) || HONORIFICS.has(t))) {
+  // Repeats count once ("sari sari sari sari"); particles ride along ("theek hai", "sari da", "yes boss").
+  const nonFiller = [...new Set(content.filter((t) => !FILLER.has(t) && t !== 'please').map(replyWord))];
+  const core = nonFiller.filter((t) => !REPLY_PARTICLES.has(t) && !HONORIFICS.has(t));
+  // A lone "ji" / "जी" answers yes in Hindi.
+  if (nonFiller.length === 1 && (nonFiller[0] === 'ji' || nonFiller[0] === 'jee')) {
+    return { ...base, intent: 'confirm', confidence: 0.9 };
+  }
+  if (nonFiller.length && nonFiller.length <= 4 && core.length && core.length <= 3) {
+    if (core.every((t) => CONFIRM_WORDS.has(t))) {
       return { ...base, intent: 'confirm', confidence: 0.95 };
     }
-    if (nonFiller.every((t) => CANCEL_WORDS.has(t) || DENY_WORDS.has(t)) && has(CANCEL_WORDS)) {
+    if (core.every((t) => CANCEL_WORDS.has(t) || DENY_WORDS.has(t)) && core.some((t) => CANCEL_WORDS.has(t))) {
       return { ...base, intent: 'cancel', confidence: 0.95 };
     }
-    if (nonFiller.every((t) => DENY_WORDS.has(t) || HONORIFICS.has(t))) {
+    if (core.every((t) => DENY_WORDS.has(t))) {
       return { ...base, intent: 'deny', confidence: 0.95 };
+    }
+    // Only while Munshi is waiting for a yes or no: one word that is a slip away from a yes word.
+    if (ctx.expectYesNo && core.length === 1 && !nums.length && fuzzyConfirm(core[0])) {
+      return { ...base, intent: 'confirm', confidence: 0.8 };
     }
   }
 

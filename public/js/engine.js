@@ -25,7 +25,10 @@ const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
   .map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
 export function createEngine({ store, parse, now = Date.now } = {}) {
-  const rules = (text) => parseRules(text, store.state);
+  // While a yes/no question is open, the parser may accept a yes one slip away ("yse").
+  const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer']);
+  const rules = (text, yesNo = false) => parseRules(text,
+    yesNo ? { customers: store.state.customers, items: store.state.items, expectYesNo: true } : store.state);
   const parseFn = parse || (async (text) => rules(text));
 
   let s = freshState();
@@ -381,7 +384,9 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     meta = callMeta || {};
     const text = String(raw || '').trim();
     if (!text) return fail('');
-    const quick = rules(text);
+    const quick = rules(text, YES_NO_MODES.has(s.mode));
+    // A reply that is neither yes, no nor a command: ask again, never cancel on it.
+    const unclear = quick.intent === 'unknown' || quick.intent === 'name';
     const shortReply = ['confirm', 'deny', 'cancel', 'number', 'name'].includes(quick.intent);
     // Reply in the language of the last full command; "sari" / "haan" don't switch it.
     if (!shortReply) lang = quick.lang;
@@ -415,6 +420,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       }
       case 'large':
         if (quick.intent === 'confirm') { s.draft.largeOk = true; return commit(); }
+        if (unclear) return reply('pending', 'yesOrNo', {}, { draft: preview() });
         s.mode = 'confirm'; markCorrected();
         return reply('pending', 'askChange', {}, { draft: preview() });
 
@@ -432,6 +438,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
           s.mode = 'askPhone'; s.tries = 0;
           return reply('pending', 'askPhone', { name: s.draft.newName });
         }
+        if (unclear) return reply('pending', 'yesOrNo', {});
         reset();
         return reply('info', 'cancelled', {});
 
@@ -508,6 +515,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
           const c = store.customer(removed.customerId);
           return reply('saved', 'undoDone', { name: c ? name(c) : '', total: c ? store.balance(c.id) : 0 });
         }
+        if (unclear) return reply('pending', 'yesOrNo', {});
         reset();
         return reply('info', 'cancelled', {});
       }

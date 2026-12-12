@@ -5,17 +5,30 @@ import { createSerial } from '../serial.js';
 import { parseRules } from '../parser.js';
 import { isConfident } from '../core/policy.js';
 
+const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer']);
+const SHORT_REPLY = new Set(['confirm', 'deny', 'cancel']);
+
 /**
  * If the recogniser's top guess makes no sense, use the first of its other guesses that does.
- * Only for a new command: mid-dialogue ("sari", a price, a phone number) the top guess is kept.
+ * For a new command, any confident alternative. While a yes/no question is open, only a yes, no or cancel, and
+ * only when the top guess is neither one nor a command (Chrome's ta-IN recogniser may put "yes" second).
+ * Other mid-dialogue answers (a price, a phone number) keep the top guess.
  * @param {string} text
  * @param {string[]} alts
  * @param {any} state
  * @param {string} engineMode
  */
 export function chooseInput(text, alts, state, engineMode) {
-  if (engineMode !== 'idle' || !alts.length || isConfident(parseRules(text, state))) return text;
-  return alts.find((a) => isConfident(parseRules(a, state))) ?? text;
+  if (!alts.length) return text;
+  if (engineMode === 'idle') {
+    if (isConfident(parseRules(text, state))) return text;
+    return alts.find((a) => isConfident(parseRules(a, state))) ?? text;
+  }
+  if (!YES_NO_MODES.has(engineMode)) return text;
+  const ctx = { customers: state.customers, items: state.items, expectYesNo: true };
+  const top = parseRules(text, ctx);
+  if (top.intent !== 'unknown' && top.intent !== 'name') return text;
+  return alts.find((a) => SHORT_REPLY.has(parseRules(a, ctx).intent)) ?? text;
 }
 
 /** True when none of the texts parses confidently (then an audio clip may be sent to Gemini). */

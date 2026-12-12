@@ -134,3 +134,41 @@ test('Collections Copilot: "who should I chase today" in three languages, and "M
   assert.equal(c.intent, 'credit');
   assert.equal(c.customer, 'lakshmi akka');
 });
+
+// Field report: "Yes" got "cancelled". Chrome's ta-IN / hi-IN recognisers write English replies in native script
+// ("எஸ்", "ओके"), and people add particles, polite endings and repeats. All of these must stay a plain yes or no.
+test('yes / no replies in Latin, Tamil and Devanagari script, with particles, polite endings and repeats', () => {
+  const yes = ['Yes', 'Yes.', 'yes yes', 'yes yes yes yes', 'Yes sir', 'yes boss', 'yes please', 'Yes, correct',
+    'yeah go ahead', 'go ahead', 'yes save it', 'yeah', 'yep', 'yup', 'alright', "yes ma'am", 'okay done', 'ok ok', 'Ok.',
+    'okie', 'fine', 'confirm it', 'sure', 'Sari', 'sari sari sari sari', 'sariya', 'seri', 'seri da', 'sari pa', 'sari ma',
+    'saringka', 'sari thaan', 'aamam', 'aamaa sari', 'aama', 'podu', 'podunga', 'Haan', 'haan ji', 'haanji', 'haan bhai',
+    'haan haan theek hai', 'theek hai', 'thik hai', 'ha', 'ji', 'bilkul', 'accha', 'haan sahi',
+    'சரி', 'சரி சரி', 'சரிங்க', 'சரி தான்', 'ஆமா', 'ஆமாம்', 'ஆமாங்க', 'எஸ்', 'ஓகே', 'ஓகே சரி', 'போடு',
+    'हाँ', 'हां', 'हाँ जी', 'जी हाँ', 'जी', 'ठीक है', 'हाँ ठीक है', 'ओके', 'यस', 'बिल्कुल'];
+  const no = ['no', 'No.', 'no no', 'nope', 'nahi', 'nahin', 'nahi ji', 'illa', 'illai', 'illanga', 'venam', 'vendaam',
+    'vendaanga', 'wrong', 'galat hai', 'thappu', 'இல்லை', 'வேண்டாம்', 'नहीं', 'नहीं जी', 'गलत'];
+  const cancel = ['cancel', 'cancel it', 'no cancel', 'stop', 'chodo', 'vidu'];
+  const bad = [];
+  for (const t of yes) if (p(t).intent !== 'confirm') bad.push(`${t} -> ${p(t).intent} (want confirm)`);
+  for (const t of no) if (p(t).intent !== 'deny') bad.push(`${t} -> ${p(t).intent} (want deny)`);
+  for (const t of cancel) if (p(t).intent !== 'cancel') bad.push(`${t} -> ${p(t).intent} (want cancel)`);
+  assert.deepEqual(bad, []);
+});
+
+test('a one-slip yes counts only while a yes/no question is open, and never a near-"no"', () => {
+  const open = (t) => parseRules(t, { ...data, expectYesNo: true });
+  assert.equal(open('yesh').intent, 'confirm');
+  assert.equal(open('sarri').intent, 'confirm');
+  assert.equal(open('okai').intent, 'confirm');
+  assert.equal(p('sarri').intent === 'confirm', false, 'not as a fresh command');
+  assert.equal(open('nop').intent === 'confirm', false);
+  assert.equal(open('Ravi').intent === 'confirm', false);
+});
+
+test('honorifics or particles alone are not a yes, and commands are still commands', () => {
+  assert.notEqual(p('akka').intent, 'confirm');
+  assert.notEqual(p('hai').intent, 'confirm');
+  assert.equal(p('Lakshmi akka two kilo rice').intent, 'credit');
+  assert.equal(p('Ravi 500 kuduthaan').intent, 'payment');
+  assert.equal(p('no, milk two').intent, 'correction');
+});
