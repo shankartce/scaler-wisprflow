@@ -24,6 +24,7 @@ import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
 import { createMissedLog } from './missed.js';
+import { queueIntent } from './app/queue-voice.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -268,6 +269,7 @@ const runner = createCommandRunner({
   engine,
   store,
   onMissed: (m) => missed.add(m),
+  intercept: (text) => queueVoice(text),
   before: ({ text, fromMic, source }) => {
     if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
     if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
@@ -283,7 +285,10 @@ const runner = createCommandRunner({
 
 async function showReply(reply, voice) {
   lastReply = reply;
-  if (tab === 'home') renderHome(); else render();
+  // "Lakshmi akka account kaatu": open that customer's page (the balance is still spoken).
+  if (reply.navigate && reply.navigate.screen === 'customer' && store.customer(reply.navigate.id)) {
+    tab = 'customers'; detailId = reply.navigate.id; reminders = null; render();
+  } else if (tab === 'home') renderHome(); else render();
   if (reply.link && reply.status === 'info' && store.state.settings.autoOpenWa) {
     window.open(reply.link, '_blank', 'noopener');
   }
@@ -440,6 +445,23 @@ function startBriefReminders() {
 const canShareFiles = () => {
   try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'bill.wav', { type: 'audio/wav' })] })); } catch { return false; }
 };
+
+/** Voice in the reminder queue (app/queue-voice.js): move through it by voice; sending stays a tap. */
+function queueVoice(text) {
+  if (!reminders || tab !== 'customers' || detailId) return null;
+  const q = queueIntent(text);
+  if (!q) return null;
+  const lng = engine.lang;
+  if (q === 'next') reminders.i = Math.min(reminders.i + 1, reminders.list.length);
+  if (q === 'back') reminders.i = Math.max(reminders.i - 1, 0);
+  const cur = reminders.list[reminders.i];
+  if (q === 'send' && cur) {
+    setTimeout(() => { const b = $('#rq-text') || $('#rq-add'); if (b) { b.classList.add('pulse'); b.focus(); } }, 0);
+    return { status: 'info', mode: 'idle', ...say('queueTapSend', lng) };
+  }
+  if (!cur) return { status: 'info', mode: 'idle', ...say('queueDone', lng) };
+  return { status: 'info', mode: 'idle', ...say('queueAt', lng, { name: store.displayName(cur.customer), amount: cur.balance }) };
+}
 
 function renderReminders() {
   const root = $('#view');

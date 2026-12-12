@@ -5,7 +5,7 @@ import { createSerial } from '../serial.js';
 import { parseRules } from '../parser.js';
 import { isConfident } from '../core/policy.js';
 
-const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer']);
+const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange']);
 const SHORT_REPLY = new Set(['confirm', 'deny', 'cancel']);
 
 /**
@@ -40,14 +40,18 @@ export function isLowConfidence(texts, state) {
  * @typedef {{ alts?: string[], fromMic?: boolean, source?: string, parsed?: any }} RunOptions
  * @param {{ engine: { mode: string, handle(text: string, opts?: any): Promise<any> }, store: any,
  *   before?: (cmd: { text: string, fromMic: boolean, source: string }) => void, onReply?: (reply: any) => void,
- *   onMissed?: (m: { heard: string, top: string, alts: string[], mode: string, lang: string }) => void }} deps
+ *   onMissed?: (m: { heard: string, top: string, alts: string[], mode: string, lang: string }) => void,
+ *   intercept?: (text: string) => any }} deps  intercept: a screen's own voice commands (the reminder queue); a
+ *   reply object handles the command there, null passes it to the engine.
  */
-export function createCommandRunner({ engine, store, before = () => {}, onReply = () => {}, onMissed = () => {} }) {
+export function createCommandRunner({ engine, store, before = () => {}, onReply = () => {}, onMissed = () => {}, intercept = () => null }) {
   const serial = createSerial();
 
   /** @param {string} text @param {RunOptions} [opts] */
   async function runNow(text, { alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null } = {}) {
     before({ text, fromMic, source });
+    const own = engine.mode === 'idle' ? intercept(text) : null;
+    if (own) { own.heard = text; onReply(own); return own; }
     const mode = engine.mode;
     const input = chooseInput(text, alts, store.state, mode);
     if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });

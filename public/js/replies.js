@@ -140,6 +140,31 @@ const T = {
     ta: 'ரத்து. எதுவும் சேமிக்கவில்லை.',
     hi: 'रद्द. कुछ सेव नहीं हुआ.',
   },
+  priceChangeAsk: {
+    en: '{item}: {old} to {price} per {unit}. Correct?',
+    ta: '{item}: {old} இருந்து ஒரு {unit} {price}. சரியா?',
+    hi: '{item}: {old} से {price} प्रति {unit}. सही है?',
+  },
+  priceNewAsk: {
+    en: '{item} {price} per {unit}. Correct?',
+    ta: '{item} ஒரு {unit} {price}. சரியா?',
+    hi: '{item} {price} प्रति {unit}. सही है?',
+  },
+  queueAt: {
+    en: '{name}, {amount} due.',
+    ta: '{name}, பாக்கி {amount}.',
+    hi: '{name}, बाकी {amount}.',
+  },
+  queueDone: {
+    en: 'All reminders done.',
+    ta: 'எல்லா நினைவூட்டல்களும் முடிந்தது.',
+    hi: 'सारे रिमाइंडर हो गए.',
+  },
+  queueTapSend: {
+    en: 'Tap Send bill to open WhatsApp.',
+    ta: 'WhatsApp திறக்க Send bill தொடுங்கள்.',
+    hi: 'WhatsApp खोलने के लिए Send bill दबाइए.',
+  },
   yesOrNo: {
     en: 'Say yes to go ahead, or no to cancel.',
     ta: 'தொடர சரி சொல்லுங்கள், வேண்டாம் என்றால் வேண்டாம் சொல்லுங்கள்.',

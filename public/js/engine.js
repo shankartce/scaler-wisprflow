@@ -26,7 +26,7 @@ const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
 
 export function createEngine({ store, parse, now = Date.now } = {}) {
   // While a yes/no question is open, the parser may accept a yes one slip away ("yse").
-  const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer']);
+  const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange']);
   const rules = (text, yesNo = false) => parseRules(text,
     yesNo ? { customers: store.state.customers, items: store.state.items, expectYesNo: true } : store.state);
   const parseFn = parse || (async (text) => rules(text));
@@ -142,6 +142,10 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
 
     if (d.kind === 'reminder') return doReminder(d.customer, prefix);
     if (d.kind === 'query') { const c = d.customer; reset(); return withPrefix(prefix, answerBalance(c)); }
+    if (d.kind === 'open') {
+      const c = d.customer; reset();
+      return withPrefix(prefix, { ...answerBalance(c), navigate: { screen: 'customer', id: c.id } });
+    }
 
     // 2. Items (credit) / amount (payment)
     if (d.kind === 'credit') {
@@ -345,6 +349,20 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       case 'chase':
         failures = 0;
         return answerChase();
+      case 'open':
+        failures = 0;
+        s.draft = { kind: 'open', customerPhrase: parsed.customer };
+        return proceed();
+      case 'price': {
+        const it = resolveItem(parsed.items[0].name, store.state.items);
+        if (!it || !(Number(parsed.amount) > 0)) return fail(text);
+        failures = 0;
+        s.mode = 'priceChange'; s.draft = { kind: 'price', itemId: it.id, price: Number(parsed.amount) };
+        const unit = it.unit === 'kg' ? 'kilo' : it.unit;
+        return it.price > 0 && it.priceStatus !== 'unconfirmed'
+          ? reply('pending', 'priceChangeAsk', { item: it.name, old: rupees(it.price), price: Number(parsed.amount), unit })
+          : reply('pending', 'priceNewAsk', { item: it.name, price: Number(parsed.amount), unit });
+      }
       case 'reminder':
         failures = 0;
         if (parsed.all) return remindAll();
@@ -417,6 +435,17 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         }
         if ((p.items && p.items.length) || p.amount != null) return applyCorrection(p);
         return reply('pending', 'confirmPrompt', {}, { draft: preview() });
+      }
+      case 'priceChange': {
+        if (quick.intent === 'confirm') {
+          const it = store.confirmPrice(s.draft.itemId, s.draft.price);
+          reset();
+          return reply('saved', 'priceSaved', { item: it.name, price: it.price, unit: it.unit === 'kg' ? 'kilo' : it.unit });
+        }
+        if (quick.intent === 'number') { s.draft.price = quick.amount; return reply('pending', 'priceNewAsk', { item: store.item(s.draft.itemId).name, price: quick.amount, unit: store.item(s.draft.itemId).unit === 'kg' ? 'kilo' : store.item(s.draft.itemId).unit }); }
+        if (unclear) return reply('pending', 'yesOrNo', {});
+        reset();
+        return reply('info', 'cancelled', {});
       }
       case 'large':
         if (quick.intent === 'confirm') { s.draft.largeOk = true; return commit(); }

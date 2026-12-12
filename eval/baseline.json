@@ -1,6 +1,7 @@
 {
-  "total": 99,
+  "total": 99.1,
   "slices": {
+    "commands": 100,
     "demo": 100,
     "holdout": 95.7,
     "mixed": 100,

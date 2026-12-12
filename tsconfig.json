@@ -38,6 +38,7 @@
     "public/js/app/parse.js",
     "public/js/app/record-command.js",
     "public/js/missed.js",
+    "public/js/app/queue-voice.js",
     "public/js/ui/dom.js",
     "public/js/ui/icons.js",
     "public/js/ui/illustrations.js",

@@ -40,7 +40,7 @@ function fuzzyConfirm(t) {
 
 export const CANCEL_WORDS = set(`cancel leave chodo choddo vidu vittudu stop discard forget`);
 const UNDO_VERBS = set(`cancel delete undo remove erase hatao hata hatado mitao mita azhi azhichidu
-  azhichu thookku thookidu thookkidu nikal nikalo kaatu clear`);
+  azhichu thookku thookidu thookkidu nikal nikalo clear`);
 const LAST_WORDS = set(`last previous kadaisi kadasi kadaisiya pichla pichli pichhla aakhri akhri
   recent just munnadi`);
 const REMIND_WORDS = set(`remind reminder reminders whatsapp watsapp whatsup message msg bill
@@ -52,6 +52,10 @@ const WHO_WORDS = set(`who whom yaar yaaru yaarukku kaun kisse kisko kis kiska k
 // Money asked about in general ("who should I call for money", "kisse paise maangne"): not a payment.
 const MONEY_WORDS = set(`money paise paisa paisaa panam kaasu`);
 const CALL_WORDS = set(`call phone ring`);
+// "Lakshmi akka account kaatu" / "open Ravi" / "Fatima ka khata dikhao": open that customer's page.
+const OPEN_WORDS = set(`show open kaatu kaattu kaami dikhao dikha dikhaao dikhado paaru paarunga display`);
+// "rice price 60" / "arisi vilai 60" / "chawal ka rate 60": change a price on the list (confirmed first).
+const PRICE_WORDS = set(`price prices rate rates ret rait vilai vela vilaiyai daam dam bhav bhaav keemat kimat`);
 const QUERY_WORDS = set(`owes owe owing baaki baki bakhi balance due dues evvalavu evlo evalo
   evvalo ethana ethanai kitna kitne kitni how who yaar yaaru kaun list total outstanding
   pending maximum highest`);
@@ -69,7 +73,7 @@ const CREDIT_WORDS = set(`udhaar udhar udaar udhaari udhari udar credit kadan ka
 const FILLER = set(`and aur um also plus for to ku kku ko ka ki ke the of please pls give gave
   kudu is has have did does send from by in on with me my mera enakku konjam kitta se ne what
   at today innaiku inniki aaj now a an this that it its put write entry entries ah va la le
-  um umm uh hmm then next one's sir munshi munshiji much does i need should change make instead actually
+  um umm uh hmm then next one's sir munshi munshiji kaa kee kii much does i need should change make instead actually
   just`);
 const SEP_WORDS = set(`and aur um also plus comma`);
 // "old balance" / "pazhaya baaki" / "purana baki": an opening balance during shop setup.
@@ -158,7 +162,7 @@ function tagTokens(toks, items) {
 }
 
 function isKeyword(t) {
-  return WHO_WORDS.has(t) || MONEY_WORDS.has(t) || CALL_WORDS.has(t) || CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
+  return OPEN_WORDS.has(t) || PRICE_WORDS.has(t) || WHO_WORDS.has(t) || MONEY_WORDS.has(t) || CALL_WORDS.has(t) || CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
     LAST_WORDS.has(t) || REMIND_WORDS.has(t) || QUERY_WORDS.has(t) || THRESHOLD_WORDS.has(t) ||
     PAY_WORDS.has(t) || CREDIT_WORDS.has(t) || FILLER.has(t) || t in METHOD_WORDS ||
     OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
@@ -278,7 +282,7 @@ function buildVocab() {
   /** @type {Record<string, Set<string>>} */
   const sets = { CONFIRM_WORDS, DENY_WORDS, CANCEL_WORDS, UNDO_VERBS, LAST_WORDS, REMIND_WORDS, CHASE_WORDS,
     QUERY_WORDS, THRESHOLD_WORDS, PAY_WORDS, CREDIT_WORDS, OPENING_WORDS, OPENING_DUE, RUPEE_WORDS, HONORIFICS,
-    WHO_WORDS, MONEY_WORDS };
+    WHO_WORDS, MONEY_WORDS, OPEN_WORDS, PRICE_WORDS };
   const add = (/** @type {string} */ w, /** @type {string} */ m) => {
     if (w.length >= 2) meaning.set(w, meaning.has(w) ? `${meaning.get(w)}|${m}` : m);
   };
@@ -425,6 +429,20 @@ export function parseRules(text, ctx = {}) {
     const run = findCustomerRun(tagged);
     const amount = nums.length ? Math.max(...nums.map((n) => n.value)) : null;
     return { ...base, intent: 'opening', customer: run ? run.phrase : null, amount, confidence: run ? 0.9 : 0.75 };
+  }
+
+  // --- Change a price ("rice price 60") ------------------------------------------------
+  if (has(PRICE_WORDS) && nums.length === 1 && !has(PAY_WORDS) && !has(QUERY_WORDS)) {
+    const words = tagged.filter((x) => (x.tag === 'ITEM' || x.tag === 'WORD') && !isKeyword(x.t)).map((x) => x.t);
+    if (words.length && words.length <= 4) {
+      return { ...base, intent: 'price', items: [{ name: words.join(' '), qty: null, unit: null }], amount: nums[0].value, confidence: 0.9 };
+    }
+  }
+
+  // --- Open a customer's page ("Lakshmi akka account kaatu") ------------------------------
+  if (has(OPEN_WORDS) && !nums.length && !has(QUERY_WORDS) && !has(PAY_WORDS) && !tagged.some((x) => x.tag === 'UNIT')) {
+    const run = findCustomerRun(tagged);
+    if (run) return { ...base, intent: 'open', customer: run.phrase, confidence: 0.9 };
   }
 
   // --- Query ------------------------------------------------------------------

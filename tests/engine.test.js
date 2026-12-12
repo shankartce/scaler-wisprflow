@@ -519,3 +519,55 @@ test('Hindi-script payment and query end to end', async () => {
   const q = await engine.handle('रवि अन्ना कितना बाकी है');
   assert.match(q.en, /₹740/);
 });
+
+test('open a customer by voice in three languages: balance spoken, page opened, nothing saved', async () => {
+  for (const t of ['Lakshmi akka account kaatu', 'open Ravi anna', 'Fatima didi ka khata dikhao', 'show Selvi akka']) {
+    const { engine, store } = setup();
+    const before = store.state.entries.length;
+    const r = await engine.handle(t);
+    assert.equal(r.status, 'info', t);
+    assert.equal(r.navigate.screen, 'customer', t);
+    assert.ok(store.customer(r.navigate.id), t);
+    assert.equal(store.state.entries.length, before, t);
+  }
+  const { engine } = setup();
+  const r = await engine.handle('Lakshmi akka account kaatu');
+  assert.equal(r.navigate.id, 'c1');
+  assert.equal(r.en, 'Lakshmi akka owes ₹1,718.');
+});
+
+test('change a price by voice: read back old -> new, saved only on a yes', async () => {
+  const { engine, store } = setup();
+  const r = await engine.handle('rice price 65');
+  assert.equal(r.status, 'pending');
+  assert.equal(r.en, 'Ponni rice: ₹60 to ₹65 per kilo. Correct?');
+  assert.equal(store.item('i1').price, 60, 'not before the yes');
+  const s = await engine.handle('சரி');
+  assert.equal(s.status, 'saved');
+  assert.equal(store.item('i1').price, 65);
+  const c = await engine.handle('Lakshmi akka two kilo rice');
+  assert.match(c.en, /₹130\. Total due ₹1,848/, 'the new price is used');
+});
+
+test('change a price: Tamil and Hindi phrasing, a corrected number, and "no" keeps the old price', async () => {
+  const { engine, store } = setup();
+  assert.equal((await engine.handle('arisi vilai 62')).status, 'pending');
+  const n = await engine.handle('63');
+  assert.match(n.en, /Ponni rice ₹63 per kilo\. Correct\?/);
+  await engine.handle('haan');
+  assert.equal(store.item('i1').price, 63);
+  await engine.handle('chawal ka rate 70');
+  assert.equal((await engine.handle('vendaam')).en, 'Cancelled. Nothing saved.');
+  assert.equal(store.item('i1').price, 63);
+  await engine.handle('milk price 30');
+  const q = await engine.handle('hmm');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(store.item('i2').price, 27);
+});
+
+test('a price for an item not on the list asks again instead of guessing', async () => {
+  const { engine, store } = setup();
+  const r = await engine.handle('kadalai paruppu price 120');
+  assert.equal(r.status, 'error');
+  assert.equal(store.state.items.length, 15);
+});
