@@ -155,7 +155,7 @@ try {
     __q('#s-shop').value = 'Test Stores'; __q('#s-shop').dispatchEvent(new Event('change', { bubbles: true }));
     const st = window.bolkhata.store.state.settings;
     return [st.recogLang, st.shopName, Boolean(__q('#s-login')), Boolean(__q('#s-reset')), __q('#llm-status').textContent.slice(0, 30)];`));
-  step('engine badge', await evaluate(`return __q('#engine-badge').textContent;`));
+  step('no engine badge', await evaluate(`return __q('#engine-badge') === null;`));
   await evaluate(`await __tab('home'); return true;`);
   step('home after tabs', await evaluate(`return [Boolean(__q('#mic')), Boolean(__q('#typein')), __q('#typein').type, __q('.mic-hint').textContent];`));
 

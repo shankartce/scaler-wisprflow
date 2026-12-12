@@ -276,6 +276,8 @@ h2 { font-size: var(--fs-l); margin: 18px 0 var(--sp-2); }
 .toggle:first-child { border-top: 0; }
 .toggle input { width: 24px; height: 24px; flex: none; }
 .note { font-size: var(--fs-s); color: var(--muted); line-height: 1.45; }
+.team { margin-top: 10px; }
+.team summary { font-size: var(--fs-s); color: var(--muted); cursor: pointer; padding: 14px 0; }
 .warn { background: var(--yellow-bg); border: 1px solid var(--yellow-bd); border-radius: 12px; padding: 10px var(--sp-3);
   font-size: var(--fs-s); margin-bottom: var(--sp-3); }
 code { background: #efece4; padding: 1px 5px; border-radius: 5px; }

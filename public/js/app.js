@@ -586,11 +586,8 @@ document.getElementById('view').addEventListener('click', (e) => {
 });
 
 api.health().then((h) => {
-  if (!h) return; // server unreachable: keep the rules and the badge as they are
+  if (!h) return; // server unreachable: keep the rules
   llm = { on: h.llm, model: h.model };
-  const badge = $('#engine-badge');
-  badge.textContent = llm.on ? 'Gemini + rules' : 'rules · no key';
-  badge.classList.toggle('on', llm.on);
   if (tab === 'settings') renderSettings();
 }).catch(() => {});
 

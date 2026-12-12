@@ -64,7 +64,7 @@ test('settings view: demo has Reset and sign-in, pilot has Sync now and Sign out
   const d = settingsView(settingsVm(demo()));
   assert.match(d, /id="s-reset"/);
   assert.match(d, /id="s-login"/);
-  assert.match(d, /Gemini key not set/);
+  assert.match(d, /Gemini key not set/); // inside "For the Munshi team"
   assert.match(d, /Tamil ✓ · Hindi ✗ \(English fallback\)/);
   const pilot = createStore({ backend: mem(), mode: 'pilot' });
   const p = settingsView(settingsVm(pilot, { pendingSync: 3, llm: { on: true, model: 'gemini-x' } }));
@@ -206,4 +206,25 @@ test("the reminder queue from Munshi's brief shows the tone and the bill's closi
   assert.match(html, /href="https:\/\/wa\.me\/919876501004\?text=[^"]*%E0%AE%87%E0%AE%A8%E0%AF%8D%E0%AE%A4/, 'the wa.me text carries the firm line');
   const plain = remindersView({ store, voiceOk: false, reminders: { i: 0, voice: {}, list: [{ customer: c, balance: 2450, hasPhone: true }] } });
   assert.doesNotMatch(plain, /tone:|rq-tone/, 'the plain queue from Customers is unchanged');
+});
+
+test('settings view: plain words for owners, developer details folded away', () => {
+  const vm = (llm) => settingsVm(demo(), { llm });
+  for (const llm of [{ on: false, model: null }, { on: true, model: 'gemini-x' }]) {
+    const html = settingsView(vm(llm));
+    const team = html.match(/<details class="team"><summary>For the Munshi team<\/summary>([\s\S]*?)<\/details>/);
+    assert.ok(team, 'a closed "For the Munshi team" section');
+    const outside = html.replace(team[0], '');
+    assert.doesNotMatch(outside, /Gemini|GEMINI_API_KEY|parser|localStorage|<code>/);
+    assert.doesNotMatch(team[0], /<details[^>]* open/);
+  }
+  assert.match(settingsView(vm({ on: true, model: 'gemini-x' })), /id="llm-status">Smart understanding is on\./);
+  assert.match(settingsView(vm({ on: false, model: null })), /id="llm-status">Munshi understands you on this phone, even without internet\./);
+});
+
+test('app shell: no developer badge in the header', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /engine-badge|Transcript parser/);
+  assert.match(html, /id="sync-badge"/);
 });
