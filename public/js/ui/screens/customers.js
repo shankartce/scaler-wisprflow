@@ -81,6 +81,7 @@ export function detailView({ store, customer: c }) {
     <div class="detail-head">
       <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
       <div class="s">${esc(c.phone || 'no phone')} · bills in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
+      ${(c.aliases || []).length ? `<div class="s learned">Also heard as: ${c.aliases.map((a, i) => `<span class="chip">${esc(a)} <button class="x" data-unlearn="${i}" aria-label="Forget ${esc(a)}">✕</button></span>`).join(' ')}</div>` : ''}
       <div class="big${bal > 0 ? '' : ' ' + balanceClass(bal)}">${rupees(bal)}</div><div class="s">${bal > 0 ? 'balance due' : bal < 0 ? 'paid in advance' : 'nothing due'}</div>
       <div class="actions">
         ${bal > 0 && c.phone ? `<a class="btn wa" data-track="reminder_text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">WhatsApp reminder</a>` : ''}
@@ -109,6 +110,12 @@ export function bindDetail(root, { store, customer: c, back, track, rerender }) 
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   $('#back').addEventListener('click', () => back());
   $('[data-track]')?.addEventListener('click', (e) => track(e.currentTarget.dataset.track, { customerId: c.id }));
+  // Learned words (core/learn.js) can be forgotten here.
+  root.querySelectorAll('[data-unlearn]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(/** @type {HTMLElement} */ (b).dataset.unlearn);
+    store.updateCustomer(c.id, { aliases: (c.aliases || []).filter((_, k) => k !== i) });
+    rerender();
+  }));
   $('#editcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.updateCustomer(c.id, { phone: $('#ec-phone').value.replace(/\D/g, ''), lang: $('#ec-lang').value });

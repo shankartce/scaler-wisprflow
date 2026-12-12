@@ -128,6 +128,8 @@ const engine = createEngine({ store, parse });
 // ------------------------------------------------------------------ screen state
 let tab = tabFromHash(location.hash) || 'home'; // a home-screen shortcut opens /app#customers
 let detailId = null;
+/** Tap-to-fix chips applied to the editable transcript, sent with its Run (core/learn.js). */
+let editFixes = [];
 let lastReply = null;
 let transcript = '';
 let micState = 'idle';
@@ -417,11 +419,12 @@ function renderHome() {
   });
   if (keepFocus) $('#typein').focus({ preventScroll: true });
   const editRun = $('#edit-run');
-  if (editRun) editRun.addEventListener('click', () => runner.run($('#edit-box').value));
+  if (editRun) editRun.addEventListener('click', () => { const fixes = editFixes; editFixes = []; runner.run($('#edit-box').value, { fixes }); });
   document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
     const chip = lastReply.chips[Number(b.dataset.chip)];
     const box = $('#edit-box');
     const fixed = chip.from ? replaceWord(box.value, chip.from, chip.to) : null;
+    if (fixed) editFixes.push({ from: chip.from, to: chip.to }); // learned on a confirmed save (core/learn.js)
     box.value = fixed ?? `${box.value} ${chip.to}`.trim();
   }));
 }

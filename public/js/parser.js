@@ -333,7 +333,8 @@ const TA_CASE = /(ththukku|vukku|ukku|kku|kitta|odu)$/;
 function canonicalNative(toks, ctx) {
   vocab ||= buildVocab();
   const { meaning, exact, skel } = vocab;
-  const names = [...new Set((ctx.customers || []).flatMap((c) => nameTokens(c.name)))].filter((n) => !HONORIFICS.has(n));
+  const names = [...new Set((ctx.customers || []).flatMap((c) => [c.name, ...(c.aliases || [])].flatMap((n) => nameTokens(n))))]
+    .filter((n) => !HONORIFICS.has(n));
   const isName = (/** @type {string} */ t) => names.some((n) => similarity(t, n) >= 0.75);
   const isItem = (/** @type {string} */ t) => itemWordScore(t, ctx.items || []) >= 0.8;
   const known = (/** @type {string} */ t) => meaning.has(t) || /^[\d.,/]+$/.test(t) || FILLER.has(t);

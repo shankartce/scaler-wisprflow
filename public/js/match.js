@@ -128,6 +128,8 @@ export function rankCustomers(phrase, customers) {
       const extra = nameWords.filter((w) => !cw.some((x) => similarity(w, x) > 0.8));
       best -= 0.12 * extra.length;
     }
+    // Words the owner taught by fixing a misheard name (core/learn.js).
+    for (const a of c.aliases || []) best = Math.max(best, similarity(nameWords.join(' '), String(a)));
     if (spokenHon.length && c.honorific && spokenHon.some((h) => similarity(h, c.honorific) > 0.8)) {
       best += 0.2;
     }

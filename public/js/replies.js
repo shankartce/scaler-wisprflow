@@ -165,6 +165,11 @@ const T = {
     ta: 'WhatsApp திறக்க Send bill தொடுங்கள்.',
     hi: 'WhatsApp खोलने के लिए Send bill दबाइए.',
   },
+  learned: {
+    en: 'I will remember "{from}" means {to}.',
+    ta: '"{from}" என்றால் {to} என்று நினைவில் வைக்கிறேன்.',
+    hi: 'याद रखूँगा, "{from}" मतलब {to}.',
+  },
   yesOrNo: {
     en: 'Say yes to go ahead, or no to cancel.',
     ta: 'தொடர சரி சொல்லுங்கள், வேண்டாம் என்றால் வேண்டாம் சொல்லுங்கள்.',

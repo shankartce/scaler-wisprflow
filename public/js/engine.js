@@ -11,6 +11,7 @@ import { say, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 import { copilotBrief } from './core/collections.js';
+import { learnAliases } from './core/learn.js';
 
 import { LARGE_AMOUNT, MIN_CONFIDENCE } from './core/policy.js';
 
@@ -46,6 +47,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
   const track = (parsed, text) => ({
     source: meta.source, transcript: text, confidence: parsed.confidence,
     parser: PARSER[parsed.source] || 'rules', corrected: false,
+    fixes: Array.isArray(meta.fixes) ? meta.fixes : [], // tap-to-fix chips used on this command (core/learn.js)
   });
   const markCorrected = () => { if (s.draft && s.draft.track) s.draft.track.corrected = true; };
 
@@ -226,8 +228,17 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     reset();
     failures = 0;
     const bal = store.balance(c.id);
-    if (d.kind === 'payment') return reply('saved', 'paymentSaved', { name: name(c), amount: total, total: bal }, { entry });
-    return reply('saved', 'saved', { name: name(c), total: bal }, { entry });
+    // Confirmed: the misheard words the owner fixed become aliases (never before a yes).
+    const learned = (t.fixes || []).length
+      ? learnAliases({ store, fixes: t.fixes, customerId: c.id, itemIds: lines.map((l) => l.itemId).filter(Boolean) })
+      : [];
+    const r = d.kind === 'payment'
+      ? reply('saved', 'paymentSaved', { name: name(c), amount: total, total: bal }, { entry })
+      : reply('saved', 'saved', { name: name(c), total: bal }, { entry });
+    if (!learned.length) return r;
+    const l = learned[0];
+    const note = say('learned', lang, { from: l.from, to: l.to });
+    return { ...r, text: `${r.text} ${note.text}`, en: `${r.en} ${note.en}`, learned };
   }
 
   function applyCorrection(parsed) {

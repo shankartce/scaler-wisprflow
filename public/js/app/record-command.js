@@ -37,7 +37,8 @@ export function isLowConfidence(texts, state) {
 }
 
 /**
- * @typedef {{ alts?: string[], fromMic?: boolean, source?: string, parsed?: any }} RunOptions
+ * @typedef {{ alts?: string[], fromMic?: boolean, source?: string, parsed?: any,
+ *   fixes?: Array<{ from: string, to: string }> }} RunOptions
  * @param {{ engine: { mode: string, handle(text: string, opts?: any): Promise<any> }, store: any,
  *   before?: (cmd: { text: string, fromMic: boolean, source: string }) => void, onReply?: (reply: any) => void,
  *   onMissed?: (m: { heard: string, top: string, alts: string[], mode: string, lang: string }) => void,
@@ -48,14 +49,14 @@ export function createCommandRunner({ engine, store, before = () => {}, onReply 
   const serial = createSerial();
 
   /** @param {string} text @param {RunOptions} [opts] */
-  async function runNow(text, { alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null } = {}) {
+  async function runNow(text, { alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null, fixes = [] } = {}) {
     before({ text, fromMic, source });
     const own = engine.mode === 'idle' ? intercept(text) : null;
     if (own) { own.heard = text; onReply(own); return own; }
     const mode = engine.mode;
     const input = chooseInput(text, alts, store.state, mode);
     if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
-    const reply = await engine.handle(input, parsed ? { source, parsed } : { source });
+    const reply = await engine.handle(input, { source, ...(parsed ? { parsed } : {}), ...(fixes.length ? { fixes } : {}) });
     reply.heard = input;
     if (reply.status === 'error') onMissed({ heard: input, top: text, alts, mode, lang: reply.lang || 'en' });
     onReply(reply);
