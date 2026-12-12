@@ -2,7 +2,7 @@
 // shop's setup and sync), and data export/reset. The view is pure (vm → html); bindSettings attaches the
 // same listeners as before, scoped to `root`, with sign-in, sync and reset supplied by app.js.
 
-import { esc, langLabel } from '../dom.js';
+import { esc, langLabel, fmtTime } from '../dom.js';
 
 export const LOGIN_ERRORS = {
   'wrong-pin': 'Wrong shop code or PIN.',
@@ -51,9 +51,9 @@ export function installCard(install) {
 /**
  * @param {{ store: any, llm: { on: boolean, model: string|null }, voices: { ta: boolean, hi: boolean },
  *   speechSupported: boolean, contactsSupported: boolean, pendingSync: number,
- *   install?: 'prompt'|'ios'|'installed'|'unsupported' }} vm
+ *   install?: 'prompt'|'ios'|'installed'|'unsupported', missed?: Array<{ ts: number, heard: string, mode: string }> }} vm
  */
-export function settingsView({ store, llm, voices, speechSupported, contactsSupported, pendingSync, install }) {
+export function settingsView({ store, llm, voices, speechSupported, contactsSupported, pendingSync, install, missed = [] }) {
   const st = store.state.settings;
   return `
     ${installCard(install)}
@@ -71,6 +71,7 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
       <label class="toggle">Large text (this phone only) <input type="checkbox" id="s-large" ${st.largeText ? 'checked' : ''}></label>
     </div>
     <p class="note">Voices on this device: Tamil ${voices.ta ? '✓' : '✗ (English fallback)'} · Hindi ${voices.hi ? '✓' : '✗ (English fallback)'} · Mic ${speechSupported ? '✓' : '✗'}</p>
+    ${missedCard(missed)}
     <h2>Shop</h2>
     <div class="list" style="padding:14px"><div class="field"><label for="s-shop">Shop name on WhatsApp bills</label><input id="s-shop" value="${esc(st.shopName || '')}"></div></div>
     <h2>AI parser</h2>
@@ -86,13 +87,29 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
 }
 
 /**
+ * "Not understood": what Munshi heard when it said "Sorry, say again" (this phone only), newest first.
+ * @param {Array<{ ts: number, heard: string, mode: string }>} missed
+ */
+export function missedCard(missed) {
+  if (!missed.length) return '';
+  const rows = missed.slice(0, 5).map((m) => `<li><span class="sub">${esc(fmtTime(m.ts))}${m.mode !== 'idle' ? ` · ${esc(m.mode)}` : ''}</span> “${esc(m.heard || '…')}”</li>`).join('');
+  return `
+    <h2>Not understood (${missed.length})</h2>
+    <div class="list" style="padding:14px">
+      <ul class="missed">${rows}</ul>
+      <p class="note">Kept on this phone only. Copy them for the Munshi team to teach the parser.</p>
+      <div class="actions"><button class="btn secondary" id="s-missed-copy">Copy</button><button class="btn secondary" id="s-missed-clear">Clear</button></div>
+    </div>`;
+}
+
+/**
  * @param {ParentNode} root
  * @param {{ store: any, bindSetup: () => void, signIn: (code: string, pin: string) => Promise<void>,
  *   syncNow: () => Promise<void>, pendingSync: () => number, signOut: () => void, resetDemo: () => void,
  *   rerender: () => void, confirm: (message: string) => boolean, applyLook?: () => void,
- *   installApp?: () => Promise<unknown> }} deps
+ *   installApp?: () => Promise<unknown>, missedJsonl?: () => string, clearMissed?: () => void }} deps
  */
-export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {}, installApp = async () => null }) {
+export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {}, installApp = async () => null, missedJsonl = () => '', clearMissed = () => {} }) {
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   bindSetup();
   $('#s-install')?.addEventListener('click', async () => { await installApp(); rerender(); });
@@ -125,6 +142,10 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
     a.download = `munshi-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   });
+  $('#s-missed-copy')?.addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText(missedJsonl()); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
+  });
+  $('#s-missed-clear')?.addEventListener('click', () => { clearMissed(); rerender(); });
   $('#s-reset')?.addEventListener('click', () => {
     if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
     resetDemo();

@@ -23,6 +23,7 @@ import { settingsView, bindSettings } from './ui/screens/settings.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
+import { createMissedLog } from './missed.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -262,9 +263,11 @@ function paintMic() {
  * Handle one utterance or typed command (app/record-command.js). `source` says how it arrived
  * (earpiece | wispr | typed | chip); the on-screen mic counts as 'earpiece' (the built-in speech mode).
  */
+const missed = createMissedLog({ storage: localStorage });
 const runner = createCommandRunner({
   engine,
   store,
+  onMissed: (m) => missed.add(m),
   before: ({ text, fromMic, source }) => {
     if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
     if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
@@ -482,6 +485,7 @@ function renderSettings() {
   root.innerHTML = settingsView({
     store, llm, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
     contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0, install: install.state(),
+    missed: missed.list(),
   });
   bindSettings(root, {
     store,
@@ -505,6 +509,8 @@ function renderSettings() {
     confirm: (m) => confirm(m),
     applyLook,
     installApp: () => install.prompt(),
+    missedJsonl: () => missed.jsonl(),
+    clearMissed: () => missed.clear(),
   });
 }
 

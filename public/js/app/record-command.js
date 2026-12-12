@@ -39,18 +39,21 @@ export function isLowConfidence(texts, state) {
 /**
  * @typedef {{ alts?: string[], fromMic?: boolean, source?: string, parsed?: any }} RunOptions
  * @param {{ engine: { mode: string, handle(text: string, opts?: any): Promise<any> }, store: any,
- *   before?: (cmd: { text: string, fromMic: boolean, source: string }) => void, onReply?: (reply: any) => void }} deps
+ *   before?: (cmd: { text: string, fromMic: boolean, source: string }) => void, onReply?: (reply: any) => void,
+ *   onMissed?: (m: { heard: string, top: string, alts: string[], mode: string, lang: string }) => void }} deps
  */
-export function createCommandRunner({ engine, store, before = () => {}, onReply = () => {} }) {
+export function createCommandRunner({ engine, store, before = () => {}, onReply = () => {}, onMissed = () => {} }) {
   const serial = createSerial();
 
   /** @param {string} text @param {RunOptions} [opts] */
   async function runNow(text, { alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null } = {}) {
     before({ text, fromMic, source });
-    const input = chooseInput(text, alts, store.state, engine.mode);
+    const mode = engine.mode;
+    const input = chooseInput(text, alts, store.state, mode);
     if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
     const reply = await engine.handle(input, parsed ? { source, parsed } : { source });
     reply.heard = input;
+    if (reply.status === 'error') onMissed({ heard: input, top: text, alts, mode, lang: reply.lang || 'en' });
     onReply(reply);
     return reply;
   }

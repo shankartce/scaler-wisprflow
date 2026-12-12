@@ -279,3 +279,4 @@ h2 { font-size: var(--fs-l); margin: 18px 0 var(--sp-2); }
 .warn { background: var(--yellow-bg); border: 1px solid var(--yellow-bd); border-radius: 12px; padding: 10px var(--sp-3);
   font-size: var(--fs-s); margin-bottom: var(--sp-3); }
 code { background: #efece4; padding: 1px 5px; border-radius: 5px; }
+.missed { margin: 0 0 8px; padding-left: 18px; } .missed li { margin: 6px 0; overflow-wrap: anywhere; } .missed .sub { display: block; font-size: .8em; opacity: .7; }
