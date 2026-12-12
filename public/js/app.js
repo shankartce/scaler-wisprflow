@@ -16,7 +16,7 @@ import { importContacts, loadStarterItems, starterListReady } from './onboarding
 import { say } from './replies.js';
 import { $, tabFromHash } from './ui/dom.js';
 import { createInstall } from './install.js';
-import { homeView } from './ui/views/home.js';
+import { homeView, micLabel } from './ui/views/home.js';
 import { customersView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
 import { pricesView, bindPrices } from './ui/screens/prices.js';
 import { settingsView, bindSettings } from './ui/screens/settings.js';
@@ -121,7 +121,11 @@ function paintSync() {
 let llm = { on: false, model: null };
 
 /** Parse with Gemini when the server has a key; otherwise (or on any failure) use the rules. */
-const parse = createHybridParser({ parseRules, api, getState: () => store.state, llmOn: () => llm.on });
+const parse = createHybridParser({
+  parseRules, api, getState: () => store.state, llmOn: () => llm.on,
+  // Gemini is slow and the rules were unsure: say so instead of a silent wait.
+  onSlow: () => { if (micState === 'processing') { micState = 'slow'; paintMic(); } },
+});
 
 const engine = createEngine({ store, parse });
 
@@ -257,9 +261,13 @@ const recognizer = createRecognizer({
 function paintMic() {
   const mic = $('#mic');
   if (!mic) return;
-  mic.classList.toggle('listening', micState === 'listening');
-  mic.classList.toggle('processing', micState === 'processing');
-  $('#mic-label').textContent = micState === 'listening' ? 'Listening… tap to finish' : micState === 'processing' ? 'Thinking…' : 'Tap to speak';
+  const listening = micState === 'listening';
+  mic.classList.toggle('listening', listening);
+  mic.classList.toggle('processing', micState === 'processing' || micState === 'slow');
+  mic.classList.toggle('window', listening && autoWindow); // the 6 s reply window: a draining bar (CSS)
+  const label = micLabel({ state: micState, replyWindow: autoWindow, mode: engine.mode, pending: lastReply?.status === 'pending' });
+  $('#mic-label').textContent = label;
+  mic.setAttribute('aria-label', label);
 }
 
 /**

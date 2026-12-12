@@ -109,3 +109,41 @@ test('hybrid parser: a more confident llm parse is used', async () => {
   assert.equal(out.customer, 'Ravi');
   assert.equal(out.confidence, 0.99);
 });
+
+// A slow Gemini never holds up a command the rules already understood (ux-polish-list #4).
+const slowFetch = (ms, body) => Object.assign(async (url, opts = {}) => {
+  await new Promise((r, j) => { const t = setTimeout(r, ms); opts.signal?.addEventListener('abort', () => { clearTimeout(t); j(new Error('abort')); }); });
+  return json(200, body);
+}, {});
+
+test('hybrid parser: confident rules win when Gemini misses the budget; onSlow is not called', async () => {
+  const store = demo();
+  let slow = 0;
+  const parse = createHybridParser({ parseRules, api: createApi({ fetch: slowFetch(300, { intent: 'credit', customer: 'Ravi', items: [], amount: 9, confidence: 0.99 }), storage: memStorage() }),
+    getState: () => store.state, llmOn: () => true, budgetMs: 30, onSlow: () => slow++ });
+  const text = 'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar';
+  const t0 = Date.now();
+  assert.deepEqual(await parse(text), parseRules(text, store.state));
+  assert.ok(Date.now() - t0 < 250, 'answered at the budget, not when Gemini finished');
+  assert.equal(slow, 0);
+});
+
+test('hybrid parser: unsure rules keep waiting for Gemini after the budget, and say so once', async () => {
+  const store = demo();
+  let slow = 0;
+  const llm = { intent: 'credit', customer: 'Ravi', items: [], amount: 50, confidence: 0.99 };
+  const parse = createHybridParser({ parseRules, api: createApi({ fetch: slowFetch(80, llm), storage: memStorage() }),
+    getState: () => store.state, llmOn: () => true, budgetMs: 20, onSlow: () => slow++ });
+  assert.equal((await parse('mumble mumble')).customer, 'Ravi', 'a guessed bare name is not "understood"');
+  assert.equal((await parse('blah blah xyz')).customer, 'Ravi');
+  assert.equal(slow, 2);
+});
+
+test('hybrid parser: a fast Gemini answer inside the budget is still compared as before', async () => {
+  const store = demo();
+  const llm = { intent: 'credit', customer: 'Ravi', items: [], amount: 50, confidence: 0.99 };
+  const parse = createHybridParser({ parseRules, api: createApi({ fetch: slowFetch(5, llm), storage: memStorage() }),
+    getState: () => store.state, llmOn: () => true, budgetMs: 200 });
+  const text = 'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar';
+  assert.equal((await parse(text)).customer, 'Ravi', 'more confident Gemini parse wins, as pickParse says');
+});
