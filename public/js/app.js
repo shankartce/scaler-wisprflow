@@ -23,6 +23,8 @@ import { settingsView, bindSettings } from './ui/screens/settings.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
+import { createMissedLog } from './missed.js';
+import { queueIntent } from './app/queue-voice.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
@@ -126,6 +128,8 @@ const engine = createEngine({ store, parse });
 // ------------------------------------------------------------------ screen state
 let tab = tabFromHash(location.hash) || 'home'; // a home-screen shortcut opens /app#customers
 let detailId = null;
+/** Tap-to-fix chips applied to the editable transcript, sent with its Run (core/learn.js). */
+let editFixes = [];
 let lastReply = null;
 let transcript = '';
 let micState = 'idle';
@@ -262,9 +266,12 @@ function paintMic() {
  * Handle one utterance or typed command (app/record-command.js). `source` says how it arrived
  * (earpiece | wispr | typed | chip); the on-screen mic counts as 'earpiece' (the built-in speech mode).
  */
+const missed = createMissedLog({ storage: localStorage });
 const runner = createCommandRunner({
   engine,
   store,
+  onMissed: (m) => missed.add(m),
+  intercept: (text) => queueVoice(text),
   before: ({ text, fromMic, source }) => {
     if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
     if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
@@ -280,7 +287,10 @@ const runner = createCommandRunner({
 
 async function showReply(reply, voice) {
   lastReply = reply;
-  if (tab === 'home') renderHome(); else render();
+  // "Lakshmi akka account kaatu": open that customer's page (the balance is still spoken).
+  if (reply.navigate && reply.navigate.screen === 'customer' && store.customer(reply.navigate.id)) {
+    tab = 'customers'; detailId = reply.navigate.id; reminders = null; render();
+  } else if (tab === 'home') renderHome(); else render();
   if (reply.link && reply.status === 'info' && store.state.settings.autoOpenWa) {
     window.open(reply.link, '_blank', 'noopener');
   }
@@ -409,11 +419,12 @@ function renderHome() {
   });
   if (keepFocus) $('#typein').focus({ preventScroll: true });
   const editRun = $('#edit-run');
-  if (editRun) editRun.addEventListener('click', () => runner.run($('#edit-box').value));
+  if (editRun) editRun.addEventListener('click', () => { const fixes = editFixes; editFixes = []; runner.run($('#edit-box').value, { fixes }); });
   document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
     const chip = lastReply.chips[Number(b.dataset.chip)];
     const box = $('#edit-box');
     const fixed = chip.from ? replaceWord(box.value, chip.from, chip.to) : null;
+    if (fixed) editFixes.push({ from: chip.from, to: chip.to }); // learned on a confirmed save (core/learn.js)
     box.value = fixed ?? `${box.value} ${chip.to}`.trim();
   }));
 }
@@ -437,6 +448,23 @@ function startBriefReminders() {
 const canShareFiles = () => {
   try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'bill.wav', { type: 'audio/wav' })] })); } catch { return false; }
 };
+
+/** Voice in the reminder queue (app/queue-voice.js): move through it by voice; sending stays a tap. */
+function queueVoice(text) {
+  if (!reminders || tab !== 'customers' || detailId) return null;
+  const q = queueIntent(text);
+  if (!q) return null;
+  const lng = engine.lang;
+  if (q === 'next') reminders.i = Math.min(reminders.i + 1, reminders.list.length);
+  if (q === 'back') reminders.i = Math.max(reminders.i - 1, 0);
+  const cur = reminders.list[reminders.i];
+  if (q === 'send' && cur) {
+    setTimeout(() => { const b = $('#rq-text') || $('#rq-add'); if (b) { b.classList.add('pulse'); b.focus(); } }, 0);
+    return { status: 'info', mode: 'idle', ...say('queueTapSend', lng) };
+  }
+  if (!cur) return { status: 'info', mode: 'idle', ...say('queueDone', lng) };
+  return { status: 'info', mode: 'idle', ...say('queueAt', lng, { name: store.displayName(cur.customer), amount: cur.balance }) };
+}
 
 function renderReminders() {
   const root = $('#view');
@@ -482,6 +510,7 @@ function renderSettings() {
   root.innerHTML = settingsView({
     store, llm, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
     contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0, install: install.state(),
+    missed: missed.list(),
   });
   bindSettings(root, {
     store,
@@ -505,6 +534,8 @@ function renderSettings() {
     confirm: (m) => confirm(m),
     applyLook,
     installApp: () => install.prompt(),
+    missedJsonl: () => missed.jsonl(),
+    clearMissed: () => missed.clear(),
   });
 }
 

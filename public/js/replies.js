@@ -140,6 +140,41 @@ const T = {
     ta: 'ரத்து. எதுவும் சேமிக்கவில்லை.',
     hi: 'रद्द. कुछ सेव नहीं हुआ.',
   },
+  priceChangeAsk: {
+    en: '{item}: {old} to {price} per {unit}. Correct?',
+    ta: '{item}: {old} இருந்து ஒரு {unit} {price}. சரியா?',
+    hi: '{item}: {old} से {price} प्रति {unit}. सही है?',
+  },
+  priceNewAsk: {
+    en: '{item} {price} per {unit}. Correct?',
+    ta: '{item} ஒரு {unit} {price}. சரியா?',
+    hi: '{item} {price} प्रति {unit}. सही है?',
+  },
+  queueAt: {
+    en: '{name}, {amount} due.',
+    ta: '{name}, பாக்கி {amount}.',
+    hi: '{name}, बाकी {amount}.',
+  },
+  queueDone: {
+    en: 'All reminders done.',
+    ta: 'எல்லா நினைவூட்டல்களும் முடிந்தது.',
+    hi: 'सारे रिमाइंडर हो गए.',
+  },
+  queueTapSend: {
+    en: 'Tap Send bill to open WhatsApp.',
+    ta: 'WhatsApp திறக்க Send bill தொடுங்கள்.',
+    hi: 'WhatsApp खोलने के लिए Send bill दबाइए.',
+  },
+  learned: {
+    en: 'I will remember "{from}" means {to}.',
+    ta: '"{from}" என்றால் {to} என்று நினைவில் வைக்கிறேன்.',
+    hi: 'याद रखूँगा, "{from}" मतलब {to}.',
+  },
+  yesOrNo: {
+    en: 'Say yes to go ahead, or no to cancel.',
+    ta: 'தொடர சரி சொல்லுங்கள், வேண்டாம் என்றால் வேண்டாம் சொல்லுங்கள்.',
+    hi: 'आगे बढ़ने के लिए हाँ बोलिए, रद्द करने के लिए नहीं.',
+  },
   confirmPrompt: {
     en: 'Say yes to save, or say the change.',
     ta: 'சேமிக்க சரி சொல்லுங்கள், அல்லது மாற்றத்தைச் சொல்லுங்கள்.',

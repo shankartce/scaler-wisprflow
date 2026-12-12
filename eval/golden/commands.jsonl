@@ -1,0 +1,13 @@
+{"utterance":"Lakshmi akka account kaatu","lang":"ta","expected":{"intent":"open","customer":"c1"}}
+{"utterance":"open Ravi anna","lang":"en","expected":{"intent":"open","customer":"c3"}}
+{"utterance":"Fatima didi ka khata dikhao","lang":"hi","expected":{"intent":"open","customer":"c5"}}
+{"utterance":"show Selvi akka's page","lang":"en","expected":{"intent":"open","customer":"c4"}}
+{"utterance":"லட்சுமி அக்கா கணக்கு காட்டு","lang":"ta","expected":{"intent":"open","customer":"c1"}}
+{"utterance":"रवि अन्ना का खाता दिखाओ","lang":"hi","expected":{"intent":"open","customer":"c3"}}
+{"utterance":"rice price 65","lang":"en","expected":{"intent":"price","items":[["i1",1]],"amount":65}}
+{"utterance":"arisi vilai 62","lang":"ta","expected":{"intent":"price","items":[["i1",1]],"amount":62}}
+{"utterance":"chawal ka rate 70","lang":"hi","expected":{"intent":"price","items":[["i1",1]],"amount":70}}
+{"utterance":"change sugar price to 48","lang":"en","expected":{"intent":"price","items":[["i5",1]],"amount":48}}
+{"utterance":"milk rate 28 rupees","lang":"en","expected":{"intent":"price","items":[["i2",1]],"amount":28}}
+{"utterance":"சர்க்கரை விலை 48","lang":"ta","expected":{"intent":"price","items":[["i5",1]],"amount":48}}
+{"utterance":"दूध का रेट 30","lang":"hi","expected":{"intent":"price","items":[["i2",1]],"amount":30}}

@@ -1,0 +1,45 @@
+{"utterance":"Yes","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"yes yes yes yes","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"yes boss","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"yeah go ahead","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"alright","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"okay save it","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"that's right","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"yes correct","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"sari","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"seri da","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"saringka","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"aamam sari","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"sari podu","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"haan","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"haan ji","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"theek hai","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"haan haan theek hai","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"haan sahi hai","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"சரி","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"சரிங்க","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"ஆமாம்","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"எஸ்","lang":"ta","mode":"undo","expected":{"intent":"confirm"}}
+{"utterance":"ஓகே","lang":"ta","mode":"newCustomer","expected":{"intent":"confirm"}}
+{"utterance":"ஓகே சரி","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"हाँ","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"हाँ जी","lang":"hi","mode":"large","expected":{"intent":"confirm"}}
+{"utterance":"ठीक है","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"यस","lang":"hi","mode":"undo","expected":{"intent":"confirm"}}
+{"utterance":"ओके","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"जी हाँ","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"no","lang":"en","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"no no","lang":"en","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"that's wrong","lang":"en","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"illa","lang":"ta","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"vendaam","lang":"ta","mode":"undo","expected":{"intent":"deny"}}
+{"utterance":"illanga","lang":"ta","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"nahi","lang":"hi","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"galat hai","lang":"hi","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"இல்லை","lang":"ta","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"வேண்டாம்","lang":"ta","mode":"undo","expected":{"intent":"deny"}}
+{"utterance":"नहीं","lang":"hi","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"cancel","lang":"en","mode":"confirm","expected":{"intent":"cancel"}}
+{"utterance":"cancel it","lang":"en","mode":"undo","expected":{"intent":"cancel"}}
+{"utterance":"chodo","lang":"hi","mode":"confirm","expected":{"intent":"cancel"}}
+{"utterance":"vidu","lang":"ta","mode":"confirm","expected":{"intent":"cancel"}}

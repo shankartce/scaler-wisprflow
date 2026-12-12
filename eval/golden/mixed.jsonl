@@ -1,0 +1,20 @@
+{"utterance":"Lakshmi akka ku rendu kilo arisi kadan","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"Ravi anna moonu packet paal","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i2",3]]}}
+{"utterance":"Selvi akka arai kilo sakkarai","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i5",0.5]]}}
+{"utterance":"Fatima didi ko dedh kilo chawal likh do","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i1",1.5]]}}
+{"utterance":"Ravi ne saade teen sau diye","lang":"hi","expected":{"intent":"payment","customer":"c3","amount":350}}
+{"utterance":"Fatima didi ne hazaar rupaye diye","lang":"hi","expected":{"intent":"payment","customer":"c5","amount":1000}}
+{"utterance":"Lakshmi akka ainooru kuduthaanga","lang":"ta","expected":{"intent":"payment","customer":"c1","amount":500}}
+{"utterance":"Selvi akka kitna baaki hai","lang":"hi","expected":{"intent":"query","customer":"c4"}}
+{"utterance":"Ravi anna evlo baaki","lang":"ta","expected":{"intent":"query","customer":"c3"}}
+{"utterance":"aakhri entry hatao","lang":"hi","expected":{"intent":"undo"}}
+{"utterance":"kadaisi entry thookku","lang":"ta","expected":{"intent":"undo"}}
+{"utterance":"Selvi akka ku bill anuppu","lang":"ta","expected":{"intent":"reminder","customer":"c4"}}
+{"utterance":"Fatima ko reminder bhejo","lang":"hi","expected":{"intent":"reminder","customer":"c5"}}
+{"utterance":"Lakshmi akka do anda aur ek doodh","lang":"hi","expected":{"intent":"credit","customer":"c1","items":[["i9",2],["i2",1]]}}
+{"utterance":"Ravi anna naalu muttai","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i9",4]]}}
+{"utterance":"Fatima didi paanch kilo aata udhaar","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i3",5]]}}
+{"utterance":"Selvi akka oru litre ennai","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i6",1]]}}
+{"utterance":"Lakshmi akka rendu Maggi oru bread","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["i15",2],["i14",1]]}}
+{"utterance":"Ravi anna aayiram rubai kuduthaar","lang":"ta","expected":{"intent":"payment","customer":"c3","amount":1000}}
+{"utterance":"Fatima didi ka kitna hua","lang":"hi","expected":{"intent":"query","customer":"c5"}}

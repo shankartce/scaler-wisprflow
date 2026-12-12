@@ -11,6 +11,7 @@ import { say, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 import { copilotBrief } from './core/collections.js';
+import { learnAliases } from './core/learn.js';
 
 import { LARGE_AMOUNT, MIN_CONFIDENCE } from './core/policy.js';
 
@@ -25,7 +26,10 @@ const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
   .map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
 export function createEngine({ store, parse, now = Date.now } = {}) {
-  const rules = (text) => parseRules(text, store.state);
+  // While a yes/no question is open, the parser may accept a yes one slip away ("yse").
+  const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange']);
+  const rules = (text, yesNo = false) => parseRules(text,
+    yesNo ? { customers: store.state.customers, items: store.state.items, expectYesNo: true } : store.state);
   const parseFn = parse || (async (text) => rules(text));
 
   let s = freshState();
@@ -43,6 +47,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
   const track = (parsed, text) => ({
     source: meta.source, transcript: text, confidence: parsed.confidence,
     parser: PARSER[parsed.source] || 'rules', corrected: false,
+    fixes: Array.isArray(meta.fixes) ? meta.fixes : [], // tap-to-fix chips used on this command (core/learn.js)
   });
   const markCorrected = () => { if (s.draft && s.draft.track) s.draft.track.corrected = true; };
 
@@ -139,6 +144,10 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
 
     if (d.kind === 'reminder') return doReminder(d.customer, prefix);
     if (d.kind === 'query') { const c = d.customer; reset(); return withPrefix(prefix, answerBalance(c)); }
+    if (d.kind === 'open') {
+      const c = d.customer; reset();
+      return withPrefix(prefix, { ...answerBalance(c), navigate: { screen: 'customer', id: c.id } });
+    }
 
     // 2. Items (credit) / amount (payment)
     if (d.kind === 'credit') {
@@ -219,8 +228,17 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     reset();
     failures = 0;
     const bal = store.balance(c.id);
-    if (d.kind === 'payment') return reply('saved', 'paymentSaved', { name: name(c), amount: total, total: bal }, { entry });
-    return reply('saved', 'saved', { name: name(c), total: bal }, { entry });
+    // Confirmed: the misheard words the owner fixed become aliases (never before a yes).
+    const learned = (t.fixes || []).length
+      ? learnAliases({ store, fixes: t.fixes, customerId: c.id, itemIds: lines.map((l) => l.itemId).filter(Boolean) })
+      : [];
+    const r = d.kind === 'payment'
+      ? reply('saved', 'paymentSaved', { name: name(c), amount: total, total: bal }, { entry })
+      : reply('saved', 'saved', { name: name(c), total: bal }, { entry });
+    if (!learned.length) return r;
+    const l = learned[0];
+    const note = say('learned', lang, { from: l.from, to: l.to });
+    return { ...r, text: `${r.text} ${note.text}`, en: `${r.en} ${note.en}`, learned };
   }
 
   function applyCorrection(parsed) {
@@ -342,6 +360,20 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       case 'chase':
         failures = 0;
         return answerChase();
+      case 'open':
+        failures = 0;
+        s.draft = { kind: 'open', customerPhrase: parsed.customer };
+        return proceed();
+      case 'price': {
+        const it = resolveItem(parsed.items[0].name, store.state.items);
+        if (!it || !(Number(parsed.amount) > 0)) return fail(text);
+        failures = 0;
+        s.mode = 'priceChange'; s.draft = { kind: 'price', itemId: it.id, price: Number(parsed.amount) };
+        const unit = it.unit === 'kg' ? 'kilo' : it.unit;
+        return it.price > 0 && it.priceStatus !== 'unconfirmed'
+          ? reply('pending', 'priceChangeAsk', { item: it.name, old: rupees(it.price), price: Number(parsed.amount), unit })
+          : reply('pending', 'priceNewAsk', { item: it.name, price: Number(parsed.amount), unit });
+      }
       case 'reminder':
         failures = 0;
         if (parsed.all) return remindAll();
@@ -381,7 +413,9 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     meta = callMeta || {};
     const text = String(raw || '').trim();
     if (!text) return fail('');
-    const quick = rules(text);
+    const quick = rules(text, YES_NO_MODES.has(s.mode));
+    // A reply that is neither yes, no nor a command: ask again, never cancel on it.
+    const unclear = quick.intent === 'unknown' || quick.intent === 'name';
     const shortReply = ['confirm', 'deny', 'cancel', 'number', 'name'].includes(quick.intent);
     // Reply in the language of the last full command; "sari" / "haan" don't switch it.
     if (!shortReply) lang = quick.lang;
@@ -413,8 +447,20 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         if ((p.items && p.items.length) || p.amount != null) return applyCorrection(p);
         return reply('pending', 'confirmPrompt', {}, { draft: preview() });
       }
+      case 'priceChange': {
+        if (quick.intent === 'confirm') {
+          const it = store.confirmPrice(s.draft.itemId, s.draft.price);
+          reset();
+          return reply('saved', 'priceSaved', { item: it.name, price: it.price, unit: it.unit === 'kg' ? 'kilo' : it.unit });
+        }
+        if (quick.intent === 'number') { s.draft.price = quick.amount; return reply('pending', 'priceNewAsk', { item: store.item(s.draft.itemId).name, price: quick.amount, unit: store.item(s.draft.itemId).unit === 'kg' ? 'kilo' : store.item(s.draft.itemId).unit }); }
+        if (unclear) return reply('pending', 'yesOrNo', {});
+        reset();
+        return reply('info', 'cancelled', {});
+      }
       case 'large':
         if (quick.intent === 'confirm') { s.draft.largeOk = true; return commit(); }
+        if (unclear) return reply('pending', 'yesOrNo', {}, { draft: preview() });
         s.mode = 'confirm'; markCorrected();
         return reply('pending', 'askChange', {}, { draft: preview() });
 
@@ -432,6 +478,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
           s.mode = 'askPhone'; s.tries = 0;
           return reply('pending', 'askPhone', { name: s.draft.newName });
         }
+        if (unclear) return reply('pending', 'yesOrNo', {});
         reset();
         return reply('info', 'cancelled', {});
 
@@ -508,6 +555,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
           const c = store.customer(removed.customerId);
           return reply('saved', 'undoDone', { name: c ? name(c) : '', total: c ? store.balance(c.id) : 0 });
         }
+        if (unclear) return reply('pending', 'yesOrNo', {});
         reset();
         return reply('info', 'cancelled', {});
       }

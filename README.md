@@ -50,7 +50,7 @@ it has loaded.
 
 An installed copy always opens the ledger, even one installed before the landing page moved the app to `/app`.
 
-## The seven voice commands (demo script)
+## The voice commands (demo script)
 
 | # | Say | Munshi replies |
 |---|---|---|
@@ -61,6 +61,9 @@ An installed copy always opens the ledger, even one installed before the landing
 | 6 | "Cancel last entry" / "last entry delete pannu" | Reads back the entry, removes it on "sari" |
 | 7 | "Send reminder to Lakshmi akka" | Opens WhatsApp (wa.me) with an itemised bill in the customer's language |
 | 8 | "Munshi, who should I chase today?" / "yaar kitta baaki kekkanum" / "aaj kisse paise maangne hain" | "Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days." Then tap **Remind these 3** on Munshi's brief: the reminder queue opens with each customer's tone |
+| 9 | "Lakshmi akka account kaatu" / "open Ravi anna" / "Fatima didi ka khata dikhao" | "Lakshmi akka owes ₹1,718." and the customer's page opens |
+| 10 | "rice price 65" / "arisi vilai 62" / "chawal ka rate 70" | "Ponni rice: ₹60 to ₹65 per kilo. Correct?" Saved to the price list only on a yes |
+| 11 | In the reminder queue (earpiece): "next" / "adutha" / "agla", "back", "send" | Moves through the queue and says who is next; "send" lights up **Send bill**. WhatsApp still opens only on a tap |
 
 Edge cases that are handled:
 
@@ -73,6 +76,18 @@ Edge cases that are handled:
 - **Units**: a quantity without a unit uses the item's default unit, and grams, ml and dozens are converted.
 - **Numbers in three languages**: rendu / do / two, arai / aadha / half, dedh, saade teen, ainooru, hazaar…
 - **Native script**: Chrome's ta-IN / hi-IN recognisers return Tamil / Devanagari text, which is transliterated before parsing.
+  Transliteration spells words as written, not spoken ("कितना" → kitanaa, "பாக்கெட்" → paakked), so a sound-key matcher
+  maps each unknown word to the parser's vocabulary (long vowels collapsed, voiced = voiceless, dropped vowels ignored),
+  only when the closest candidates agree in meaning and never for a word that looks like a customer or item name.
+  Tamil case endings are split off ("akkaavukku" → akkaa ku, "rendaayiraththukku" → 2000).
+- **Every way of saying yes**: yes / sari / haan / ok / theek hai / aamaam / saringka / "yes boss" / "sari sari sari", and the
+  same words in Tamil or Devanagari script (Chrome writes an English "yes" as "எஸ்" or "यस"). A reply Munshi can't read at
+  "Correct?" asks "Say yes to go ahead, or no to cancel." It never cancels and never saves on an unclear reply.
+- **Learns the shop's words**: when a misheard word is fixed with a tap-to-fix chip and the entry is confirmed, Munshi
+  says "I will remember "lukku" means Lakshmi akka." and matches it from then on, offline (at most 10 per customer or
+  item, never a word that already means someone else; shown with a forget button on the customer's page).
+- **Not understood log**: every "Sorry, say again" is kept on the phone (Settings → Not understood) and copies out as
+  eval rows, so a new phrasing becomes a test in minutes.
 
 On screen:
 
@@ -88,6 +103,23 @@ On screen:
   invents an amount.
 - **Customers**: search by name, phone digits or a misheard spelling ("lechumi"). Each row says when the customer last paid, and a customer's page shows the balance after every entry.
 - **Large text**: Settings → Voice → Large text, for this phone only.
+
+## Measured accuracy (no AI key, offline)
+
+`npm run eval` scores the rule parser against 215 golden commands (`eval/golden/*.jsonl`): the README script, mixed
+Tamil/Hindi in Latin script, native Tamil and Devanagari script, off-script English paraphrases, yes/no replies, the
+new commands, and a held-out set written before any tuning. A row counts only if intent, customer, items and amount
+are all right.
+
+| Slice | Exact |
+|---|---|
+| All 215 | 99.1% |
+| Held-out (46, never tuned on) | 95.7% |
+| Native script (before this work: 38.5%) | 100% |
+| Yes / no replies | 100% |
+
+CI fails if any slice falls below `eval/baseline.json`. `node eval/run.mjs --llm http://localhost:3000` also scores
+Gemini and the hybrid pick against the same rows. The report with every miss is in `eval/report.md`.
 
 ## How it works
 

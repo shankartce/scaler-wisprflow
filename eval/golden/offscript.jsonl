@@ -1,0 +1,45 @@
+{"utterance":"give Lakshmi akka two kilo rice on credit","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"Lakshmi akka took 2 kg rice","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"put 2 kilos of rice on Lakshmi akka's account","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"add one litre oil to Ravi's account","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i6",1]]}}
+{"utterance":"Ravi bought 3 packets of milk","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i2",3]]}}
+{"utterance":"write 5 eggs for Selvi","lang":"en","expected":{"intent":"credit","customer":"c4","items":[["i9",5]]}}
+{"utterance":"Selvi akka 500 grams sugar","lang":"en","expected":{"intent":"credit","customer":"c4","items":[["i5",0.5]]}}
+{"utterance":"half kg onion for Fatima","lang":"en","expected":{"intent":"credit","customer":"c5","items":[["i10",0.5]]}}
+{"utterance":"one and a half kilo tomato to Lakshmi akka","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i11",1.5]]}}
+{"utterance":"Lakshmi akka 250 rupees udhaar","lang":"en","expected":{"intent":"credit","customer":"c1","amount":250,"items":[]}}
+{"utterance":"₹250 credit for Ravi","lang":"en","expected":{"intent":"credit","customer":"c3","amount":250,"items":[]}}
+{"utterance":"Ravi gave two fifty","lang":"en","expected":{"intent":"payment","customer":"c3","amount":250}}
+{"utterance":"Ravi returned 1000 rupees","lang":"en","expected":{"intent":"payment","customer":"c3","amount":1000}}
+{"utterance":"received 500 from Selvi","lang":"en","expected":{"intent":"payment","customer":"c4","amount":500}}
+{"utterance":"Fatima paid 200 by GPay","lang":"en","expected":{"intent":"payment","customer":"c5","amount":200}}
+{"utterance":"Selvi cleared 1000","lang":"en","expected":{"intent":"payment","customer":"c4","amount":1000}}
+{"utterance":"Ravi deposited 400","lang":"en","expected":{"intent":"payment","customer":"c3","amount":400}}
+{"utterance":"how much does Lakshmi akka owe","lang":"en","expected":{"intent":"query","customer":"c1"}}
+{"utterance":"what is Ravi's balance","lang":"en","expected":{"intent":"query","customer":"c3"}}
+{"utterance":"show me everyone who owes above 1000","lang":"en","expected":{"intent":"query","amount":1000}}
+{"utterance":"who owes the most","lang":"en","expected":{"intent":"query"}}
+{"utterance":"undo that","lang":"en","expected":{"intent":"undo"}}
+{"utterance":"delete the last one","lang":"en","expected":{"intent":"undo"}}
+{"utterance":"remove the last entry","lang":"en","expected":{"intent":"undo"}}
+{"utterance":"remind Selvi","lang":"en","expected":{"intent":"reminder","customer":"c4"}}
+{"utterance":"send Fatima a WhatsApp reminder","lang":"en","expected":{"intent":"reminder","customer":"c5"}}
+{"utterance":"who do I need to collect from","lang":"en","expected":{"intent":"chase"}}
+{"utterance":"who should I call for money today","lang":"en","expected":{"intent":"chase"}}
+{"utterance":"Lakshmi akka two maggi and one bread","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i15",2],["i14",1]]}}
+{"utterance":"Ravi anna 2 parle g 1 amul butter","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i7",2],["i8",1]]}}
+{"utterance":"Selvi akka tea powder one packet sugar two kilo","lang":"en","expected":{"intent":"credit","customer":"c4","items":[["i13",1],["i5",2]]}}
+{"utterance":"Lakshmi akka rice 2 kilo milk 1","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2],["i2",1]]}}
+{"utterance":"Lakshmi akka, a dozen eggs","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i9",12]]}}
+{"utterance":"Fatima didi 2 kg atta and 1 kg toor dal","lang":"en","expected":{"intent":"credit","customer":"c5","items":[["i3",2],["i4",1]]}}
+{"utterance":"for Ravi, three kilo onions please","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i10",3]]}}
+{"utterance":"Kumar 2 kilo sugar udhaar","lang":"en","expected":{"intent":"credit","customer":"new:kumar","items":[["i5",2]]}}
+{"utterance":"Arjun paid 300","lang":"en","expected":{"intent":"payment","customer":"new:arjun","amount":300}}
+{"utterance":"change milk to two","lang":"en","mode":"confirm","expected":{"intent":"correction","items":[["i2",2]]}}
+{"utterance":"no, rice three kilo","lang":"en","mode":"confirm","expected":{"intent":"correction","items":[["i1",3]]}}
+{"utterance":"make the rice 3 kilo","lang":"en","mode":"confirm","expected":{"intent":"correction","items":[["i1",3]]}}
+{"utterance":"Ravi anna 1 kilo sugar and 6 eggs udhaar","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i5",1],["i9",6]]}}
+{"utterance":"Lakshmi akka two hundred rupees credit","lang":"en","expected":{"intent":"credit","customer":"c1","amount":200,"items":[]}}
+{"utterance":"Selvi akka paid fifteen hundred","lang":"en","expected":{"intent":"payment","customer":"c4","amount":1500}}
+{"utterance":"Ravi paid one thousand two hundred","lang":"en","expected":{"intent":"payment","customer":"c3","amount":1200}}
+{"utterance":"Fatima didi two salt packets","lang":"en","expected":{"intent":"credit","customer":"c5","items":[["i12",2]]}}

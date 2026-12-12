@@ -1,0 +1,20 @@
+{"utterance":"Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2],["i2",1]]}}
+{"utterance":"no, milk two","lang":"en","mode":"confirm","expected":{"intent":"correction","items":[["i2",2]]}}
+{"utterance":"Ravi 500 kuduthaan","lang":"ta","expected":{"intent":"payment","customer":"c3","amount":500}}
+{"utterance":"Ravi paid 500 cash","lang":"en","expected":{"intent":"payment","customer":"c3","amount":500}}
+{"utterance":"Who owes more than two thousand?","lang":"en","expected":{"intent":"query","amount":2000}}
+{"utterance":"Lakshmi akka evvalavu baaki?","lang":"ta","expected":{"intent":"query","customer":"c1"}}
+{"utterance":"Cancel last entry","lang":"en","expected":{"intent":"undo"}}
+{"utterance":"last entry delete pannu","lang":"ta","expected":{"intent":"undo"}}
+{"utterance":"Send reminder to Lakshmi akka","lang":"en","expected":{"intent":"reminder","customer":"c1"}}
+{"utterance":"Munshi, who should I chase today?","lang":"en","expected":{"intent":"chase"}}
+{"utterance":"yaar kitta baaki kekkanum","lang":"ta","expected":{"intent":"chase"}}
+{"utterance":"aaj kisse paise maangne hain","lang":"hi","expected":{"intent":"chase"}}
+{"utterance":"Lechumi akka two kilo rice udhaar","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"Lakshmi one kilo sugar","lang":"en","expected":{"intent":"credit","customer":"ambiguous","items":[["i5",1]]}}
+{"utterance":"Selvam two kilo atta udhaar","lang":"en","expected":{"intent":"credit","customer":"new:selvam","items":[["i3",2]]}}
+{"utterance":"Selvi akka old balance 1700","lang":"en","expected":{"intent":"opening","customer":"c4","amount":1700}}
+{"utterance":"Fatima didi do kilo chawal udhaar","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i1",2]]}}
+{"utterance":"Ravi anna arisi rendu kilo","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i1",2]]}}
+{"utterance":"Fatima didi ne 300 diya","lang":"hi","expected":{"intent":"payment","customer":"c5","amount":300}}
+{"utterance":"Lakshmi akka half kilo kadalai paruppu","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["new:kadalai paruppu",0.5]]}}

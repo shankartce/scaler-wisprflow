@@ -128,6 +128,8 @@ export function rankCustomers(phrase, customers) {
       const extra = nameWords.filter((w) => !cw.some((x) => similarity(w, x) > 0.8));
       best -= 0.12 * extra.length;
     }
+    // Words the owner taught by fixing a misheard name (core/learn.js).
+    for (const a of c.aliases || []) best = Math.max(best, similarity(nameWords.join(' '), String(a)));
     if (spokenHon.length && c.honorific && spokenHon.some((h) => similarity(h, c.honorific) > 0.8)) {
       best += 0.2;
     }
@@ -180,6 +182,12 @@ export function rankItems(phrase, items) {
           best = Math.max(best, similarity(span, n) * Math.sqrt(coverage));
         }
       }
+    }
+    // Every word names this same item ("aavin paal": the brand alias and the Tamil alias): the phrase is the item.
+    if (words.length > 1 && best < 1) {
+      const aliasWords = names.flatMap((n) => [n, ...tokens(n)]);
+      const each = words.map((w) => Math.max(...aliasWords.map((a) => similarity(w, a))));
+      if (each.every((x) => x >= 0.85)) best = Math.max(best, Math.min(...each));
     }
     return { item: it, score: best };
   }).sort((a, b) => b.score - a.score);

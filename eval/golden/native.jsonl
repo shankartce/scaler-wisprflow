@@ -1,0 +1,26 @@
+{"utterance":"லட்சுமி அக்கா ரெண்டு கிலோ அரிசி கடன்","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"லட்சுமி அக்கா ரெண்டு கிலோ பொன்னி அரிசி ஒரு ஆவின் பால்","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["i1",2],["i2",1]]}}
+{"utterance":"ரவி ஐநூறு கொடுத்தான்","lang":"ta","expected":{"intent":"payment","customer":"c3","amount":500}}
+{"utterance":"ரவி அண்ணா 500 கொடுத்தார்","lang":"ta","expected":{"intent":"payment","customer":"c3","amount":500}}
+{"utterance":"லட்சுமி அக்கா எவ்வளவு பாக்கி","lang":"ta","expected":{"intent":"query","customer":"c1"}}
+{"utterance":"செல்வி அக்கா ஒரு லிட்டர் எண்ணெய்","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i6",1]]}}
+{"utterance":"கடைசி என்ட்ரி அழி","lang":"ta","expected":{"intent":"undo"}}
+{"utterance":"லட்சுமி அக்காவுக்கு ரிமைண்டர் அனுப்பு","lang":"ta","expected":{"intent":"reminder","customer":"c1"}}
+{"utterance":"ரவி அண்ணா மூணு பாக்கெட் பால்","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i2",3]]}}
+{"utterance":"செல்வி அக்கா அரை கிலோ சர்க்கரை","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i5",0.5]]}}
+{"utterance":"யாருக்கு பாக்கி கேக்கணும்","lang":"ta","expected":{"intent":"chase"}}
+{"utterance":"ரெண்டாயிரத்துக்கு மேல யாரு பாக்கி","lang":"ta","expected":{"intent":"query","amount":2000}}
+{"utterance":"லட்சுமி அக்கா நாலு முட்டை","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["i9",4]]}}
+{"utterance":"ரவி அண்ணா ஒரு கிலோ தக்காளி ஒரு கிலோ வெங்காயம்","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i11",1],["i10",1]]}}
+{"utterance":"लक्ष्मी अक्का दो किलो चावल उधार","lang":"hi","expected":{"intent":"credit","customer":"c1","items":[["i1",2]]}}
+{"utterance":"रवि ने पाँच सौ दिए","lang":"hi","expected":{"intent":"payment","customer":"c3","amount":500}}
+{"utterance":"फातिमा दीदी कितना बाकी है","lang":"hi","expected":{"intent":"query","customer":"c5"}}
+{"utterance":"दो हज़ार से ज़्यादा किसका बाकी है","lang":"hi","expected":{"intent":"query","amount":2000}}
+{"utterance":"पिछली एंट्री हटाओ","lang":"hi","expected":{"intent":"undo"}}
+{"utterance":"फातिमा दीदी को रिमाइंडर भेजो","lang":"hi","expected":{"intent":"reminder","customer":"c5"}}
+{"utterance":"आज किससे पैसे मांगने हैं","lang":"hi","expected":{"intent":"chase"}}
+{"utterance":"सेल्वी अक्का एक किलो चीनी उधार","lang":"hi","expected":{"intent":"credit","customer":"c4","items":[["i5",1]]}}
+{"utterance":"रवि अन्ना आधा किलो प्याज़","lang":"hi","expected":{"intent":"credit","customer":"c3","items":[["i10",0.5]]}}
+{"utterance":"फातिमा दीदी दो पैकेट दूध और एक ब्रेड","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i2",2],["i14",1]]}}
+{"utterance":"फातिमा दीदी ने हज़ार रुपये दिए","lang":"hi","expected":{"intent":"payment","customer":"c5","amount":1000}}
+{"utterance":"लक्ष्मी अक्का डेढ़ किलो आटा","lang":"hi","expected":{"intent":"credit","customer":"c1","items":[["i3",1.5]]}}

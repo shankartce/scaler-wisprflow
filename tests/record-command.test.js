@@ -29,6 +29,15 @@ test('alternatives are ignored mid-dialogue', () => {
   assert.equal(chooseInput('hmm', ['Lakshmi akka two kilo rice'], store.state, 'confirm'), 'hmm');
 });
 
+test('while a yes/no question is open, a yes or no among the alternatives replaces an unreadable top guess', () => {
+  const { store } = setup();
+  assert.equal(chooseInput('es pa', ['yes', 'Lakshmi akka two kilo rice'], store.state, 'confirm'), 'es pa');
+  assert.equal(chooseInput('Selvaraj', ['ok', 'Selva'], store.state, 'undo'), 'ok');
+  assert.equal(chooseInput('hmm', ['no'], store.state, 'large'), 'no');
+  assert.equal(chooseInput('no, milk two', ['yes'], store.state, 'confirm'), 'no, milk two', 'a correction is kept');
+  assert.equal(chooseInput('hmm', ['yes'], store.state, 'askPhone'), 'hmm', 'not while asking for a number');
+});
+
 test('isLowConfidence is true only when no text parses confidently', () => {
   const { store } = setup();
   assert.equal(isLowConfidence(['', 'hmm'], store.state), true);

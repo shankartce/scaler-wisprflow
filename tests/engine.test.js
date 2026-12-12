@@ -425,3 +425,149 @@ test('"Munshi, ..." before a command is ignored: the same read-back and balance'
   await engine.handle('sari');
   assert.equal(bal('c1'), 1865);
 });
+
+// Field report: saying "Yes" made Munshi say "cancelled". A native-script yes now works in every yes/no step,
+// and a reply Munshi can't read asks again instead of cancelling.
+test('undo: a Tamil-script "yes" (எஸ்) voids the entry', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  await engine.handle('ஓகே');
+  assert.equal(bal('c1'), 1838);
+  await engine.handle('cancel last entry');
+  const d = await engine.handle('எஸ்');
+  assert.equal(d.status, 'saved');
+  assert.equal(bal('c1'), 1718);
+});
+
+test('undo: an unclear reply asks yes or no again and keeps the question open', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  await engine.handle('sari');
+  await engine.handle('last entry delete pannu');
+  const q = await engine.handle('blah');
+  assert.equal(q.status, 'pending');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(engine.mode, 'undo');
+  assert.equal(bal('c1'), 1838, 'nothing changed on an unclear reply');
+  const d = await engine.handle('ஆமாம்');
+  assert.equal(d.status, 'saved');
+  assert.equal(bal('c1'), 1718);
+});
+
+test('undo: "no" still cancels', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  await engine.handle('sari');
+  await engine.handle('cancel last entry');
+  const n = await engine.handle('வேண்டாம்');
+  assert.equal(n.en, 'Cancelled. Nothing saved.');
+  assert.equal(bal('c1'), 1838);
+});
+
+test('new customer: "ஓகே" adds them, an unclear reply asks again', async () => {
+  const { engine, store } = setup();
+  await engine.handle('Selvam two kilo atta udhaar');
+  const q = await engine.handle('hmm what');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(engine.mode, 'newCustomer');
+  const p = await engine.handle('ஓகே');
+  assert.match(p.en, /Phone number for Selvam/);
+  await engine.handle('skip');
+  const s = await engine.handle('theek hai');
+  assert.equal(s.status, 'saved');
+  const c = store.state.customers.find((x) => x.name === 'Selvam');
+  assert.equal(store.balance(c.id), 110);
+});
+
+test('large entry: "हाँ जी" passes both confirmations, an unclear reply re-asks', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Fatima 50 kilo rice and 2 litre oil udhaar');
+  const big = await engine.handle('yes boss');
+  assert.match(big.en, /That is large\. Confirm\?/);
+  const q = await engine.handle('umm Selvaraj');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(engine.mode, 'large');
+  assert.equal(bal('c5'), 2100);
+  const s = await engine.handle('हाँ जी');
+  assert.equal(s.status, 'saved');
+  assert.equal(bal('c5'), 2100 + 3320);
+});
+
+test('confirm: repeated and polite yeses save ("sari sari sari", "saringka")', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo rice');
+  assert.equal((await engine.handle('sari sari sari')).status, 'saved');
+  await engine.handle('Ravi 500 kuduthaan');
+  assert.equal((await engine.handle('saringka')).status, 'saved');
+  assert.equal(bal('c1'), 1838);
+});
+
+test('"aavin paal" (brand + Tamil alias) is Aavin milk, priced from the list', async () => {
+  const { engine, bal } = setup();
+  const r = await engine.handle('லட்சுமி அக்கா ரெண்டு கிலோ பொன்னி அரிசி ஒரு ஆவின் பால்');
+  assert.match(r.en, /₹147\. Total due ₹1,865\. Correct\?/);
+  await engine.handle('சரி');
+  assert.equal(bal('c1'), 1865);
+});
+
+test('Hindi-script payment and query end to end', async () => {
+  const { engine, bal } = setup();
+  const r = await engine.handle('रवि ने पाँच सौ दिए');
+  assert.equal(r.status, 'pending');
+  await engine.handle('हाँ जी');
+  assert.equal(bal('c3'), 740);
+  const q = await engine.handle('रवि अन्ना कितना बाकी है');
+  assert.match(q.en, /₹740/);
+});
+
+test('open a customer by voice in three languages: balance spoken, page opened, nothing saved', async () => {
+  for (const t of ['Lakshmi akka account kaatu', 'open Ravi anna', 'Fatima didi ka khata dikhao', 'show Selvi akka']) {
+    const { engine, store } = setup();
+    const before = store.state.entries.length;
+    const r = await engine.handle(t);
+    assert.equal(r.status, 'info', t);
+    assert.equal(r.navigate.screen, 'customer', t);
+    assert.ok(store.customer(r.navigate.id), t);
+    assert.equal(store.state.entries.length, before, t);
+  }
+  const { engine } = setup();
+  const r = await engine.handle('Lakshmi akka account kaatu');
+  assert.equal(r.navigate.id, 'c1');
+  assert.equal(r.en, 'Lakshmi akka owes ₹1,718.');
+});
+
+test('change a price by voice: read back old -> new, saved only on a yes', async () => {
+  const { engine, store } = setup();
+  const r = await engine.handle('rice price 65');
+  assert.equal(r.status, 'pending');
+  assert.equal(r.en, 'Ponni rice: ₹60 to ₹65 per kilo. Correct?');
+  assert.equal(store.item('i1').price, 60, 'not before the yes');
+  const s = await engine.handle('சரி');
+  assert.equal(s.status, 'saved');
+  assert.equal(store.item('i1').price, 65);
+  const c = await engine.handle('Lakshmi akka two kilo rice');
+  assert.match(c.en, /₹130\. Total due ₹1,848/, 'the new price is used');
+});
+
+test('change a price: Tamil and Hindi phrasing, a corrected number, and "no" keeps the old price', async () => {
+  const { engine, store } = setup();
+  assert.equal((await engine.handle('arisi vilai 62')).status, 'pending');
+  const n = await engine.handle('63');
+  assert.match(n.en, /Ponni rice ₹63 per kilo\. Correct\?/);
+  await engine.handle('haan');
+  assert.equal(store.item('i1').price, 63);
+  await engine.handle('chawal ka rate 70');
+  assert.equal((await engine.handle('vendaam')).en, 'Cancelled. Nothing saved.');
+  assert.equal(store.item('i1').price, 63);
+  await engine.handle('milk price 30');
+  const q = await engine.handle('hmm');
+  assert.equal(q.en, 'Say yes to go ahead, or no to cancel.');
+  assert.equal(store.item('i2').price, 27);
+});
+
+test('a price for an item not on the list asks again instead of guessing', async () => {
+  const { engine, store } = setup();
+  const r = await engine.handle('kadalai paruppu price 120');
+  assert.equal(r.status, 'error');
+  assert.equal(store.state.items.length, 15);
+});

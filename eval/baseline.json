@@ -1,0 +1,12 @@
+{
+  "total": 99.1,
+  "slices": {
+    "commands": 100,
+    "demo": 100,
+    "holdout": 95.7,
+    "mixed": 100,
+    "native": 100,
+    "offscript": 100,
+    "yesno": 100
+  }
+}

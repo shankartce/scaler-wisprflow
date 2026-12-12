@@ -1,0 +1,46 @@
+{"utterance":"Selvi akka three packets of Maggi on credit","lang":"en","expected":{"intent":"credit","customer":"c4","items":[["i15",3]]}}
+{"utterance":"Ravi anna took one kilo toor dal","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i4",1]]}}
+{"utterance":"Fatima didi bought six eggs and one bread","lang":"en","expected":{"intent":"credit","customer":"c5","items":[["i9",6],["i14",1]]}}
+{"utterance":"one tea powder for Selvi akka","lang":"en","expected":{"intent":"credit","customer":"c4","items":[["i13",1]]}}
+{"utterance":"Lakshmi akka paid three hundred","lang":"en","expected":{"intent":"payment","customer":"c1","amount":300}}
+{"utterance":"got 750 from Ravi","lang":"en","expected":{"intent":"payment","customer":"c3","amount":750}}
+{"utterance":"Fatima didi gave one fifty","lang":"en","expected":{"intent":"payment","customer":"c5","amount":150}}
+{"utterance":"what does Selvi akka owe","lang":"en","expected":{"intent":"query","customer":"c4"}}
+{"utterance":"list customers owing over 1500","lang":"en","expected":{"intent":"query","amount":1500}}
+{"utterance":"cancel the previous entry","lang":"en","expected":{"intent":"undo"}}
+{"utterance":"send a reminder to Ravi anna","lang":"en","expected":{"intent":"reminder","customer":"c3"}}
+{"utterance":"whom should I collect money from today","lang":"en","expected":{"intent":"chase"}}
+{"utterance":"Lakshmi akka 2 kilo onion 1 kilo tomato","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i10",2],["i11",1]]}}
+{"utterance":"Ravi anna 200 grams butter","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i8",0.2]]}}
+{"utterance":"Selvi akka ku moonu kilo vengayam","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i10",3]]}}
+{"utterance":"Ravi anna rendu packet uppu","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i12",2]]}}
+{"utterance":"Lakshmi akka munnooru kuduthaanga","lang":"ta","expected":{"intent":"payment","customer":"c1","amount":300}}
+{"utterance":"Selvi akka evlo baaki irukku","lang":"ta","expected":{"intent":"query","customer":"c4"}}
+{"utterance":"Ravi anna ku reminder anuppu","lang":"ta","expected":{"intent":"reminder","customer":"c3"}}
+{"utterance":"Fatima didi ko teen anda","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i9",3]]}}
+{"utterance":"Ravi ne do sau rupaye diye","lang":"hi","expected":{"intent":"payment","customer":"c3","amount":200}}
+{"utterance":"Fatima didi ka kitna baaki hai","lang":"hi","expected":{"intent":"query","customer":"c5"}}
+{"utterance":"pichli entry hatao","lang":"hi","expected":{"intent":"undo"}}
+{"utterance":"செல்வி அக்கா மூணு கிலோ வெங்காயம்","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i10",3]]}}
+{"utterance":"ரவி அண்ணா ரெண்டு பாக்கெட் உப்பு","lang":"ta","expected":{"intent":"credit","customer":"c3","items":[["i12",2]]}}
+{"utterance":"லட்சுமி அக்கா முன்னூறு கொடுத்தாங்க","lang":"ta","expected":{"intent":"payment","customer":"c1","amount":300}}
+{"utterance":"செல்வி அக்கா எவ்ளோ பாக்கி","lang":"ta","expected":{"intent":"query","customer":"c4"}}
+{"utterance":"ரவி அண்ணாவுக்கு ரிமைண்டர் அனுப்பு","lang":"ta","expected":{"intent":"reminder","customer":"c3"}}
+{"utterance":"கடைசி என்ட்ரி கேன்சல் பண்ணு","lang":"ta","expected":{"intent":"undo"}}
+{"utterance":"फातिमा दीदी को तीन अंडे","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i9",3]]}}
+{"utterance":"रवि ने दो सौ रुपये दिए","lang":"hi","expected":{"intent":"payment","customer":"c3","amount":200}}
+{"utterance":"सेल्वी अक्का का कितना बाकी है","lang":"hi","expected":{"intent":"query","customer":"c4"}}
+{"utterance":"लक्ष्मी अक्का एक पैकेट नमक","lang":"hi","expected":{"intent":"credit","customer":"c1","items":[["i12",1]]}}
+{"utterance":"रवि अन्ना को रिमाइंडर भेजो","lang":"hi","expected":{"intent":"reminder","customer":"c3"}}
+{"utterance":"yes do it","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"ok boss","lang":"en","mode":"undo","expected":{"intent":"confirm"}}
+{"utterance":"sari anna","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"seri seri","lang":"ta","mode":"newCustomer","expected":{"intent":"confirm"}}
+{"utterance":"haan theek","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"சரிதான்","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"ஆமா சரி","lang":"ta","mode":"large","expected":{"intent":"confirm"}}
+{"utterance":"ठीक","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"हाँ हाँ","lang":"hi","mode":"undo","expected":{"intent":"confirm"}}
+{"utterance":"no no wrong","lang":"en","mode":"confirm","expected":{"intent":"deny"}}
+{"utterance":"illai venam","lang":"ta","mode":"undo","expected":{"intent":"deny"}}
+{"utterance":"नहीं नहीं","lang":"hi","mode":"confirm","expected":{"intent":"deny"}}

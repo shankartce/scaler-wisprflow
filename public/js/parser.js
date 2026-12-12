@@ -3,20 +3,44 @@
 // Used when no GEMINI_API_KEY is set, when the LLM call fails, and for quick replies
 // (sari / haan / no / prices / phone numbers) where a network round-trip is wasteful.
 
-import { readNumber, isUnitWord, UNIT_WORDS } from './numbers.js';
-import { HONORIFICS, itemWordScore } from './match.js';
+import { readNumber, isUnitWord, UNIT_WORDS, NUMBER_WORDS } from './numbers.js';
+import { HONORIFICS, itemWordScore, levenshtein, phonetic, similarity, tokens as nameTokens } from './match.js';
 import { toLatin, scriptOf } from './translit.js';
 
 const set = (s) => new Set(s.split(/\s+/).filter(Boolean));
 
 export const CONFIRM_WORDS = set(`sari seri sariye correct yes yeah yep yup ok okay okey k haan han ha haa
   haanji haanji theek thik thikhai thikh done confirm confirmed aamaa aama ama amam right save sure
-  accha acha bilkul podu pannu sollu saridhan saridaan perfect fine`);
+  accha acha bilkul podu pannu sollu saridhan saridaan perfect fine
+  es yas yess yah yea yeh oke okey okk okie okies alright allright aamaam aamam aamaa aamanga sariya sarida
+  sarithaan sarithan seri seriya proceed ahead theeke sahi sahee`);
 export const DENY_WORDS = set(`no nope illa illai ille venam vendam vendaam vendaa nahi nahin nai na
-  wrong thappu thappa galat mat`);
+  wrong thappu thappa galat mat nako noo naheen nahee`);
+// Words a short yes/no reply may carry without changing its meaning: "theek hai", "sari da", "yes boss",
+// "sari thaan", "go ahead". They never make a reply on their own.
+const REPLY_PARTICLES = set(`hai haina hain da pa ma nga ngka boss bro thaan dhaan than ji jee go am maam
+  ah aa re yaar`);
+// Tamil polite endings: "saringka" -> "sari", "illanga" -> "illa", "podunga" -> "podu".
+const POLITE_SUFFIX = /(ngka|ngga|nga|nge|ngo|ngal)$/;
+
+/** Map one token of a short reply to its yes/no word, stripping a polite ending if that is what hides it. */
+function replyWord(t) {
+  if (CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t)) return t;
+  const stem = t.replace(POLITE_SUFFIX, '');
+  if (stem !== t && (CONFIRM_WORDS.has(stem) || DENY_WORDS.has(stem))) return stem;
+  return t;
+}
+
+/** A yes word one typing slip away ("yse", "okai"), only while a yes/no question is open. */
+function fuzzyConfirm(t) {
+  if (t.length < 3) return false;
+  const near = (words) => [...words].filter((w) => w.length >= 2 && Math.abs(w.length - t.length) <= 1 && levenshtein(w, t) <= 1);
+  return near(CONFIRM_WORDS).length > 0 && near(DENY_WORDS).length === 0 && near(CANCEL_WORDS).length === 0;
+}
+
 export const CANCEL_WORDS = set(`cancel leave chodo choddo vidu vittudu stop discard forget`);
 const UNDO_VERBS = set(`cancel delete undo remove erase hatao hata hatado mitao mita azhi azhichidu
-  azhichu thookku thookidu thookkidu nikal nikalo kaatu clear`);
+  azhichu thookku thookidu thookkidu nikal nikalo clear`);
 const LAST_WORDS = set(`last previous kadaisi kadasi kadaisiya pichla pichli pichhla aakhri akhri
   recent just munnadi`);
 const REMIND_WORDS = set(`remind reminder reminders whatsapp watsapp whatsup message msg bill
@@ -24,6 +48,14 @@ const REMIND_WORDS = set(`remind reminder reminders whatsapp watsapp whatsup mes
 // Collections Copilot: "who should I chase today", "yaar kitta baaki kekkanum", "aaj kisse paise maangne hain".
 const CHASE_WORDS = set(`chase chasing collect collection collections recover recovery vasool vasooli vasuli
   kekkanum kekkanam ketkanum kekka ketka maangne maangna mangna maangu maango brief`);
+const WHO_WORDS = set(`who whom yaar yaaru yaarukku kaun kisse kisko kis kiska kiske`);
+// Money asked about in general ("who should I call for money", "kisse paise maangne"): not a payment.
+const MONEY_WORDS = set(`money paise paisa paisaa panam kaasu`);
+const CALL_WORDS = set(`call phone ring`);
+// "Lakshmi akka account kaatu" / "open Ravi" / "Fatima ka khata dikhao": open that customer's page.
+const OPEN_WORDS = set(`show open kaatu kaattu kaami dikhao dikha dikhaao dikhado paaru paarunga display`);
+// "rice price 60" / "arisi vilai 60" / "chawal ka rate 60": change a price on the list (confirmed first).
+const PRICE_WORDS = set(`price prices rate rates ret rait vilai vela vilaiyai daam dam bhav bhaav keemat kimat`);
 const QUERY_WORDS = set(`owes owe owing baaki baki bakhi balance due dues evvalavu evlo evalo
   evvalo ethana ethanai kitna kitne kitni how who yaar yaaru kaun list total outstanding
   pending maximum highest`);
@@ -31,16 +63,18 @@ const THRESHOLD_WORDS = set(`more above over greater mela mele melae zyada jyada
   morethan exceed exceeds than`);
 const PAY_WORDS = set(`paid pay payment pays kuduthaan kuduthan kuduthaanga kuduthanga kuduthaa
   kudutha koduthaan koduthan kuduthu kuduthar kudutthaar kuduthaar kudutharu kodutha diya diye
-  di dia jama received got vaanginen vaangiten vanginen returned settled gave`);
+  di dia jama received got vaanginen vaangiten vanginen returned settled gave cleared deposited repaid
+  die diye diya diyaa`);
 const METHOD_WORDS = { cash: 'cash', gpay: 'UPI', upi: 'UPI', phonepe: 'UPI', paytm: 'UPI',
   online: 'UPI', card: 'card', googlepay: 'UPI' };
 const CREDIT_WORDS = set(`udhaar udhar udaar udhaari udhari udar credit kadan kadhan kadana
   khata khaata khate likh likho likhdo ezhuthu eluthu ezhudhu add kanakku kanakula account
-  baakila`);
+  baakila took bought taken purchased`);
 const FILLER = set(`and aur um also plus for to ku kku ko ka ki ke the of please pls give gave
   kudu is has have did does send from by in on with me my mera enakku konjam kitta se ne what
   at today innaiku inniki aaj now a an this that it its put write entry entries ah va la le
-  um umm uh hmm then next one's sir munshi munshiji`);
+  um umm uh hmm then next one's sir munshi munshiji kaa kee kii much does i need should change make instead actually
+  just`);
 const SEP_WORDS = set(`and aur um also plus comma`);
 // "old balance" / "pazhaya baaki" / "purana baki": an opening balance during shop setup.
 const OPENING_WORDS = set(`old pazhaya pazhaiya palaya pazaya pazhaya purana purani puraana opening`);
@@ -56,7 +90,8 @@ const HI_MARKERS = set(`haan han theek thik do teen chaar aadha dedh diya diye k
 
 export function normalize(text) {
   let s = toLatin(String(text || '')).toLowerCase();
-  s = s.replace(/₹/g, ' rs ')
+  s = s.replace(/['’]s\b/g, '')
+    .replace(/₹/g, ' rs ')
     .replace(/parle[\s-]*g\b/g, 'parle')
     .replace(/(\d),(?=\d{2,3}\b)/g, '$1')
     .replace(/(\d)([a-z])/g, '$1 $2')
@@ -90,6 +125,10 @@ export function detectLang(text, toks) {
   return 'en';
 }
 
+const EN_DIGIT = set(`one two three four five six seven eight nine`);
+const EN_TENS = set(`ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty
+  fifty sixty seventy eighty ninety`);
+
 /** Tag each token: NUM, UNIT, ITEM, HON, SEP, RS, KEY (intent/filler) or WORD. */
 function tagTokens(toks, items) {
   const tagged = [];
@@ -98,6 +137,15 @@ function tagTokens(toks, items) {
     if (t === ',') { tagged.push({ tag: 'SEP', t }); i++; continue; }
     const num = readNumber(toks, i);
     if (num) {
+      // Indian English prices: "two fifty" = 250, "one twenty" = 120 (a digit word, then a tens word, no unit
+      // between them, and not before kilo/litre/packet: "two fifty grams" still reads 250 g).
+      const next = num.end === i + 1 && EN_DIGIT.has(t) ? readNumber(toks, num.end) : null;
+      const after = next && toks[next.end];
+      if (next && next.end === num.end + 1 && EN_TENS.has(toks[num.end]) &&
+          !(after && isUnitWord(after) && !['g', 'ml'].includes(UNIT_WORDS[after]))) {
+        tagged.push({ tag: 'NUM', t: toks.slice(i, next.end).join(' '), value: num.value * 100 + next.value });
+        i = next.end; continue;
+      }
       tagged.push({ tag: 'NUM', t: toks.slice(i, num.end).join(' '), value: num.value });
       i = num.end; continue;
     }
@@ -114,7 +162,7 @@ function tagTokens(toks, items) {
 }
 
 function isKeyword(t) {
-  return CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
+  return OPEN_WORDS.has(t) || PRICE_WORDS.has(t) || WHO_WORDS.has(t) || MONEY_WORDS.has(t) || CALL_WORDS.has(t) || CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
     LAST_WORDS.has(t) || REMIND_WORDS.has(t) || QUERY_WORDS.has(t) || THRESHOLD_WORDS.has(t) ||
     PAY_WORDS.has(t) || CREDIT_WORDS.has(t) || FILLER.has(t) || t in METHOD_WORDS ||
     OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
@@ -141,7 +189,7 @@ function findCustomerRun(tagged, { beforeFirstQty = false } = {}) {
       if (tagged[i].tag === 'NUM' || tagged[i].tag === 'UNIT' || tagged[i].tag === 'ITEM') break;
       const prev = tagged[i - 1];
       if (nameLike(tagged[i]) && tagged[i].tag !== 'HON' && prev &&
-          (prev.t === 'for' || prev.t === 'to' || prev.t === 'ku' || prev.t === 'ko')) {
+          (prev.t === 'for' || prev.t === 'to' || prev.t === 'on' || prev.t === 'ku' || prev.t === 'ko')) {
         let j = i;
         while (j < tagged.length && nameLike(tagged[j])) j++;
         return { start: i, end: j, phrase: tagged.slice(i, j).map((x) => x.t).join(' ') };
@@ -210,13 +258,111 @@ function extractItems(tagged) {
   return { items: out, amount };
 }
 
+// ---------------------------------------------------------------- native-script keywords
+// Chrome's ta-IN / hi-IN recognisers return native script, and transliteration spells words as written, not as
+// spoken: Hindi script keeps vowels that speech drops ("कितना" -> "kitanaa" for kitna, "पिछली" -> "pichhalee"),
+// and Tamil script writes voiced and voiceless consonants alike ("பாக்கெட்" -> "paakked" for packet, "லிட்டர்" ->
+// "liddar"). Each unknown token is mapped to a known keyword with the same sound key, but only when every candidate
+// means the same thing, and never a token that looks like a customer or item name.
+
+/** Sound key: phonetic(), then voiced -> voiceless (Tamil script does not mark voicing). */
+const soundKey = (w) => phonetic(w).replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/j/g, 's');
+/** Consonant skeleton of the sound key (vowels the script added or dropped don't count), repeats collapsed. */
+const consonants = (w) => {
+  const k = soundKey(w);
+  return k ? (k[0] + k.slice(1).replace(/[aeiou]/g, '')).replace(/(.)\1+/g, '$1') : '';
+};
+
+/** @type {{ meaning: Map<string, string>, exact: Map<string, string[]>, skel: Map<string, string[]> } | null} */
+let vocab = null;
+/** word -> what it means (the sets it belongs to, or its unit / number), so spelling variants can be grouped. */
+function buildVocab() {
+  /** @type {Map<string, string>} */
+  const meaning = new Map();
+  /** @type {Record<string, Set<string>>} */
+  const sets = { CONFIRM_WORDS, DENY_WORDS, CANCEL_WORDS, UNDO_VERBS, LAST_WORDS, REMIND_WORDS, CHASE_WORDS,
+    QUERY_WORDS, THRESHOLD_WORDS, PAY_WORDS, CREDIT_WORDS, OPENING_WORDS, OPENING_DUE, RUPEE_WORDS, HONORIFICS,
+    WHO_WORDS, MONEY_WORDS, OPEN_WORDS, PRICE_WORDS };
+  const add = (/** @type {string} */ w, /** @type {string} */ m) => {
+    if (w.length >= 2) meaning.set(w, meaning.has(w) ? `${meaning.get(w)}|${m}` : m);
+  };
+  for (const [name, words] of Object.entries(sets)) for (const w of words) add(w, name);
+  for (const w of ['entry', 'all', 'everyone']) add(w, w);
+  for (const [w, u] of Object.entries(UNIT_WORDS)) add(w, `unit:${u}`);
+  for (const w of NUMBER_WORDS) { const r = readNumber([w], 0); add(w, `num:${r ? r.value : w}`); }
+  /** @type {Map<string, string[]>} */ const exact = new Map();
+  /** @type {Map<string, string[]>} */ const skel = new Map();
+  const push = (/** @type {Map<string, string[]>} */ m, /** @type {string} */ k, /** @type {string} */ w) => {
+    const list = m.get(k); if (list) list.push(w); else m.set(k, [w]);
+  };
+  for (const w of meaning.keys()) {
+    const k = soundKey(w); if (k.length >= 3) push(exact, k, w);
+    const c = consonants(w); if (w.length >= 3 && c.length >= 2) push(skel, c, w);
+  }
+  return { meaning, exact, skel };
+}
+
+/**
+ * The keyword the closest candidates agree on, or null when they mean different things.
+ * @param {string[] | undefined} cands
+ * @param {Map<string, string>} meaning
+ * @param {string} t  the heard token
+ */
+function agreed(cands, meaning, t) {
+  if (!cands || !cands.length) return null;
+  // Closest by sound key, then by plain phonetic form (keeps voicing), then by spelling.
+  const k = soundKey(t); const ph = phonetic(t);
+  const dist = cands.map((w) => levenshtein(k, soundKey(w)) * 10000 + levenshtein(ph, phonetic(w)) * 100 + levenshtein(t, w));
+  const min = Math.min(...dist);
+  const best = cands.filter((_, i) => dist[i] === min);
+  // Never a jump: at most one sound-key edit per three letters ("kitanaa" -> kitna, not "kisase" -> kgs).
+  if (levenshtein(k, soundKey(best[0])) > Math.max(1, Math.floor(k.length / 3))) return null;
+  const m = meaning.get(best[0]);
+  return best.every((w) => meaning.get(w) === m) ? best[0] : null;
+}
+
+// Tamil case endings glued to a name, honorific or number: "akkaavukku" -> "akkaa ku",
+// "rendaayiraththukku" -> "rendaayiram ku".
+const TA_CASE = /(ththukku|vukku|ukku|kku|kitta|odu)$/;
+
+/**
+ * Rewrite native-script tokens into the parser's vocabulary. Latin input never comes here.
+ * @param {string[]} toks
+ * @param {{ customers?: any[], items?: any[] }} ctx
+ */
+function canonicalNative(toks, ctx) {
+  vocab ||= buildVocab();
+  const { meaning, exact, skel } = vocab;
+  const names = [...new Set((ctx.customers || []).flatMap((c) => [c.name, ...(c.aliases || [])].flatMap((n) => nameTokens(n))))]
+    .filter((n) => !HONORIFICS.has(n));
+  const isName = (/** @type {string} */ t) => names.some((n) => similarity(t, n) >= 0.75);
+  const isItem = (/** @type {string} */ t) => itemWordScore(t, ctx.items || []) >= 0.8;
+  const known = (/** @type {string} */ t) => meaning.has(t) || /^[\d.,/]+$/.test(t) || FILLER.has(t);
+  /** @type {string[]} */
+  const out = [];
+  for (const t of toks) {
+    if (known(t) || t.length < 3) { out.push(t); continue; }
+    const stem = t.replace(TA_CASE, '');
+    if (stem !== t && stem.length >= 3) {
+      const base = [stem, `${stem}m`].find((x) => meaning.has(x) || isName(x));
+      if (base) { out.push(base, 'ku'); continue; }
+    }
+    if (isName(t) || isItem(t)) { out.push(t); continue; }
+    const hit = agreed(exact.get(soundKey(t)), meaning, t) || (t.length >= 4 ? agreed(skel.get(consonants(t)), meaning, t) : null);
+    out.push(hit || t);
+  }
+  return out;
+}
+
 /**
  * Parse an utterance.
  * @param {string} text  raw transcript
- * @param {{customers?: Array, items?: Array}} ctx  saved data (used to tag item words)
+ * @param {{customers?: Array, items?: Array, expectYesNo?: boolean}} ctx  saved data (used to tag item words);
+ *   expectYesNo while a yes/no question is open (allows a one-slip fuzzy yes)
  */
 export function parseRules(text, ctx = {}) {
-  const toks = normalize(text);
+  const toks0 = normalize(text);
+  const toks = scriptOf(text) === 'en' ? toks0 : canonicalNative(toks0, ctx);
   const lang = detectLang(text, toks);
   const base = { intent: 'unknown', customer: null, items: [], amount: null, confidence: 0, lang, source: 'rules' };
   if (!toks.filter((t) => t !== ',').length) return base;
@@ -232,24 +378,40 @@ export function parseRules(text, ctx = {}) {
   }
 
   // --- Short replies: yes / no / cancel ------------------------------------------
-  const nonFiller = content.filter((t) => !FILLER.has(t) && t !== 'please');
-  if (nonFiller.length && nonFiller.length <= 3) {
-    if (nonFiller.every((t) => CONFIRM_WORDS.has(t) || HONORIFICS.has(t))) {
+  // Repeats count once ("sari sari sari sari"); particles ride along ("theek hai", "sari da", "yes boss").
+  const nonFiller = [...new Set(content.filter((t) => !FILLER.has(t) && t !== 'please').map(replyWord))];
+  const core = nonFiller.filter((t) => !REPLY_PARTICLES.has(t) && !HONORIFICS.has(t));
+  // A lone "ji" / "जी" answers yes in Hindi.
+  if (nonFiller.length === 1 && (nonFiller[0] === 'ji' || nonFiller[0] === 'jee')) {
+    return { ...base, intent: 'confirm', confidence: 0.9 };
+  }
+  if (nonFiller.length && nonFiller.length <= 4 && core.length && core.length <= 3) {
+    if (core.every((t) => CONFIRM_WORDS.has(t))) {
       return { ...base, intent: 'confirm', confidence: 0.95 };
     }
-    if (nonFiller.every((t) => CANCEL_WORDS.has(t) || DENY_WORDS.has(t)) && has(CANCEL_WORDS)) {
+    if (core.every((t) => CANCEL_WORDS.has(t) || DENY_WORDS.has(t)) && core.some((t) => CANCEL_WORDS.has(t))) {
       return { ...base, intent: 'cancel', confidence: 0.95 };
     }
-    if (nonFiller.every((t) => DENY_WORDS.has(t) || HONORIFICS.has(t))) {
+    if (core.every((t) => DENY_WORDS.has(t))) {
       return { ...base, intent: 'deny', confidence: 0.95 };
+    }
+    // Only while Munshi is waiting for a yes or no: one word that is a slip away from a yes word.
+    if (ctx.expectYesNo && core.length === 1 && !nums.length && fuzzyConfirm(core[0])) {
+      return { ...base, intent: 'confirm', confidence: 0.8 };
     }
   }
 
   // --- Collections brief ("who should I chase today") -------------------------------
   // Asked about people, not one customer: a chase word with no amount, or "who to remind" with no name.
-  const asksWho = toks.some((t) => ['who', 'whom', 'yaar', 'yaaru', 'yaarukku', 'kaun', 'kisse', 'kisko', 'kis'].includes(t));
-  if (has(CHASE_WORDS) && !has(PAY_WORDS) && !nums.length) {
+  const asksWho = has(WHO_WORDS);
+  // Hindi "do" (two) is also English "do": "who do I need to collect from" has no amount in it.
+  const amounts = nums.filter((n) => n.t !== 'do');
+  if (has(CHASE_WORDS) && !has(PAY_WORDS) && !amounts.length) {
     return { ...base, intent: 'chase', confidence: 0.9 };
+  }
+  // "who should I call for money today" / "kisse paise maangne": people to collect from, not one customer.
+  if (asksWho && (has(MONEY_WORDS) || has(CALL_WORDS)) && !has(PAY_WORDS) && !amounts.length && !findCustomerRun(tagged)) {
+    return { ...base, intent: 'chase', confidence: 0.85 };
   }
 
   // --- Reminder ---------------------------------------------------------------
@@ -268,6 +430,20 @@ export function parseRules(text, ctx = {}) {
     const run = findCustomerRun(tagged);
     const amount = nums.length ? Math.max(...nums.map((n) => n.value)) : null;
     return { ...base, intent: 'opening', customer: run ? run.phrase : null, amount, confidence: run ? 0.9 : 0.75 };
+  }
+
+  // --- Change a price ("rice price 60") ------------------------------------------------
+  if (has(PRICE_WORDS) && nums.length === 1 && !has(PAY_WORDS) && !has(QUERY_WORDS)) {
+    const words = tagged.filter((x) => (x.tag === 'ITEM' || x.tag === 'WORD') && !isKeyword(x.t)).map((x) => x.t);
+    if (words.length && words.length <= 4) {
+      return { ...base, intent: 'price', items: [{ name: words.join(' '), qty: null, unit: null }], amount: nums[0].value, confidence: 0.9 };
+    }
+  }
+
+  // --- Open a customer's page ("Lakshmi akka account kaatu") ------------------------------
+  if (has(OPEN_WORDS) && !nums.length && !has(QUERY_WORDS) && !has(PAY_WORDS) && !tagged.some((x) => x.tag === 'UNIT')) {
+    const run = findCustomerRun(tagged);
+    if (run) return { ...base, intent: 'open', customer: run.phrase, confidence: 0.9 };
   }
 
   // --- Query ------------------------------------------------------------------
