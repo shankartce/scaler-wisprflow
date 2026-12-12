@@ -501,3 +501,21 @@ test('confirm: repeated and polite yeses save ("sari sari sari", "saringka")', a
   assert.equal((await engine.handle('saringka')).status, 'saved');
   assert.equal(bal('c1'), 1838);
 });
+
+test('"aavin paal" (brand + Tamil alias) is Aavin milk, priced from the list', async () => {
+  const { engine, bal } = setup();
+  const r = await engine.handle('லட்சுமி அக்கா ரெண்டு கிலோ பொன்னி அரிசி ஒரு ஆவின் பால்');
+  assert.match(r.en, /₹147\. Total due ₹1,865\. Correct\?/);
+  await engine.handle('சரி');
+  assert.equal(bal('c1'), 1865);
+});
+
+test('Hindi-script payment and query end to end', async () => {
+  const { engine, bal } = setup();
+  const r = await engine.handle('रवि ने पाँच सौ दिए');
+  assert.equal(r.status, 'pending');
+  await engine.handle('हाँ जी');
+  assert.equal(bal('c3'), 740);
+  const q = await engine.handle('रवि अन्ना कितना बाकी है');
+  assert.match(q.en, /₹740/);
+});

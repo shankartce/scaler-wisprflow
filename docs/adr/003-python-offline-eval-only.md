@@ -19,3 +19,8 @@ HTTPS call with a JSON schema, and the phone must keep working offline with the 
 ## Alternatives considered
 - **Node scripts for analysis:** possible, but slicing and reporting are much slower to build.
 - **A Python service in the request path:** rejected in ADR 001.
+
+## Note (2026-12-12): the rules-only eval runs in Node
+`eval/run.mjs` scores the rule parser with no dependencies, so CI runs it (`npm run eval -- --check`) with no
+Python setup, and it imports the parser the phone runs rather than a copy. It is still offline only, never in
+the request path. Python stays allowed in `eval/` for heavier analysis (traces, prompt comparisons) later.

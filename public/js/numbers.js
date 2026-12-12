@@ -52,8 +52,12 @@ const FRACTIONS = {
 // Whole + half words.
 const MIXED = {
   dedh: 1.5, dedhh: 1.5, dhai: 2.5, dhaai: 2.5, onnara: 1.5, onnarai: 1.5, oonara: 1.5,
-  rendara: 2.5, rendarai: 2.5, moonara: 3.5, sava: 1.25, saade: null,
+  rendara: 2.5, rendarai: 2.5, moonara: 3.5, sava: 1.25, saade: null, derh: 1.5, dhaayi: 2.5,
 };
+
+/** Every number, fraction and multiplier word (for the native-script keyword matcher in parser.js). */
+export const NUMBER_WORDS = [UNITS_EN, UNITS_TA, UNITS_HI, SCALES, COMPOUND, FRACTIONS, MIXED]
+  .flatMap((t) => Object.keys(t).filter((k) => t[k] != null || k === 'saade'));
 
 export const UNIT_WORDS = {
   kilo: 'kg', kilos: 'kg', kg: 'kg', kgs: 'kg', kilogram: 'kg', kilograms: 'kg', kilogramme: 'kg', kelo: 'kg',
@@ -101,13 +105,15 @@ export function readNumber(tokens, i) {
   const tok = tokens[j];
   if (tok == null) return null;
 
+  // A whole-and-a-half may be multiplied: "saade teen sau" = 350, "dedh hazaar" = 1500.
+  const scaled = (value, end) => (tokens[end] in SCALES ? { value: value * SCALES[tokens[end]], end: end + 1 } : { value, end });
   // Hindi "saade teen" = 3.5
   if (tok === 'saade' && tokens[j + 1] != null) {
     const v = simpleValue(tokens[j + 1]);
-    if (v != null) return { value: v + 0.5, end: j + 2 };
+    if (v != null) return scaled(v + 0.5, j + 2);
   }
   if (tok in MIXED && MIXED[tok] != null) {
-    return { value: MIXED[tok], end: j + 1 };
+    return scaled(MIXED[tok], j + 1);
   }
   if (tok in FRACTIONS) {
     return { value: FRACTIONS[tok], end: j + 1 };
@@ -129,7 +135,8 @@ export function readNumber(tokens, i) {
       j++;
       continue;
     }
-    if (t in SCALES && (any || t === 'hundred' || t === 'thousand')) {
+    // A bare multiplier is one of it: "hazaar rupaye" = 1000, "aayiram" = 1000, "sau" = 100.
+    if (t in SCALES) {
       const scale = SCALES[t];
       if (!any) current = 1;
       if (scale >= 1000) { total += current * scale; current = 0; }

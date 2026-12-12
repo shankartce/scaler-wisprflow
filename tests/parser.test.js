@@ -172,3 +172,59 @@ test('honorifics or particles alone are not a yes, and commands are still comman
   assert.equal(p('Ravi 500 kuduthaan').intent, 'payment');
   assert.equal(p('no, milk two').intent, 'correction');
 });
+
+// Native-script input (Chrome ta-IN / hi-IN) is transliterated as written, not as spoken. The eval
+// (eval/golden/native.jsonl) found these; each is now read the way the speaker meant it.
+test('native script: Hindi vowels and Tamil voicing still find the keyword', () => {
+  const pay = p('ரவி ஐநூறு கொடுத்தான்');
+  assert.deepEqual([pay.intent, pay.amount], ['payment', 500], 'koduththaan = kuduthaan');
+  assert.equal(p('फातिमा दीदी कितना बाकी है').intent, 'query', 'kitanaa baakee = kitna baaki');
+  assert.equal(p('पिछली एंट्री हटाओ').intent, 'undo', 'pichhalee entree hataao');
+  assert.equal(p('आज किससे पैसे मांगने हैं').intent, 'chase', 'kisase paise maangane');
+  const milk = p('ரவி அண்ணா மூணு பாக்கெட் பால்');
+  assert.deepEqual(milk.items, [{ name: 'paal', qty: 3, unit: 'packet' }], 'paakked = packet');
+  const oil = p('செல்வி அக்கா ஒரு லிட்டர் எண்ணெய்');
+  assert.equal(oil.items[0].unit, 'litre', 'liddar = litre');
+  const half = p('रवि अन्ना आधा किलो प्याज़');
+  assert.equal(half.items[0].qty, 0.5, 'aadhaa = aadha, not the undo verb "hata"');
+});
+
+test('native script: Tamil case endings split off names, honorifics and numbers', () => {
+  const r = p('லட்சுமி அக்காவுக்கு ரிமைண்டர் அனுப்பு');
+  assert.equal(r.intent, 'reminder');
+  assert.equal(resolveCustomer(r.customer, data.customers).customer.id, 'c1', 'akkaavukku -> akkaa ku');
+  const q = p('ரெண்டாயிரத்துக்கு மேல யாரு பாக்கி');
+  assert.deepEqual([q.intent, q.amount, q.customer], ['query', 2000, null], 'rendaayiraththukku -> 2000');
+});
+
+test('native script: customer names are never rewritten into keywords, and Latin input is untouched', () => {
+  assert.equal(resolveCustomer(p('செல்வி அக்கா எவ்வளவு பாக்கி').customer, data.customers).customer.id, 'c4');
+  assert.equal(resolveCustomer(p('फातिमा दीदी कितना बाकी है').customer, data.customers).customer.id, 'c5');
+  assert.equal(p('kisase').intent === 'chase', false, 'Latin text is never canonicalised');
+});
+
+test('numbers: bare multipliers, scaled halves and Indian English prices', () => {
+  assert.equal(p('Fatima didi ne hazaar rupaye diye').amount, 1000);
+  assert.equal(p('Ravi anna aayiram rubai kuduthaar').amount, 1000);
+  assert.equal(p('Ravi ne saade teen sau diye').amount, 350);
+  assert.equal(p('Ravi gave two fifty').amount, 250);
+  assert.equal(p('Selvi akka paid fifteen hundred').amount, 1500);
+  const g = p('Selvi akka two fifty grams sugar');
+  assert.deepEqual([g.items[0].qty, g.items[0].unit], [250, 'g']);
+  const k = p('Lakshmi akka two kilo rice one milk');
+  assert.deepEqual(k.items.map((i) => i.qty), [2, 1], 'two then a unit is still two');
+});
+
+test('off-script English: took / bought / cleared, "\'s" and a customer named after the items', () => {
+  assert.equal(resolveCustomer(p('Lakshmi akka took 2 kg rice').customer, data.customers).customer.id, 'c1');
+  assert.equal(p('Selvi cleared 1000').intent, 'payment');
+  assert.equal(p('Ravi deposited 400').amount, 400);
+  const put = p("put 2 kilos of rice on Lakshmi akka's account");
+  assert.equal(resolveCustomer(put.customer, data.customers).customer.id, 'c1');
+  assert.equal(p("how much does Lakshmi akka owe").customer, 'lakshmi akka');
+  assert.equal(p('who do I need to collect from').intent, 'chase');
+  assert.equal(p('who should I call for money today').intent, 'chase');
+  assert.equal(p('change milk to two').intent, 'correction');
+  assert.equal(p("that's right").intent, 'confirm');
+  assert.equal(p("that's wrong").intent, 'deny');
+});

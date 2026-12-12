@@ -181,6 +181,12 @@ export function rankItems(phrase, items) {
         }
       }
     }
+    // Every word names this same item ("aavin paal": the brand alias and the Tamil alias): the phrase is the item.
+    if (words.length > 1 && best < 1) {
+      const aliasWords = names.flatMap((n) => [n, ...tokens(n)]);
+      const each = words.map((w) => Math.max(...aliasWords.map((a) => similarity(w, a))));
+      if (each.every((x) => x >= 0.85)) best = Math.max(best, Math.min(...each));
+    }
     return { item: it, score: best };
   }).sort((a, b) => b.score - a.score);
 }

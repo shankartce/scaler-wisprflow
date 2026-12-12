@@ -1,10 +1,11 @@
 {
-  "total": 80.1,
+  "total": 99,
   "slices": {
     "demo": 100,
-    "mixed": 85,
-    "native": 38.5,
-    "offscript": 77.8,
-    "yesno": 95.6
+    "holdout": 95.7,
+    "mixed": 100,
+    "native": 100,
+    "offscript": 100,
+    "yesno": 100
   }
 }
