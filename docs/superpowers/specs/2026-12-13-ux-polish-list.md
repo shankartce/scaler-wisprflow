@@ -1,6 +1,7 @@
 # UX polish and robustness: ranked list
 
-- **Status:** draft, 2026-12-13. Waiting for Shankar's approval. Only item 1 (hide the developer details) is approved and in progress.
+- **Status:** approved 2026-12-13 ("go"). P0 items 1–5 are built on branch `claude/project-thread-dcyjr1` (PR #9); P1 and P2 are not started.
+- **Found while building:** a pending question (which customer, what was taken, price…) showed Yes / No buttons, and a Yes tap became the answer ("No customer named Yes"). Questions now show Cancel only.
 - **Who judges it:** the owner at a busy counter comes first, and the demo still has to look good.
 - **Feedback so far:** none from a real shop yet, so this list comes from a walk-through of `main` (9c9390f, 342 tests passing)
   on a 412 × 915 screen.

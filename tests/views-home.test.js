@@ -208,3 +208,10 @@ test('mic label says what the mic is doing, including the short reply window', a
   assert.equal(micLabel({ state: 'listening', replyWindow: true, mode: 'askItems' }), 'Listening for your answer…');
   assert.equal(micLabel({ state: 'idle', pending: true }), 'Tap to answer');
 });
+
+test('saved card: Undo sits in the top row beside the stamp, not on a row of its own', () => {
+  const entry = { id: 'x', customerId: 'c1', type: 'credit', amount: 147 };
+  const html = replyCard({ status: 'saved', text: 'Saved. Lakshmi akka total due ₹1,865.', lang: 'en', entry });
+  assert.match(html, /<div class="reply-head"><span class="state">Saved<\/span><button class="btn secondary undo" data-say="Cancel last entry">/);
+  assert.doesNotMatch(html, /<div class="actions"><button class="btn secondary undo"/);
+});

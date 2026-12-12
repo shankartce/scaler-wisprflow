@@ -106,6 +106,8 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
   background: var(--ledger-red); opacity: .5;
 }
 .reply .main { font-size: var(--fs-xl); line-height: 1.3; font-weight: 650; margin: 0; }
+/* Ready (before the first command): the example is an instruction, not an answer, so it is smaller. */
+.reply.ready .main { font-size: var(--fs-l); }
 .reply .sub { margin: 6px 0 0; font-size: var(--fs-s); color: var(--muted); }
 .reply.saved, .reply.info { background-color: #f2f9f5; border-color: var(--green); }
 .reply.pending { background-color: #fffaeb; border-color: var(--yellow-bd); }
@@ -119,6 +121,8 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
   animation: stamp .32s cubic-bezier(.2, 1.5, .4, 1) both;
 }
 @keyframes stamp { from { transform: rotate(-4deg) scale(1.7); opacity: 0; } }
+.reply-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); }
+.reply-head .undo { margin: -4px 0 var(--sp-1); flex: none; }
 .reply.pending .state { color: #8a5a00; }
 .reply.error .state { color: var(--red-bd); }
 
@@ -157,7 +161,7 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
 /* ---------- mic: the one big thing on the screen ---------- */
 .mic-wrap { display: flex; flex-direction: column; align-items: center; margin: var(--sp-2) 0 6px; }
 .mic {
-  width: 100%; height: 150px; border-radius: 28px; border: 0;
+  width: 100%; height: 130px; border-radius: 28px; border: 0;
   background: radial-gradient(circle at 35% 30%, #27a37a, var(--green) 60%, var(--green-dark));
   color: #fff; font-size: 1.375rem; font-weight: 700; cursor: pointer;
   box-shadow: 0 10px 26px rgba(28,129,96,.35), inset 0 -6px 0 rgba(0,0,0,.15);
@@ -187,12 +191,12 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
 /* Tab changes cross-fade quickly (View Transitions; ignored where unsupported). */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
 @media (min-width: 700px) { .mic { height: 160px; } }
-.earpiece-btn { width: 100%; margin: 0 0 10px; font-size: var(--fs-l); padding: 14px; }
+.earpiece-btn { width: 100%; margin: 0 0 var(--sp-2); font-size: var(--fs-m); padding: 10px 14px; }
 .earpiece-btn.armed { background: #fff; color: var(--green-dark); border: 2px solid var(--green); }
 .mic-hint { margin: 10px 0 0; color: var(--muted); font-size: var(--fs-s); text-align: center; }
 .transcript {
   min-height: 30px; margin: 10px 0 0; padding: var(--sp-2) var(--sp-3); width: 100%; text-align: center;
-  font-size: var(--fs-l); color: var(--ink); background: #fff; border-radius: 12px; border: 1px dashed var(--line);
+  font-size: var(--fs-m); color: var(--ink); background: #fff; border-radius: 12px; border: 1px dashed var(--line);
 }
 .transcript.empty { color: #8b949b; font-style: italic; }
 
@@ -202,7 +206,7 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
 
 /* ---------- today: three numbers, then who to chase ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0; }
-.stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px var(--sp-3); min-width: 0;
+.stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: var(--sp-2) 10px; min-width: 0;
   display: flex; flex-direction: column; justify-content: space-between; gap: var(--sp-1); } /* numbers line up when a label wraps */
 .stat .k { font-size: var(--fs-xs); color: var(--muted); }
 .stat .v { font-size: var(--fs-l); font-weight: 750; color: var(--green-dark); font-variant-numeric: tabular-nums;
