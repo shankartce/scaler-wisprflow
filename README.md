@@ -30,7 +30,7 @@ Without Docker: `node server.js` (Node 18+, zero npm dependencies). Tests: `npm 
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | *(empty)* | When set, transcripts are parsed by Gemini into JSON. When empty, the built-in rule parser is used and the badge shows `rules · no key`. |
+| `GEMINI_API_KEY` | *(empty)* | When set, transcripts are parsed by Gemini into JSON. When empty, the built-in rule parser is used (Settings → Voice understanding → For the Munshi team says which). |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name. |
 | `PORT` | `3000` | HTTP port. |
 

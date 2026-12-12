@@ -86,6 +86,14 @@ try {
   step('counter: chase before any payment', await chase());
   await evaluate(`return await __say('Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar');`);
   step('counter: saved card has Undo', await evaluate(`await __say('sari'); return Boolean(__q('#reply .undo'));`));
+  // A 412 × 915 phone: after a save, Munshi's brief title and its first row show without scrolling.
+  await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 1, mobile: true });
+  step('counter: brief first row above the fold at 412×915', await evaluate(`
+    window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 300));
+    const row = __q('.chase .row'); const tabs = __q('.tabs');
+    return Boolean(row && tabs) && row.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top;`));
+  if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  else await send('Emulation.clearDeviceMetricsOverride');
   step('counter: Undo asks first', await evaluate(`return await __tap('#reply .undo');`));
   step('counter: Yes undoes it', await evaluate(`const r = await __tap('#reply [data-say="yes"]'); return [r.status, r.text, window.bolkhata.store.balance('c1'), Boolean(__q('#reply .undo'))];`));
   step('counter: no customer chips once the only entry is undone', await evaluate(`return document.querySelectorAll('[data-prefill]').length;`));
@@ -98,6 +106,10 @@ try {
   await evaluate(`return await __say('Ravi 500 kuduthaan');`);
   await evaluate(`return await __say('sari');`);
   step('counter: Ravi leaves the chase list after paying', await chase());
+  step('counter: only the name heard -> a question with Cancel only', await evaluate(`
+    const r = await __say('Lakshmi akka blorp zzz');
+    const out = [r.status, r.text, __q('#reply .state').textContent, Boolean(__q('#reply [data-say="yes"]')), Boolean(__q('#reply [data-say="cancel"]'))];
+    await __say('cancel'); return out;`));
   step('counter: today numbers', await evaluate(`return ['#today-credit', '#today-collected', '#total-due'].map((s) => __q(s).textContent);`));
 
   // ---- The README script on fresh demo data (identical to the run before the counter UX work).
@@ -155,7 +167,7 @@ try {
     __q('#s-shop').value = 'Test Stores'; __q('#s-shop').dispatchEvent(new Event('change', { bubbles: true }));
     const st = window.bolkhata.store.state.settings;
     return [st.recogLang, st.shopName, Boolean(__q('#s-login')), Boolean(__q('#s-reset')), __q('#llm-status').textContent.slice(0, 30)];`));
-  step('engine badge', await evaluate(`return __q('#engine-badge').textContent;`));
+  step('no engine badge', await evaluate(`return __q('#engine-badge') === null;`));
   await evaluate(`await __tab('home'); return true;`);
   step('home after tabs', await evaluate(`return [Boolean(__q('#mic')), Boolean(__q('#typein')), __q('#typein').type, __q('.mic-hint').textContent];`));
 

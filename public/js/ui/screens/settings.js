@@ -74,14 +74,17 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     ${missedCard(missed)}
     <h2>Shop</h2>
     <div class="list" style="padding:14px"><div class="field"><label for="s-shop">Shop name on WhatsApp bills</label><input id="s-shop" value="${esc(st.shopName || '')}"></div></div>
-    <h2>AI parser</h2>
+    <h2>Voice understanding</h2>
     <div class="list" style="padding:14px">
-      <p class="note" id="llm-status">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (works offline from the AI, no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
+      <p class="note" id="llm-status">${llm.on ? 'Smart understanding is on. If the internet is slow, Munshi still understands you on this phone.' : 'Munshi understands you on this phone, even without internet.'}</p>
+      <details class="team"><summary>For the Munshi team</summary>
+        <p class="note">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
+      </details>
     </div>
     ${shopCard({ store, pendingSync, contactsSupported })}
     <h2>Data</h2>
     <div class="list" style="padding:14px">
-      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the Munshi server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
+      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the Munshi server when online.' : 'Demo: all data stays on this phone.'}</p>
       <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
     </div>`;
 }
