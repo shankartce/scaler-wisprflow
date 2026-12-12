@@ -21,6 +21,9 @@ const LAST_WORDS = set(`last previous kadaisi kadasi kadaisiya pichla pichli pic
   recent just munnadi`);
 const REMIND_WORDS = set(`remind reminder reminders whatsapp watsapp whatsup message msg bill
   anuppu anuppunga anupu bhejo bhej bhejdo`);
+// Collections Copilot: "who should I chase today", "yaar kitta baaki kekkanum", "aaj kisse paise maangne hain".
+const CHASE_WORDS = set(`chase chasing collect collection collections recover recovery vasool vasooli vasuli
+  kekkanum kekkanam ketkanum kekka ketka maangne maangna mangna maangu maango brief`);
 const QUERY_WORDS = set(`owes owe owing baaki baki bakhi balance due dues evvalavu evlo evalo
   evvalo ethana ethanai kitna kitne kitni how who yaar yaaru kaun list total outstanding
   pending maximum highest`);
@@ -37,7 +40,7 @@ const CREDIT_WORDS = set(`udhaar udhar udaar udhaari udhari udar credit kadan ka
 const FILLER = set(`and aur um also plus for to ku kku ko ka ki ke the of please pls give gave
   kudu is has have did does send from by in on with me my mera enakku konjam kitta se ne what
   at today innaiku inniki aaj now a an this that it its put write entry entries ah va la le
-  um umm uh hmm then next one's sir`);
+  um umm uh hmm then next one's sir munshi munshiji`);
 const SEP_WORDS = set(`and aur um also plus comma`);
 // "old balance" / "pazhaya baaki" / "purana baki": an opening balance during shop setup.
 const OPENING_WORDS = set(`old pazhaya pazhaiya palaya pazaya pazhaya purana purani puraana opening`);
@@ -46,10 +49,10 @@ const RUPEE_WORDS = set(`rs rupees rupee rupay rupaye rupiya rubai roobai rubaai
 
 const TA_MARKERS = set(`sari seri rendu moonu onnu naalu arai kuduthaan kuduthanga evvalavu evlo
   baaki pannu anuppu paal arisi illa illai venam vendaam kadaisi podu thakkali vengayam
-  uppu muttai ennai kudu sollu aama ku kku mela`);
+  uppu muttai ennai kudu sollu aama ku kku mela kekkanum yaarukku`);
 const HI_MARKERS = set(`haan han theek thik do teen chaar aadha dedh diya diye kitna kitne bhejo
   chawal doodh nahi nahin pichla aakhri hatao aur ko se zyada jyada wala wali hai
-  likh likho namak pyaaz anda`);
+  likh likho namak pyaaz anda kisse kisko maangne maangna`);
 
 export function normalize(text) {
   let s = toLatin(String(text || '')).toLowerCase();
@@ -114,7 +117,7 @@ function isKeyword(t) {
   return CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
     LAST_WORDS.has(t) || REMIND_WORDS.has(t) || QUERY_WORDS.has(t) || THRESHOLD_WORDS.has(t) ||
     PAY_WORDS.has(t) || CREDIT_WORDS.has(t) || FILLER.has(t) || t in METHOD_WORDS ||
-    OPENING_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
+    OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
 }
 
 /** First contiguous run of name-like tokens (WORD/HON that aren't keywords). */
@@ -242,10 +245,18 @@ export function parseRules(text, ctx = {}) {
     }
   }
 
+  // --- Collections brief ("who should I chase today") -------------------------------
+  // Asked about people, not one customer: a chase word with no amount, or "who to remind" with no name.
+  const asksWho = toks.some((t) => ['who', 'whom', 'yaar', 'yaaru', 'yaarukku', 'kaun', 'kisse', 'kisko', 'kis'].includes(t));
+  if (has(CHASE_WORDS) && !has(PAY_WORDS) && !nums.length) {
+    return { ...base, intent: 'chase', confidence: 0.9 };
+  }
+
   // --- Reminder ---------------------------------------------------------------
   if (has(REMIND_WORDS)) {
     const run = findCustomerRun(tagged);
     const all = toks.includes('all') || toks.includes('everyone') || toks.includes('ellarukkum') || toks.includes('sabko');
+    if (!run && !all && asksWho) return { ...base, intent: 'chase', confidence: 0.85 };
     return {
       ...base, intent: 'reminder', customer: run ? run.phrase : null, all,
       confidence: run || all ? 0.9 : 0.6,

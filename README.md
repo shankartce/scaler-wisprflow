@@ -1,9 +1,9 @@
-# BolKhata — a voice-first udhaar (credit) book for kirana shops
+# Munshi — the voice accountant at the kirana counter
 
-> Speak the udhaar. Hear it read back. Confirm without touching the phone.
+> Speak the udhaar. Hear it read back. Confirm without touching the phone. Then let Munshi tell you who to collect from.
 
 Kirana owners lose money because credit entries get skipped during the rush: hands are busy
-weighing rice, eyes are on the customer. BolKhata lets the owner **say** the entry in mixed
+weighing rice, eyes are on the customer. Munshi lets the owner **say** the entry in mixed
 Tamil / Hindi / English ("Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"), hears it
 read back with the new total, and saves only after a spoken "sari" / "haan" / "ok".
 
@@ -41,10 +41,10 @@ and all totals are calculated in code from the shop's own price list.
 
 ## Install it on a phone
 
-BolKhata is an installable web app (no Play Store). It opens full screen from its own icon and works offline once
+Munshi is an installable web app (no Play Store). It opens full screen from its own icon and works offline once
 it has loaded.
 
-- **Android (Chrome):** open the landing page or `/app` and tap **Install BolKhata** (also in **Settings → App**),
+- **Android (Chrome):** open the landing page or `/app` and tap **Install Munshi** (also in **Settings → App**),
   or use Chrome's ⋮ menu → **Install app**. Long-press the icon for the **New entry** and **Customers** shortcuts.
 - **iPhone (Safari):** tap **Share**, then **Add to Home Screen**. The app shows the same steps.
 
@@ -52,7 +52,7 @@ An installed copy always opens the ledger, even one installed before the landing
 
 ## The seven voice commands (demo script)
 
-| # | Say | BolKhata replies |
+| # | Say | Munshi replies |
 |---|---|---|
 | 1 | "Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar" | "Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?" (yellow) |
 | 2–3 | "sari" / "haan" / "ok", or a correction: "no, milk two" | Saved (green), or the entry is re-read with the change. Nothing saves without confirmation. |
@@ -60,6 +60,7 @@ An installed copy always opens the ledger, even one installed before the landing
 | 5 | "Who owes more than two thousand?" / "Lakshmi akka evvalavu baaki?" | Spoken answer plus an on-screen list |
 | 6 | "Cancel last entry" / "last entry delete pannu" | Reads back the entry, removes it on "sari" |
 | 7 | "Send reminder to Lakshmi akka" | Opens WhatsApp (wa.me) with an itemised bill in the customer's language |
+| 8 | "Munshi, who should I chase today?" / "yaar kitta baaki kekkanum" / "aaj kisse paise maangne hain" | "Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days." Then tap **Remind these 3** on Munshi's brief: the reminder queue opens with each customer's tone |
 
 Edge cases that are handled:
 
@@ -77,7 +78,14 @@ On screen:
 
 - **Undo**: a saved entry's card has an Undo button. It reads the entry back first ("Delete Lakshmi akka ₹147 credit? Correct?"), so it still needs a Yes.
 - **Recent customers**: chips under the mic put "Lakshmi akka " in the command box; type or dictate the rest.
-- **Today**: credit given, money collected and the total due, then **Chase today**: up to three customers with a balance who have not paid for 14 days or more. Tapping one opens their page; reminders are still sent only by a tap.
+- **Today**: credit given, money collected and the total due.
+- **Munshi's brief** (Collections Copilot, `core/collections.js`): up to three customers with a balance and no payment
+  for 7 days, ranked by balance × how overdue they are. Anyone reminded in the last 3 days is left out. Each row says
+  why ("20 days · never paid", "40 days since last payment · usually pays in 20 days") and picks a tone: **Gentle**
+  for good payers, **This week**, or **Firm** for slow payers and big month-old dues. The tone changes only the closing
+  line of the WhatsApp bill. **Remind these N** opens the reminder queue; each bill still goes only on a tap. After
+  reminders, the card shows what was collected within 7 days. The ranking is plain code, not an LLM, so it never
+  invents an amount.
 - **Customers**: search by name, phone digits or a misheard spelling ("lechumi"). Each row says when the customer last paid, and a customer's page shows the balance after every entry.
 - **Large text**: Settings → Voice → Large text, for this phone only.
 
@@ -147,4 +155,4 @@ Design: [`docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md`](docs/supe
 
 ## Pitch deck
 
-`docs/BolKhata_Pitch_Deck.pdf`
+`docs/Munshi_Pitch_Deck.pdf`

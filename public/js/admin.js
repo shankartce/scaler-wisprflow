@@ -149,7 +149,7 @@ function renderShops(msg = '') {
     const csv = metricsCsv(data.shops.map((s) => ({ code: s.code, name: s.name, metrics: shopMetrics(s) })));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = `bolkhata-pilot-metrics-${istDate(Date.now())}.csv`;
+    a.download = `munshi-pilot-metrics-${istDate(Date.now())}.csv`;
     a.click();
   });
   $('#create').addEventListener('submit', async (e) => {
@@ -269,13 +269,13 @@ function pricesTab(shop) {
 function checkinsTab(shop) {
   const list = forShop(data.checkins, shop.id);
   return {
-    html: `<table class="grid"><tr><th>Kind</th><th>Week</th><th class="r">Notebook</th><th class="r">BolKhata</th><th class="r">Disputes</th><th>Notes</th></tr>
+    html: `<table class="grid"><tr><th>Kind</th><th>Week</th><th class="r">Notebook</th><th class="r">Munshi</th><th class="r">Disputes</th><th>Notes</th></tr>
       ${list.map((c) => `<tr><td>${esc(c.kind)}</td><td>${esc(c.weekStart || String(c.createdAt || '').slice(0, 10))}</td><td class="r">${esc(c.notebookCount ?? '')}</td><td class="r">${esc(c.bolkhataCount ?? '')}</td><td class="r">${esc(c.disputes ?? '')}</td><td>${esc(c.notes || '')}</td></tr>`).join('') || '<tr><td colspan="6">No check-ins yet</td></tr>'}</table>
       <h2>Weekly check-in</h2>
       <form id="wk" class="list" style="padding:14px">
         <div class="field"><label for="wk-start">Week starting</label><input id="wk-start" type="date" required></div>
         <div class="field"><label for="wk-nb">Credit sales in the notebook (spot-check)</label><input id="wk-nb" type="number" min="0" required></div>
-        <div class="field"><label for="wk-bk">The same sales found in BolKhata</label><input id="wk-bk" type="number" min="0" required></div>
+        <div class="field"><label for="wk-bk">The same sales found in Munshi</label><input id="wk-bk" type="number" min="0" required></div>
         <div class="field"><label for="wk-d">Disputes the owner reports this week</label><input id="wk-d" type="number" min="0" required></div>
         <div class="field"><label for="wk-n">Notes (who records udhaar, problems)</label><input id="wk-n"></div>
         <button class="btn" type="submit">Save weekly check-in</button>
@@ -298,7 +298,7 @@ function checkinsTab(shop) {
         e.preventDefault();
         const nb = Number($('#wk-nb').value);
         const bk = Number($('#wk-bk').value);
-        if (bk > nb) { alert('BolKhata count cannot be more than the notebook count for the spot-check.'); return; }
+        if (bk > nb) { alert('Munshi count cannot be more than the notebook count for the spot-check.'); return; }
         save({ kind: 'weekly', week_start: $('#wk-start').value, notebook_count: nb, bolkhata_count: bk, disputes: Number($('#wk-d').value), notes: $('#wk-n').value.trim() || null });
       });
       $('#bl').addEventListener('submit', (e) => {

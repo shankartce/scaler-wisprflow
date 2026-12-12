@@ -1,4 +1,4 @@
-# BolKhata pilot handbook (field staff)
+# Munshi pilot handbook (field staff)
 
 This handbook covers the 8-week pilot with 50 Tamil Nadu shops: setting up a shop, the owner's daily use,
 how each pilot target is measured, and the known limits.
@@ -13,9 +13,9 @@ form are listed there under **Pilot sign-ups**, newest first: call them from tha
    Write the code and PIN on the setup card you leave with the owner.
 
 **At the shop (owner's phone)**
-1. The phone needs Android 13 or later with Chrome up to date. Open the app link (`…onrender.com/app`) in Chrome and tap **Install BolKhata** in **Settings → App** (or ⋮ → **Install app**). Check that the BolKhata icon is on the home screen, and open the app from it from now on.
+1. The phone needs Android 13 or later with Chrome up to date. Open the app link (`…onrender.com/app`) in Chrome and tap **Install Munshi** in **Settings → App** (or ⋮ → **Install app**). Check that the Munshi icon is on the home screen, and open the app from it from now on.
 2. **Pair the Bluetooth earpiece** in Android settings. Play any song to check that the button pauses it.
-3. Open BolKhata → **Settings → Shop sign-in** → enter the code and PIN. The app restarts empty, in pilot mode.
+3. Open Munshi → **Settings → Shop sign-in** → enter the code and PIN. The app restarts empty, in pilot mode.
 4. Allow the microphone when asked. In Settings, set **Speech recognition** to Tamil (ta-IN), or to en-IN if the owner mixes in a lot of English.
 5. **Home → Set up your shop:**
    - **Pick customers from contacts:** choose the regular credit customers. A trailing "Akka" or "Anna" in a contact name becomes the honorific.
@@ -30,18 +30,21 @@ form are listed there under **Pilot sign-ups**, newest first: call them from tha
 9. **Optional: Wispr Flow** (when the shop has a Pro seat):
    - Install Wispr Flow, sign in, and choose **Tamil** (one language per dictation).
    - Open `/admin` → shop → **Wispr list** → **Copy list**, and add the words to Wispr Flow's dictionary on the phone.
-   - Show the owner: tap the command box, dictate with the Wispr bubble, and the command goes in by itself. Say "sari" to BolKhata (not to Wispr) to confirm.
+   - Show the owner: tap the command box, dictate with the Wispr bubble, and the command goes in by itself. Say "sari" to Munshi (not to Wispr) to confirm.
 10. Do a practice run together: one credit, one payment, one "cancel last entry", one reminder to your own number.
 
 ## 2. Daily use (what to teach the owner)
 
-- In the morning: open BolKhata and tap **Start shop day** (the button with the earpiece icon). After that, one earpiece press starts listening, and a second press finishes.
-- Speak the udhaar while packing. BolKhata reads it back. Say **"sari"** to save it, or correct it ("no, milk two").
+- In the morning: open Munshi and tap **Start shop day** (the button with the earpiece icon). After that, one earpiece press starts listening, and a second press finishes.
+- Speak the udhaar while packing. Munshi reads it back. Say **"sari"** to save it, or correct it ("no, milk two").
 - Nothing is saved without "sari". Amounts over ₹3,000 need a second "sari".
 - Mistakes: say "Cancel last entry", then "sari". The entry is voided, never deleted.
 - With no signal, entries are still saved on the phone. The badge shows "n waiting" and they sync later.
-- At night: "Who owes more than two thousand?" → Customers → **Send reminders**. Tap **Send bill**, and optionally **+ Voice note**,
-  one customer at a time. Nothing is sent automatically.
+- Collections: **Munshi's brief** on Home lists up to three customers to remind today, with a tone (Gentle, This week, Firm).
+  The owner can also ask "Munshi, who should I chase today?" ("yaar kitta baaki kekkanum", "aaj kisse paise maangne hain").
+  Tap **Remind these 3**, then **Send bill** (and optionally **+ Voice note**) one customer at a time. Nothing is sent
+  automatically. Whoever was reminded drops off the brief for 3 days.
+- At night: "Who owes more than two thousand?" → Customers → **Send reminders** for everyone else who owes.
 
 ## 3. Pilot targets and how they are measured
 
@@ -49,7 +52,7 @@ All of these appear in `/admin` → shop → **Metrics**, and for every shop at 
 
 | Target | Measure | Where it comes from |
 |---|---|---|
-| ≥ 80% of credit sales recorded | `recorded_rate` = BolKhata count ÷ notebook count from the **latest weekly check-in** | Field staff spot-check: take one day of credit sales from the notebook and find each one in BolKhata |
+| ≥ 80% of credit sales recorded | `recorded_rate` = Munshi count ÷ notebook count from the **latest weekly check-in** | Field staff spot-check: take one day of credit sales from the notebook and find each one in Munshi |
 | ≥ 95% of entries correct without manual edits | `first_time_rate` = first-time ÷ (first-time + corrected + undone). **Strict:** any change before "sari" (a correction, a "which Lakshmi?", a re-ask) counts as corrected | `outcome` on every entry; split **by voice mode** (earpiece / wispr / typed / chip) |
 | Month-end disputes halved | `disputes`: the baseline figure compared with the latest weekly figure | Baseline and weekly check-in forms (owner-reported) |
 | Credit unpaid for > 30 days down 20% | `overdue30.amount`. Payments clear the oldest dues first (FIFO), so what is left over 30 days old counts | Entries, with opening balances dated by the oldest unpaid purchase |

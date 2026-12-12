@@ -1,4 +1,4 @@
-/* BolKhata landing page. The look: a kirana shop at dusk. A red cloth bahi-khata on the counter, painted
+/* Munshi landing page. The look: a kirana shop at dusk. A red cloth bahi-khata on the counter, painted
    signboard lettering, ballpoint rules on ledger paper, brass from the weighing scale.
    This file is the static page, complete on its own; the "Motion" section at the end adds the 3D and the
    scroll effects only where the browser supports them and the reader has not asked for reduced motion. */
@@ -205,6 +205,10 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
   padding-left: 20px;
 }
 .bubble.app.saved { box-shadow: inset 0 0 0 2px var(--green); }
+
+/* ---------- collect: Munshi's brief ---------- */
+.collect { background: var(--paper); }
+.collect .facts { margin-top: 22px; }
 
 /* ---------- safety: slips pinned to the board ---------- */
 .safety { background: var(--dusk); color: var(--paper); }

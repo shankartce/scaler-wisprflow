@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>BolKhata – Pitch Deck</title>
+<title>Munshi – Pitch Deck</title>
 <style>
   @page { size: 1280px 720px; margin: 0; }
   * { box-sizing: border-box; }
@@ -55,10 +55,10 @@
 
 <!-- 1 -->
 <section class="slide title">
-  <h1>BolKhata</h1>
-  <div class="sub">A Voice-First Credit Book for Kirana Shop Owners</div>
+  <h1>Munshi</h1>
+  <div class="sub">The voice accountant at the kirana counter</div>
   <div class="bar"></div>
-  <p><i>Speak the udhaar. Hear it read back. Confirm without touching the phone.</i></p>
+  <p><i>Speak the udhaar. Hear it read back. Say "sari". Then Munshi tells you who to collect from.</i></p>
   <div class="links">
     <p>Working prototype (live): https://bolkhata-u3w6.onrender.com</p>
     <p>Code: https://github.com/shankartce/scaler-wisprflow &nbsp;·&nbsp; run with <b style="color:#fff">docker compose up</b></p>
@@ -68,12 +68,13 @@
 <!-- 2 -->
 <section class="slide">
   <p class="kicker">Summary</p>
-  <h1>BolKhata at a glance</h1>
+  <h1>Munshi at a glance</h1>
   <div class="rowlabel"><div class="l">The problem</div><div class="r">Kirana owners forget to record udhaar (credit) during the rush. At month-end the notebook does not match what the customer remembers, so there are arguments or the money is quietly written off.</div></div>
-  <div class="rowlabel"><div class="l">Our users</div><div class="r">Owners of small family-run grocery shops in India (about 1.3 crore stores), aged 30–60, speaking Tamil, Hindi and English mixed in one sentence. Their regular credit households get WhatsApp bills and never use the app.</div></div>
-  <div class="rowlabel"><div class="l">What it depends on</div><div class="r">Chrome's free Web Speech API (speech-to-text and read-back), an optional Gemini LLM that only turns transcripts into JSON, a built-in rule parser that works with no AI at all, price maths in code, on-phone storage, and free WhatsApp wa.me links.</div></div>
+  <div class="rowlabel"><div class="l">Our users</div><div class="r">Owners of family-run grocery shops (about 1.3 crore in India), aged 30–60, who mix Tamil, Hindi and English in one sentence. Their credit customers just get WhatsApp bills.</div></div>
+  <div class="rowlabel"><div class="l">What makes it different</div><div class="r">An assistant at the counter, not an inbox: every entry is read back and saved only on a spoken "sari", itemised from the shop's own prices, in Tamil, Hindi and English mixed, and it works offline. Its Collections Copilot tells the owner who to collect from today and in what tone.</div></div>
+  <div class="rowlabel"><div class="l">What it depends on</div><div class="r">Chrome's free speech recognition and read-back, an optional Gemini LLM that only turns speech into JSON, a rule parser that works with no AI, price maths in code, on-phone storage with sync, and free WhatsApp wa.me links.</div></div>
   <div class="rowlabel"><div class="l">Launch plan</div><div class="r">An 8-week pilot with 50 Tamil Nadu shops, reached through FMCG distributor salesmen and local trader associations. Then 10,000 shops in year one, then Hindi-speaking states.</div></div>
-  <div class="foot"></div><div class="num">2 / 16</div>
+  <div class="foot"></div><div class="num">2 / 19</div>
 </section>
 
 <!-- 3 -->
@@ -93,7 +94,7 @@
       <div class="card warn" style="margin-top:18px"><h3>Why existing habits fail</h3><p>Typing into a ledger app or writing in a notebook is exactly the step that gets skipped at the counter. Existing khata apps are typing-first.</p></div>
     </div>
   </div>
-  <div class="foot"></div><div class="num">3 / 16</div>
+  <div class="foot"></div><div class="num">3 / 19</div>
 </section>
 
 <!-- 4 -->
@@ -106,15 +107,15 @@
     <div class="card"><h3>How they speak</h3><p>Tamil, Hindi or English, often mixed in one sentence (Tanglish / Hinglish), with brand names (Aavin, Amul, Parle-G), honorifics (akka, anna, bhaiya, didi) and numbers in any language: "rendu kilo", "do packet", "arai kilo", "half kilo".</p></div>
     <div class="card"><h3>How many</h3><p>About <b>1.3 crore</b> kirana stores. Tamil Nadu alone has several lakh. Year-one goal: <b>10,000 shops</b>. Each shop has roughly 20–60 regular credit households, so that is <b>several lakh households</b> getting itemised bills.</p></div>
   </div>
-  <div class="foot"></div><div class="num">4 / 16</div>
+  <div class="foot"></div><div class="num">4 / 19</div>
 </section>
 
 <!-- 5 -->
 <section class="slide">
   <p class="kicker">Solution</p>
-  <h1>The product: a seven-step voice flow, no typing</h1>
+  <h1>The product: an eight-step voice flow, no typing</h1>
   <table>
-    <tr><th style="width:20%">Step</th><th style="width:38%">Owner says</th><th>BolKhata does (built and working)</th></tr>
+    <tr><th style="width:20%">Step</th><th style="width:38%">Owner says</th><th>Munshi does (built and working)</th></tr>
     <tr><td>1. Add credit</td><td>"Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</td><td>Matches customer and items to saved data, calculates the total in code.</td></tr>
     <tr><td>2. Read back</td><td>Keeps packing and listens.</td><td>"Lakshmi akka, 2 kilo ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?"</td></tr>
     <tr><td>3. Confirm or correct</td><td>"sari", "haan", "ok", "yes", or "no, milk two"</td><td>Saves on yes; on a correction it updates and reads back again. Nothing saves unconfirmed.</td></tr>
@@ -122,8 +123,9 @@
     <tr><td>5. Ask a question</td><td>"Who owes more than two thousand?" / "Lakshmi akka evvalavu baaki?"</td><td>Spoken answer plus an on-screen list.</td></tr>
     <tr><td>6. Undo</td><td>"Cancel last entry" / "last entry delete pannu"</td><td>Reads back the entry and removes it on confirmation.</td></tr>
     <tr><td>7. Send reminder</td><td>"Send reminder to Lakshmi akka"</td><td>Opens WhatsApp (wa.me) with an itemised bill in the customer's language.</td></tr>
+    <tr><td>8. Who to collect from</td><td>"Munshi, who should I chase today?"</td><td>"Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; …" with a tone for each.</td></tr>
   </table>
-  <div class="foot"></div><div class="num">5 / 16</div>
+  <div class="foot"></div><div class="num">5 / 19</div>
 </section>
 
 <!-- 6 -->
@@ -143,28 +145,71 @@
       <p>Push-to-talk only, never always-listening, so shop chatter and street noise between commands are not captured.</p>
       <p>A beep and vibration when the mic opens, and a colour card: green saved, yellow waiting, red not understood.</p></div>
   </div>
-  <div class="foot"></div><div class="num">6 / 16</div>
+  <div class="foot"></div><div class="num">6 / 19</div>
+</section>
+
+<!-- positioning -->
+<section class="slide">
+  <p class="kicker">Positioning</p>
+  <h1>An assistant at the counter, not an inbox</h1>
+  <table class="tight">
+    <tr><th style="width:19%"></th><th style="width:31%">Munshi</th><th style="width:31%">bolkhata.in (WhatsApp voice notes)</th><th>Paper notebook</th></tr>
+    <tr><td>How an entry goes in</td><td>Spoken at the counter: push-to-talk or one earpiece press</td><td>A voice note sent to a WhatsApp number</td><td>Written by hand, often later</td></tr>
+    <tr><td>Checked before saving</td><td><b>Read back aloud; saved only on "sari"</b>; corrections by voice</td><td>Recorded when the note is sent</td><td>No</td></tr>
+    <tr><td>What is recorded</td><td><b>Itemised</b>, priced in code from the shop's own price list</td><td>An amount ("Ramesh 5000 udhar")</td><td>Whatever was written</td></tr>
+    <tr><td>Languages</td><td><b>Tamil</b>, Hindi and English, mixed in one sentence</td><td>Hindi, English, Bengali</td><td>Any</td></tr>
+    <tr><td>No signal</td><td>Saved on the phone, synced later</td><td>Needs WhatsApp and a network</td><td>Works</td></tr>
+    <tr><td>Collections</td><td><b>Munshi's brief</b>: who, why, which tone; the owner taps to send</td><td>Automatic reminders with a payment link</td><td>Memory and courage</td></tr>
+    <tr><td>GST invoices</td><td>Roadmap</td><td>Yes (paid plan)</td><td>No</td></tr>
+    <tr><td>Price</td><td>Free during the pilot</td><td>₹199 / month</td><td>Free</td></tr>
+  </table>
+  <p class="small" style="margin-top:12px">bolkhata.in as described on its own website (December 2026). We renamed from BolKhata to Munshi so the two are never confused.</p>
+  <div class="foot"></div><div class="num">7 / 19</div>
+</section>
+
+<!-- copilot -->
+<section class="slide">
+  <p class="kicker">AI first: Collections Copilot</p>
+  <h1>Munshi tells the owner who to collect from today</h1>
+  <div style="display:grid;grid-template-columns:1fr 1.15fr;gap:28px">
+    <div>
+      <div class="card tint"><h3>The owner asks</h3><p><i>"Munshi, who should I chase today?"</i> · <i>"yaar kitta baaki kekkanum?"</i> · <i>"aaj kisse paise maangne hain?"</i></p></div>
+      <div class="card" style="margin-top:14px"><h3>Munshi answers (real reply, demo data)</h3><p>"Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days."</p>
+        <p>On Home, <b>Munshi's brief</b> shows the same three with a reason and a tone, and one button: <b>Remind these 3</b>.</p></div>
+    </div>
+    <div>
+      <div class="card"><h3>How it decides</h3><ul>
+        <li>Balance × how long since the last payment; anyone who paid in the last 7 days or was reminded in the last 3 days is left out.</li>
+        <li>Learns each customer's habit from the ledger: <b>reliable</b> payers get a <b>gentle</b> word, <b>slow</b> ones and big month-old dues a <b>firm</b> one.</li>
+        <li>The tone changes only the bill's closing line, in the customer's language.</li></ul></div>
+      <div class="card warn" style="margin-top:14px"><h3>Trust and measurement</h3>
+        <p>Plain code over the confirmed ledger: it never invents a number, and nothing is sent without the owner's tap.</p>
+        <p>The brief reports <b>₹ collected within 7 days of a reminder</b>; the pilot target is credit unpaid for 30+ days down 20%.</p></div>
+    </div>
+  </div>
+  <div class="foot"></div><div class="num">8 / 19</div>
 </section>
 
 <!-- 7 -->
 <section class="slide">
   <p class="kicker">Prototype</p>
-  <h1>What we built for Round 2</h1>
+  <h1>What is built and running</h1>
   <div class="grid2">
-    <div class="card"><h3>Five mobile-first screens</h3>
-      <p><b>Home:</b> large push-to-talk mic, live transcript, colour reply card, today's credit, last 5 entries.</p>
+    <div class="card"><h3>An installable app, five screens</h3>
+      <p><b>Home:</b> push-to-talk mic, colour reply card, today's numbers, <b>Munshi's brief</b>, last 5 entries.</p>
       <p><b>Customers:</b> sorted by highest due. <b>Customer detail:</b> itemised entries and payments with date and time, and a WhatsApp reminder.</p>
       <p><b>Price list:</b> item, aliases, unit, price, all editable. <b>Settings:</b> en-IN / ta-IN / hi-IN, voice options, backup export.</p></div>
     <div class="card"><h3>Runs anywhere, no keys</h3>
       <p><b>docker compose up</b> → http://localhost:3000. Zero npm dependencies.</p>
-      <p>All 7 commands work <b>without any API key</b> using the built-in rule parser. Adding a Gemini key upgrades parsing, and the app falls back automatically.</p>
-      <p>Seed data: 5 customers (including two Lakshmis), 15 items with Tamil / Hindi / English aliases.</p></div>
+      <p>All 8 commands work <b>without any API key</b> using the built-in rule parser. A Gemini key upgrades parsing, with automatic fallback.</p>
+      <p><b>Pilot mode:</b> shop code + PIN sign-in, outbox sync, earpiece and Wispr Flow voice modes, staff admin page.</p>
+      <p>Demo data: 5 customers (two Lakshmis), 15 items with Tamil / Hindi / English aliases.</p></div>
     <div class="card"><h3>Verified</h3>
-      <p>26 automated tests cover every voice flow and check the final balances: ₹1,865, ₹740, a misheard name, a new customer with phone, an unknown item priced by voice, the ₹3,000 double confirmation, undo.</p></div>
+      <p>300+ automated tests check every voice flow and its final balance (₹1,865, ₹740, misheard names, the ₹3,000 double check, undo, the Collections Copilot). A browser smoke run proves a change kept every reply.</p></div>
     <div class="card"><h3>Typed fallback for judging</h3>
       <p>Every command can also be typed or tapped from "Try saying" chips, so the full flow can be tested on a laptop without a mic. Hold the space bar to talk on desktop Chrome.</p></div>
   </div>
-  <div class="foot"></div><div class="num">7 / 16</div>
+  <div class="foot"></div><div class="num">9 / 19</div>
 </section>
 
 <!-- 8 -->
@@ -183,7 +228,7 @@
     <div class="card"><h3>The LLM only parses</h3><p>Gemini returns <code>{intent, customer, items:[{name, qty, unit}], amount, confidence}</code>. It never sees or computes money. The server keeps the key, so it never reaches the phone.</p></div>
     <div class="card"><h3>Understands mixed speech</h3><p>Numbers in three languages (rendu, do, two; arai, aadha, half; dedh; saade teen; ainooru), both word orders ("two kilo rice" and "arisi rendu kilo"), brand names, honorifics.</p></div>
   </div>
-  <div class="foot"></div><div class="num">8 / 16</div>
+  <div class="foot"></div><div class="num">10 / 19</div>
 </section>
 
 <!-- 9 -->
@@ -203,22 +248,22 @@
       <li>Any single entry above ₹3,000 needs a second confirmation: "₹3,320. That is large. Confirm?"</li>
       <li>Quantity without a unit uses the item's default unit.</li></ul></div>
   </div>
-  <div class="foot"></div><div class="num">9 / 16</div>
+  <div class="foot"></div><div class="num">11 / 19</div>
 </section>
 
 <!-- 10 -->
 <section class="slide">
   <p class="kicker">Dependencies</p>
-  <h1>What BolKhata depends on</h1>
+  <h1>What Munshi depends on</h1>
   <table>
-    <tr><th style="width:20%">Dependency</th><th style="width:38%">What it does for BolKhata</th><th style="width:17%">Cost today</th><th>Limits we handle</th></tr>
+    <tr><th style="width:20%">Dependency</th><th style="width:38%">What it does for Munshi</th><th style="width:17%">Cost today</th><th>Limits we handle</th></tr>
     <tr><td>Chrome Web Speech API (speech-to-text)</td><td>Turns the owner's speech into a transcript. en-IN (default), ta-IN or hi-IN. Runs in Chrome on a low-cost Android phone.</td><td>Free</td><td>Push-to-talk only. Needs internet in practice. Typed box and tap chips as backup.</td></tr>
     <tr><td>speechSynthesis (read-back)</td><td>Speaks every reply in the language the owner used, always stating name, amount and new total.</td><td>Free, on-device</td><td>Reply also shown as large text (20px+). English voice if no Tamil/Hindi voice is installed.</td></tr>
     <tr><td>Google Gemini (optional)</td><td>Parses hard mixed-language transcripts into JSON. Never does price maths.</td><td>Est. ₹0.01–0.05 per command</td><td>6-second timeout, then the rule parser. "sari", prices and phone numbers never call it.</td></tr>
     <tr><td>Built-in rule parser</td><td>Parses all 7 commands with no AI: numbers, fractions, aliases, fuzzy names.</td><td>Free</td><td>Fewer phrasings than an LLM; improved with real pilot transcripts.</td></tr>
     <tr><td>On-phone storage + WhatsApp wa.me</td><td>Ledger stored on the phone (no login); reminders open WhatsApp with an itemised bill.</td><td>Free</td><td>Backup export to JSON; reminders stay optional.</td></tr>
   </table>
-  <div class="foot"></div><div class="num">10 / 16</div>
+  <div class="foot"></div><div class="num">12 / 19</div>
 </section>
 
 <!-- 11 -->
@@ -226,7 +271,7 @@
   <p class="kicker">Dependencies</p>
   <h1>What happens if a service gets costly or stops working</h1>
   <table class="tight">
-    <tr><th style="width:22%">If this…</th><th style="width:40%">…gets costly or stops</th><th>BolKhata keeps working because</th></tr>
+    <tr><th style="width:22%">If this…</th><th style="width:40%">…gets costly or stops</th><th>Munshi keeps working because</th></tr>
     <tr><td>Gemini</td><td>Price rises, quota runs out, outage, or the key is removed</td><td>Every request automatically falls back to the rule parser, so the owner notices nothing. We can also switch to another LLM, since the JSON contract is model-neutral, or run a small open model ourselves.</td></tr>
     <tr><td>Chrome speech recognition</td><td>Google changes or limits the free Web Speech API</td><td>Typed input and tap chips work today. Next step: on-device speech models (e.g. Android's offline recogniser or a small Whisper / IndicConformer model) for Tamil and Hindi.</td></tr>
     <tr><td>Text-to-speech voices</td><td>Phone has no Tamil / Hindi voice</td><td>English read-back plus large on-screen card in the owner's language.</td></tr>
@@ -234,7 +279,7 @@
     <tr><td>Our own server</td><td>Hosting cost or downtime</td><td>The ledger lives on the phone, so recording still works. The server only proxies the optional LLM.</td></tr>
   </table>
   <div class="callout" style="font-size:17px;margin-top:12px">Unit cost: about 30 LLM calls per shop per day ≈ ₹10–45 per shop per month (estimate), or ₹0 on rules only. At 10,000 shops that is ₹1–4.5 lakh/month if every command used the LLM; calling it only when the rule parser is unsure cuts this sharply.</div>
-  <div class="foot"></div><div class="num">11 / 16</div>
+  <div class="foot"></div><div class="num">13 / 19</div>
 </section>
 
 <!-- 12 -->
@@ -246,13 +291,13 @@
     <div class="card"><h3>Second group: customers</h3><p>Regular credit households get clear itemised bills. The year-one goal reaches several lakh households.</p></div>
   </div>
   <table>
-    <tr><th style="width:18%"></th><th style="width:41%">Today</th><th>With BolKhata</th></tr>
+    <tr><th style="width:18%"></th><th style="width:41%">Today</th><th>With Munshi</th></tr>
     <tr><td>Recording</td><td>Written in a notebook after the customer leaves, or forgotten.</td><td>Spoken while packing, read back, confirmed in two seconds.</td></tr>
     <tr><td>Balances</td><td>Totals added up by hand.</td><td>Always current.</td></tr>
     <tr><td>Disputes</td><td>Month-end argument about what was bought.</td><td>Settled by the record, using the itemised WhatsApp bill.</td></tr>
-    <tr><td>Collection</td><td>An awkward face-to-face reminder.</td><td>A single spoken command.</td></tr>
+    <tr><td>Collection</td><td>An awkward face-to-face reminder, or none.</td><td>Munshi's brief says who, why and how gently; one tap sends a polite bill.</td></tr>
   </table>
-  <div class="foot"></div><div class="num">12 / 16</div>
+  <div class="foot"></div><div class="num">14 / 19</div>
 </section>
 
 <!-- 13 -->
@@ -262,20 +307,20 @@
   <div class="grid3">
     <div class="card tint"><h3>Phase 1: Pilot (weeks 1–8)</h3><ul>
       <li>50 shops in two Tamil Nadu towns, recruited in person by walking the market streets.</li>
-      <li>Week 1: check BolKhata entries against the owner's notebook.</li>
+      <li>Week 1: check Munshi entries against the owner's notebook.</li>
       <li>Use real transcripts to grow the alias list and rule parser.</li>
       <li>Week 8: review all five success targets.</li></ul></div>
     <div class="card"><h3>Phase 2: Year one</h3><ul>
       <li>Goal: 10,000 shops in Tamil Nadu.</li>
       <li>Reach shops through FMCG distributor salesmen and kirana trader associations, who already visit every week.</li>
-      <li>Owner-to-owner referral: every WhatsApp bill carries a "made with BolKhata" line that other shop owners see.</li>
+      <li>Owner-to-owner referral: every WhatsApp bill carries a "made with Munshi" line that other shop owners see.</li>
       <li>Short Tamil demo videos on YouTube and WhatsApp.</li></ul></div>
     <div class="card"><h3>Phase 3: Expansion</h3><ul>
       <li>Hindi-speaking states; the prototype already supports hi-IN and Hindi replies and bills.</li>
       <li>Free core book. Paid extras later (cloud backup, multi-phone shops, UPI collect links).</li>
       <li>Partner with distributors who want cleaner credit data from their retailers.</li></ul></div>
   </div>
-  <div class="foot"></div><div class="num">13 / 16</div>
+  <div class="foot"></div><div class="num">15 / 19</div>
 </section>
 
 <!-- 14 -->
@@ -284,14 +329,35 @@
   <h1>How we will know it worked: 8-week pilot, 50 shops</h1>
   <table>
     <tr><th>Measure</th><th style="width:24%">Target</th></tr>
-    <tr><td>Credit sales recorded through BolKhata (checked against the owner's notebook in week 1)</td><td>At least 80%</td></tr>
+    <tr><td>Credit sales recorded through Munshi (checked against the owner's notebook in week 1)</td><td>At least 80%</td></tr>
     <tr><td>Entries correct without manual editing</td><td>At least 95%</td></tr>
     <tr><td>Month-end disputes (as reported by owners)</td><td>Halved</td></tr>
-    <tr><td>Credit unpaid for more than 30 days</td><td>Reduced by 20%</td></tr>
+    <tr><td>Credit unpaid for more than 30 days (Collections Copilot; ₹ collected within 7 days of a reminder tracked alongside)</td><td>Reduced by 20%</td></tr>
     <tr><td>Shops still using it daily in week 8</td><td>At least 60%</td></tr>
   </table>
   <p style="margin-top:22px;color:#5f6b76"><i>Accuracy is the gate: if entries stay below 95% correct in real shops, owners will go back to the notebook.</i></p>
-  <div class="foot"></div><div class="num">14 / 16</div>
+  <div class="foot"></div><div class="num">16 / 19</div>
+</section>
+
+<!-- roadmap -->
+<section class="slide">
+  <p class="kicker">AI roadmap</p>
+  <h1>Next: more of the munshi's job, same rule</h1>
+  <div class="callout" style="margin:0 0 18px">The rule: the AI understands the shopkeeper's language; code does the money. Every number comes from the confirmed ledger.</div>
+  <div class="grid3">
+    <div class="card tint"><h3>Built</h3><ul>
+      <li>Mixed-language voice parsing (Gemini + rules fallback), audio fallback for hard speech.</li>
+      <li><b>Collections Copilot</b>: who to chase, why, which tone.</li>
+      <li>Voice-note bills in the customer's language.</li></ul></div>
+    <div class="card"><h3>Next</h3><ul>
+      <li><b>Ask your shop anything</b>: "how much did Ravi buy this month?", "what sold most?", "who stopped coming?". The LLM picks the question; code computes the answer.</li>
+      <li><b>Customer tab + UPI</b>: each bill links to the customer's live tab with a UPI pay link. Fewer disputes, faster payment.</li></ul></div>
+    <div class="card"><h3>Later</h3><ul>
+      <li><b>GST bills</b> from the itemised entries the shop already speaks.</li>
+      <li><b>Stock hints</b> from item-level sales: "Aavin milk is selling faster than usual."</li>
+      <li>On-device Tamil and Hindi speech models.</li></ul></div>
+  </div>
+  <div class="foot"></div><div class="num">17 / 19</div>
 </section>
 
 <!-- 15 -->
@@ -305,25 +371,25 @@
     <div class="card warn"><h3>Risk 2: reminders feel too direct</h3>
       <p>Some owners may feel WhatsApp reminders are too direct for their customers.</p>
       <p><b>Mitigation:</b> reminders stay optional. The owner decides when, and whether, to send one, and the message is polite and in the customer's language.</p>
-      <p>Next step beyond the prototype: WhatsApp voice-note bills.</p></div>
+      <p>Munshi's brief picks a gentle tone for good payers and snoozes anyone reminded in the last 3 days; voice-note bills are built.</p></div>
     <div class="card warn"><h3>Risk 3: dependence on free Google speech</h3>
       <p><b>Mitigation:</b> the typed and tap fallback works today; on-device Indic speech models are the planned replacement.</p></div>
     <div class="card warn"><h3>Risk 4: data on one phone</h3>
       <p><b>Mitigation:</b> one-tap JSON backup today; optional cloud sync after the pilot.</p></div>
   </div>
-  <div class="foot"></div><div class="num">15 / 16</div>
+  <div class="foot"></div><div class="num">18 / 19</div>
 </section>
 
 <!-- 16 -->
 <section class="slide">
   <p class="kicker">Summary</p>
-  <h1>BolKhata in one page</h1>
+  <h1>Munshi in one page</h1>
   <div class="rowlabel"><div class="l">Problem</div><div class="r">Credit entries are skipped in the rush, so month-end books do not match and money is lost or argued over.</div></div>
   <div class="rowlabel"><div class="l">Users</div><div class="r">Kirana owners (about 1.3 crore stores) who speak mixed Tamil, Hindi and English, and the regular households who receive their bills on WhatsApp.</div></div>
-  <div class="rowlabel"><div class="l">Depends on</div><div class="r">Free Chrome speech recognition and read-back; optional Gemini that only parses, with a built-in rule parser fallback; price maths in code; on-phone storage; WhatsApp links.</div></div>
+  <div class="rowlabel"><div class="l">Different</div><div class="r">The voice accountant at the counter: read back and saved only on "sari", itemised, Tamil-first mixed speech, offline, and a Collections Copilot that says who to collect from. The AI parses; code does the money.</div></div>
   <div class="rowlabel"><div class="l">Launch</div><div class="r">50-shop, 8-week pilot with five targets, then 10,000 shops in year one through distributors and trader associations, starting in Tamil Nadu.</div></div>
   <div class="callout">Try it: https://bolkhata-u3w6.onrender.com · Code: https://github.com/shankartce/scaler-wisprflow</div>
-  <div class="foot"></div><div class="num">16 / 16</div>
+  <div class="foot"></div><div class="num">19 / 19</div>
 </section>
 
 </body>

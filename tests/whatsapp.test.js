@@ -57,3 +57,18 @@ test('buildBillSpeech lists at most the last 5 entries, in English for an Englis
   assert.doesNotMatch(s, /Item1\b|Item2\b|Item3\b/);
   assert.match(s, /Item7/);
 });
+
+test('a bill with no tone ends as before; the brief\'s tone changes only the closing line, in the customer\'s language', async () => {
+  const { closingLine } = await import('../public/js/whatsapp.js');
+  const store = createStore({ backend: mem() });
+  const ta = store.customer('c4');
+  const hi = store.customer('c5');
+  assert.match(buildBill(store, ta), /மொத்த பாக்கி: ₹2,450\*\n\nவசதிப்படும்போது செலுத்துங்கள். நன்றி!$/);
+  assert.equal(buildBill(store, ta, { tone: 'gentle', days: 20 }), buildBill(store, ta));
+  assert.match(buildBill(store, ta, { tone: 'firm', days: 20 }), /இந்த பாக்கி 20 நாட்களாக நிலுவையில் உள்ளது. தயவுசெய்து 3 நாட்களுக்குள் செலுத்துங்கள். நன்றி.$/);
+  assert.match(buildBill(store, hi, { tone: 'normal', days: 11 }), /कृपया इस हफ़्ते बाकी चुका दें. धन्यवाद!$/);
+  assert.match(buildBill(store, hi, { tone: 'normal' }), /\*कुल बाकी: ₹2,100\*/, 'the amount is the store balance');
+  assert.equal(closingLine('en', 'firm', 31, 'x'), 'This balance has been pending for 31 days. Please pay it within 3 days. Thank you.');
+  assert.equal(closingLine('en', 'gentle', 31, 'x'), 'x');
+  assert.match(buildBillSpeech(store, hi, { tone: 'normal', days: 11 }), /कृपया इस हफ़्ते बाकी चुका दें. धन्यवाद.$/);
+});

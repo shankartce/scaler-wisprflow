@@ -1,4 +1,4 @@
-// BolKhata dialogue engine.
+// Munshi dialogue engine.
 // Takes one transcript at a time, keeps a small state machine, and returns a reply:
 //   { status: 'saved' | 'pending' | 'info' | 'error', text, en, lang, ...extras }
 // Nothing is written to the ledger until the owner confirms. All price maths is here,
@@ -10,6 +10,7 @@ import { extractDigits, UNIT_WORDS, rupees } from './numbers.js';
 import { say, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
+import { copilotBrief } from './core/collections.js';
 
 import { LARGE_AMOUNT, MIN_CONFIDENCE } from './core/policy.js';
 
@@ -290,6 +291,17 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       { link: waLink(c.phone, bill), bill, customerId: c.id }));
   }
 
+  /** Collections Copilot: who to chase today, highest priority first (the brief card shows the same rows). */
+  function answerChase() {
+    const brief = copilotBrief(store, now());
+    const list = brief.map((r) => ({ id: r.id, name: r.name, balance: r.balance }));
+    if (!brief.length) return reply('info', 'chaseNone', {}, { list, brief });
+    const DAYS = { en: 'days', ta: 'நாள்', hi: 'दिन' };
+    const spoken = (lng) => brief.map((r) => `${r.name} ${rupees(r.balance)}, ${r.days} ${DAYS[lng]}`).join('; ');
+    return reply('info', 'chaseList', { count: brief.length, list: { en: spoken('en'), ta: spoken('ta'), hi: spoken('hi') } },
+      { list, brief });
+  }
+
   function remindAll() {
     const due = store.customersByDue().filter((c) => c.balance > 0);
     const links = due.map((c) => ({ name: name(c), balance: c.balance, link: waLink(c.phone, buildBill(store, c)) }));
@@ -327,6 +339,9 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         const c = store.customer(last.customerId);
         return reply('pending', 'undoAsk', { name: c ? name(c) : '', amount: last.amount, kind: last.type }, { entry: last });
       }
+      case 'chase':
+        failures = 0;
+        return answerChase();
       case 'reminder':
         failures = 0;
         if (parsed.all) return remindAll();

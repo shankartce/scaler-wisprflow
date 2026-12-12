@@ -1,4 +1,4 @@
-// Renders BolKhata's install icons and iOS splash screens from public/icon.svg (dev only; needs a local Chrome).
+// Renders Munshi's install icons and iOS splash screens from public/icon.svg (dev only; needs a local Chrome).
 // Run after changing the icon, then commit the PNGs:  node scripts/make-icons.mjs
 // - icons/icon-192.png, icon-512.png       the icon as drawn (rounded corners, transparent outside)
 // - icons/maskable-512.png                 full-bleed green, the mark shrunk into Android's 80% safe circle
@@ -31,7 +31,7 @@ const jobs = [
   ['icons/apple-touch-icon-180.png', 180, 180, 1, page(fullBleed(0.84).replace('<svg ', '<svg width="180" height="180" '))],
   ...SPLASH.map(([w, h, dpr]) => [`icons/splash-${w * dpr}x${h * dpr}.png`, w, h, dpr, page(
     `${svg.replace('<svg ', `<svg width="${Math.round(w * 0.3)}" height="${Math.round(w * 0.3)}" `)}
-     <div style="margin-top:20px;font-size:30px;font-weight:800;color:${GREEN};letter-spacing:-.01em">BolKhata</div>
+     <div style="margin-top:20px;font-size:30px;font-weight:800;color:${GREEN};letter-spacing:-.01em">Munshi</div>
      <div style="margin-top:6px;font-size:16px;color:#5c6670">Speak the udhaar. Hear it back.</div>`, PAPER)]),
 ];
 

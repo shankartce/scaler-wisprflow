@@ -4,9 +4,10 @@
 
 import { esc, fmtTime, LANG_NAME } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
-import { buildBill, buildBillSpeech, waLink } from '../../whatsapp.js';
+import { buildBill, buildBillSpeech, waLink, closingLine } from '../../whatsapp.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
+import { TONE_LABEL } from '../views/home.js';
 import { ART, emptyNote } from '../illustrations.js';
 
 /** Red only when the customer owes money: 'credit' (owes), 'settled' (nothing due) or 'advance' (paid ahead). */
@@ -35,7 +36,7 @@ export function customersView({ store, due, now = Date.now() }) {
       <a class="row click" href="#" data-open="${esc(c.id)}" data-id="${esc(c.id)}"><div><div class="t">${esc(store.displayName(c))}</div>
       <div class="s">${esc(c.phone || 'no phone')} · ${esc(paidText(store, c.id, now))}</div></div>
       <div class="amt ${balanceClass(c.balance)}">${rupees(c.balance)}</div></a>`).join('')}</div>
-    ${list.length ? '' : emptyNote(ART.noCustomers, 'No customers yet. Add one below, or say an entry with a new name and BolKhata asks to add them.', ' id="no-customers"')}
+    ${list.length ? '' : emptyNote(ART.noCustomers, 'No customers yet. Add one below, or say an entry with a new name and Munshi asks to add them.', ' id="no-customers"')}
     ${emptyNote(ART.noMatch, 'No customer matches', ' id="no-match" hidden')}
     <h2>Add customer</h2>
     <form id="addcust" class="list" style="padding:14px">
@@ -102,12 +103,12 @@ export function detailView({ store, customer: c }) {
 
 /**
  * @param {ParentNode} root
- * @param {{ store: any, customer: any, back: () => void, track: (type: string) => void, rerender: () => void }} deps
+ * @param {{ store: any, customer: any, back: () => void, track: (type: string, extra?: object) => void, rerender: () => void }} deps
  */
 export function bindDetail(root, { store, customer: c, back, track, rerender }) {
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   $('#back').addEventListener('click', () => back());
-  $('[data-track]')?.addEventListener('click', (e) => track(e.currentTarget.dataset.track));
+  $('[data-track]')?.addEventListener('click', (e) => track(e.currentTarget.dataset.track, { customerId: c.id }));
   $('#editcust').addEventListener('submit', (e) => {
     e.preventDefault();
     store.updateCustomer(c.id, { phone: $('#ec-phone').value.replace(/\D/g, ''), lang: $('#ec-lang').value });
@@ -119,6 +120,7 @@ export function bindDetail(root, { store, customer: c, back, track, rerender }) 
 // One customer at a time; nothing is sent without the owner's tap (wa.me text, optional voice note via Web Share).
 
 /**
+ * Queue items may carry a `tone` and `days` (from Munshi's brief); the bill's closing line follows the tone.
  * @param {{ store: any, reminders: { list: any[], i: number, voice: Record<string, File> }, voiceOk: boolean }} vm
  */
 export function remindersView({ store, reminders, voiceOk }) {
@@ -136,14 +138,15 @@ export function remindersView({ store, reminders, voiceOk }) {
     <div class="detail-head">
       <div class="s">Reminder ${i + 1} of ${list.length}</div>
       <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
-      <div class="big">${rupees(item.balance)}</div><div class="s">balance due · bill in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
+      <div class="big">${rupees(item.balance)}</div><div class="s">balance due · bill in ${esc(LANG_NAME[c.lang] || c.lang)}${item.tone ? ` · tone: ${TONE_LABEL[item.tone]}` : ''}</div>
       <div class="actions">
         ${item.hasPhone
-          ? `<a class="btn wa" id="rq-text" href="${esc(waLink(c.phone, buildBill(store, c)))}" target="_blank" rel="noopener">Send bill</a>
+          ? `<a class="btn wa" id="rq-text" href="${esc(waLink(c.phone, buildBill(store, c, { tone: item.tone, days: item.days })))}" target="_blank" rel="noopener">Send bill</a>
              ${voiceOk ? `<button class="btn secondary" id="rq-voice">${voiceReady ? 'Share voice note' : '+ Voice note'}</button>` : ''}`
           : '<button class="btn secondary" id="rq-add">Add number</button>'}
         <button class="btn secondary" id="rq-next">Next →</button>
       </div>
+      ${item.tone && item.tone !== 'gentle' ? `<p class="note" id="rq-tone">The bill ends: “${esc(closingLine(c.lang, item.tone, item.days, ''))}”</p>` : ''}
       <p class="note" id="rq-msg"></p>
     </div>`;
 }
@@ -151,7 +154,7 @@ export function remindersView({ store, reminders, voiceOk }) {
 /**
  * @param {ParentNode} root
  * @param {{ store: any, reminders: { list: any[], i: number, voice: Record<string, File> }, back: () => void,
- *   next: () => void, addNumber: (customer: any) => void, track: (type: string) => void,
+ *   next: () => void, addNumber: (customer: any) => void, track: (type: string, extra?: object) => void,
  *   tts: (req: { text: string, lang: string }) => Promise<Blob>, share: (data: { files: File[] }) => Promise<void>,
  *   rerender: () => void }} deps
  */
@@ -162,7 +165,8 @@ export function bindReminders(root, { store, reminders, back, next, addNumber, t
   if (!item) return;
   const c = item.customer;
   $('#rq-next').addEventListener('click', () => next());
-  $('#rq-text')?.addEventListener('click', () => track('reminder_text'));
+  const sent = { customerId: c.id, tone: item.tone };
+  $('#rq-text')?.addEventListener('click', () => track('reminder_text', sent));
   $('#rq-add')?.addEventListener('click', () => addNumber(c));
   $('#rq-voice')?.addEventListener('click', async () => {
     const msg = $('#rq-msg');
@@ -170,7 +174,7 @@ export function bindReminders(root, { store, reminders, back, next, addNumber, t
     if (!reminders.voice[c.id]) {
       msg.textContent = 'Preparing the voice note…';
       try {
-        const wav = await tts({ text: buildBillSpeech(store, c), lang: c.lang });
+        const wav = await tts({ text: buildBillSpeech(store, c, { tone: item.tone, days: item.days }), lang: c.lang });
         reminders.voice[c.id] = new File([wav], `bill-${c.name.replace(/\W+/g, '-')}.wav`, { type: 'audio/wav' });
         rerender();
         $('#rq-msg').textContent = 'Ready. Tap "Share voice note" and pick the customer in WhatsApp.';
@@ -181,7 +185,7 @@ export function bindReminders(root, { store, reminders, back, next, addNumber, t
     }
     try {
       await share({ files: [reminders.voice[c.id]] });
-      track('reminder_voice');
+      track('reminder_voice', sent);
       msg.textContent = 'Shared.';
     } catch { msg.textContent = 'Not shared.'; }
   });

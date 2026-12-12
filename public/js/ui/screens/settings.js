@@ -26,7 +26,7 @@ export function shopCard({ store, pendingSync, contactsSupported }) {
   }
   return `<h2>Shop sign-in</h2>
     <form id="s-login" class="list" style="padding:14px" autocomplete="off">
-      <p class="note">Pilot shops: sign in with the shop code and PIN from your BolKhata field staff.</p>
+      <p class="note">Pilot shops: sign in with the shop code and PIN from your Munshi field staff.</p>
       <div class="field"><label for="s-code">Shop code</label><input id="s-code" autocapitalize="none" required></div>
       <div class="field"><label for="s-pin">PIN</label><input id="s-pin" type="password" inputmode="numeric" maxlength="4" required></div>
       <p class="note" id="s-login-msg"></p>
@@ -34,16 +34,16 @@ export function shopCard({ store, pendingSync, contactsSupported }) {
     </form>`;
 }
 
-/** "Install BolKhata" (Chrome offers it), the iPhone steps, or nothing (installed, or no way to install). */
+/** "Install Munshi" (Chrome offers it), the iPhone steps, or nothing (installed, or no way to install). */
 export function installCard(install) {
   if (install === 'prompt') {
     return `<h2>App</h2><div class="list" style="padding:14px">
-      <p class="note">Put BolKhata on the home screen: it opens like an app and works with no signal.</p>
-      <div class="actions"><button class="btn" id="s-install">Install BolKhata</button></div></div>`;
+      <p class="note">Put Munshi on the home screen: it opens like an app and works with no signal.</p>
+      <div class="actions"><button class="btn" id="s-install">Install Munshi</button></div></div>`;
   }
   if (install === 'ios') {
     return `<h2>App</h2><div class="list" style="padding:14px">
-      <p class="note">To put BolKhata on the home screen: tap Share, then Add to Home Screen.</p></div>`;
+      <p class="note">To put Munshi on the home screen: tap Share, then Add to Home Screen.</p></div>`;
   }
   return '';
 }
@@ -61,7 +61,7 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     <div class="list" style="padding:14px">
       <div class="field"><label for="s-lang">Speech recognition</label>
         <select id="s-lang">${['en-IN', 'ta-IN', 'hi-IN'].map((l) => `<option value="${l}" ${st.recogLang === l ? 'selected' : ''}>${langLabel(l)} (${l})</option>`).join('')}</select></div>
-      <p class="note">en-IN handles mixed Tanglish/Hinglish best. ta-IN and hi-IN return native script, which BolKhata transliterates before parsing.</p>
+      <p class="note">en-IN handles mixed Tanglish/Hinglish best. ta-IN and hi-IN return native script, which Munshi transliterates before parsing.</p>
     </div>
     <h2>Voice</h2>
     <div class="list">
@@ -80,7 +80,7 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     ${shopCard({ store, pendingSync, contactsSupported })}
     <h2>Data</h2>
     <div class="list" style="padding:14px">
-      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the BolKhata server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
+      <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the Munshi server when online.' : 'Demo: all data stays on this phone (localStorage).'}</p>
       <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
     </div>`;
 }
@@ -122,7 +122,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
     const blob = new Blob([store.exportJSON()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `bolkhata-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `munshi-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
   });
   $('#s-reset')?.addEventListener('click', () => {

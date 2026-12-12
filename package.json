@@ -1,7 +1,7 @@
 {
   "name": "bolkhata",
   "version": "1.0.0",
-  "description": "BolKhata - a voice-first udhaar (credit) book for kirana shop owners",
+  "description": "Munshi - a voice-first udhaar (credit) book for kirana shop owners",
   "type": "module",
   "main": "server.js",
   "scripts": {

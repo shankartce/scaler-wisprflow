@@ -386,3 +386,42 @@ test('an item priced ₹0 (or with no price) asks for its price instead of billi
   await engine.handle('sari');
   assert.equal(store.balance(c.id), 120);
 });
+
+// ------------------------------------------------------------------ Collections Copilot
+
+test('8. "who should I chase today" gives Munshi\'s brief in English, Tamil and Hindi; balances unchanged', async () => {
+  const { engine, store, bal } = setup();
+  const total = () => store.customersByDue().reduce((a, c) => a + c.balance, 0);
+  const before = total();
+  const en = await engine.handle('Munshi, who should I chase today?');
+  assert.equal(en.status, 'info');
+  assert.equal(en.text, 'Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days.');
+  assert.deepEqual(en.list.map((c) => c.id), ['c4', 'c5', 'c1']);
+  assert.deepEqual(en.brief.map((r) => r.tone), ['normal', 'gentle', 'gentle']);
+  const ta = await engine.handle('yaar kitta baaki kekkanum');
+  assert.equal(ta.lang, 'ta');
+  assert.equal(ta.text, 'இன்று 3 பேரிடம் கேளுங்கள்: Selvi akka ₹2,450, 20 நாள்; Fatima didi ₹2,100, 11 நாள்; Lakshmi akka ₹1,718, 12 நாள்.');
+  const hi = await engine.handle('aaj kisse paise maangne hain');
+  assert.equal(hi.lang, 'hi');
+  assert.equal(hi.text, 'आज 3 लोगों से माँगिए: Selvi akka ₹2,450, 20 दिन; Fatima didi ₹2,100, 11 दिन; Lakshmi akka ₹1,718, 12 दिन.');
+  assert.equal(total(), before);
+  assert.equal(bal('c4'), 2450);
+});
+
+test('chase with nobody overdue says so; "who to remind" with no name is the brief, a name is still a reminder', async () => {
+  const { engine, store } = setup();
+  assert.match((await engine.handle('who to remind today')).en, /^Chase 3 today/);
+  assert.equal((await engine.handle('send reminder to Lakshmi akka')).en, 'WhatsApp bill ready for Lakshmi akka, ₹1,718 due.');
+  for (const c of ['c1', 'c2', 'c3', 'c4', 'c5']) store.addEntry({ customerId: c, type: 'payment', amount: 1 });
+  const r = await engine.handle('who should I chase today');
+  assert.equal(r.en, 'No one to chase today.');
+  assert.deepEqual(r.list, []);
+});
+
+test('"Munshi, ..." before a command is ignored: the same read-back and balance', async () => {
+  const { engine, bal } = setup();
+  const r = await engine.handle('Munshi, Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar');
+  assert.equal(r.en, 'Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?');
+  await engine.handle('sari');
+  assert.equal(bal('c1'), 1865);
+});

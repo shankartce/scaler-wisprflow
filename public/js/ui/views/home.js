@@ -6,7 +6,8 @@ import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { replyCard } from './reply.js';
 import { ART, emptyNote } from '../illustrations.js';
 import { ICONS } from '../icons.js';
-import { recentCustomers, todayTotals, chaseList } from '../../core/insights.js';
+import { recentCustomers, todayTotals } from '../../core/insights.js';
+import { copilotBrief, reasonText, reminderEffect } from '../../core/collections.js';
 
 /** A pilot shop with this many real entries no longer needs the examples open. */
 export const EXAMPLES_FOLD_AT = 10;
@@ -24,6 +25,7 @@ export const TRY = [
   'Selvam two kilo atta udhaar',
   'Cancel last entry',
   'Send reminder to Lakshmi akka',
+  'Who should I chase today?',
 ];
 
 /** First-run setup for a pilot shop ('' once setup is done, and always in the demo). */
@@ -38,7 +40,7 @@ export function setupCard({ store, contactsSupported }) {
       <button class="btn ${ni ? 'secondary' : ''}" id="setup-items">${contactsSupported ? '2' : '1'}. Add starter item list${ni ? ` (${ni})` : ''}</button>
     </div>
     <p class="note">Old dues: say "<b>Lakshmi akka old balance 1700</b>" and then when it is from ("12 November" or "3 maasam munnaadi").
-      Prices: the first time an item is used, BolKhata asks its price once.</p>
+      Prices: the first time an item is used, Munshi asks its price once.</p>
     <p class="note" id="setup-msg"></p>
     <div class="actions"><button class="btn secondary" id="setup-done">Done with setup</button></div>
   </section>`;
@@ -57,13 +59,21 @@ export function entryRow(store, e) {
     <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></a>`;
 }
 
-/** "Chase today": the biggest dues that have gone unpaid longest ('' when nobody is overdue). */
+export const TONE_LABEL = { gentle: 'Gentle', normal: 'This week', firm: 'Firm' };
+
+/**
+ * "Munshi's brief" (Collections Copilot): who to collect from today, why, and in what tone, with one button
+ * that opens the reminder queue for them. '' when nobody is due a reminder. Nothing is sent from here.
+ */
 export function chaseCard(store, now = Date.now()) {
-  const list = chaseList(store, now);
+  const list = copilotBrief(store, now);
   if (!list.length) return '';
-  return `<section class="chase" aria-label="Customers to chase today"><h2>Chase today</h2>
+  const effect = reminderEffect(store, now);
+  return `<section class="chase brief" aria-label="Munshi's brief: who to collect from today"><h2>Munshi's brief</h2>
     ${list.map((c) => `<a class="row click" href="#" data-open="${esc(c.id)}"><div><div class="t">${esc(c.name)}</div>
-      <div class="days">not paid for ${c.days} days</div></div><div class="amt credit">${rupees(c.balance)}</div></a>`).join('')}
+      <div class="days">${esc(reasonText(c))}</div></div><div class="end"><span class="tone ${esc(c.tone)}">${TONE_LABEL[c.tone]}</span><div class="amt credit">${rupees(c.balance)}</div></div></a>`).join('')}
+    <div class="brief-foot"><button class="btn wa" id="brief-remind" type="button">Remind ${list.length === 1 ? 'them' : `these ${list.length}`}</button>
+    ${effect.recovered > 0 ? `<p class="note" id="brief-effect">After your reminders: ${rupees(effect.recovered)} collected from ${effect.customers} customer${effect.customers === 1 ? '' : 's'} (30 days).</p>` : ''}</div>
   </section>`;
 }
 

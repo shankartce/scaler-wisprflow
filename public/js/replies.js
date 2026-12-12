@@ -190,6 +190,16 @@ const T = {
     ta: '{count} பேருக்கு WhatsApp பில் தயார்.',
     hi: '{count} ग्राहकों के WhatsApp बिल तैयार.',
   },
+  chaseList: {
+    en: 'Chase {count} today: {list}.',
+    ta: 'இன்று {count} பேரிடம் கேளுங்கள்: {list}.',
+    hi: 'आज {count} लोगों से माँगिए: {list}.',
+  },
+  chaseNone: {
+    en: 'No one to chase today.',
+    ta: 'இன்று யாரிடமும் கேட்க வேண்டியதில்லை.',
+    hi: 'आज किसी से माँगने की ज़रूरत नहीं.',
+  },
   noDue: {
     en: '{name} has nothing due.',
     ta: '{name} பாக்கி எதுவும் இல்லை.',
@@ -222,9 +232,15 @@ export function say(key, lang, vars = {}) {
     return out;
   };
   const kindVars = (lng) => (vars.kind && KIND[vars.kind] ? { kind: KIND[vars.kind][lng] } : {});
+  // A var may be given per language ({ en, ta, hi }), e.g. a spoken list with "days" / "நாள்" / "दिन".
+  const perLang = (lng) => {
+    const out = {};
+    for (const [k, v] of Object.entries(vars)) if (v && typeof v === 'object' && 'en' in v) out[k] = v[lng] ?? v.en;
+    return out;
+  };
   return {
-    text: fill(t[l], { ...fmt(vars), ...kindVars(l) }),
-    en: fill(t.en, { ...fmt(vars), ...kindVars('en') }),
+    text: fill(t[l], { ...fmt(vars), ...kindVars(l), ...perLang(l) }),
+    en: fill(t.en, { ...fmt(vars), ...kindVars('en'), ...perLang('en') }),
     lang: l,
   };
 }

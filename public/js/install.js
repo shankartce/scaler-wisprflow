@@ -1,5 +1,5 @@
-// Install controller: one place that knows how this browser installs BolKhata.
-// Android Chrome fires `beforeinstallprompt`; we keep it and show our own "Install BolKhata" button instead of
+// Install controller: one place that knows how this browser installs Munshi.
+// Android Chrome fires `beforeinstallprompt`; we keep it and show our own "Install Munshi" button instead of
 // the browser's mini-infobar. iPhones have no prompt, so they get the Share → Add to Home Screen steps.
 // Every browser object arrives through `win`, so this runs under node --test with a fake window.
 

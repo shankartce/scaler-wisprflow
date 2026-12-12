@@ -137,19 +137,31 @@ test('home shows credit, collected and total due for today', () => {
   assert.match(html, /id="total-due">₹8,605</);
 });
 
-test('chase card lists Selvi akka then Ravi anna on the seed and links to each', () => {
+test("Munshi's brief ranks Selvi akka, Fatima didi, Lakshmi akka on the seed, with reason, tone and a Remind button", () => {
   const html = homeView(homeVm(demo()));
-  assert.match(html, /<section class="chase"/);
-  const opens = [...html.matchAll(/<section class="chase"[\s\S]*?<\/section>/g)][0][0];
-  const order = [...opens.matchAll(/data-open="(c\d)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['c4', 'c3']);
-  assert.match(opens, /Selvi akka<\/div>\s*<div class="days">not paid for 20 days<\/div><\/div><div class="amt credit">₹2,450</);
+  const card = [...html.matchAll(/<section class="chase brief"[\s\S]*?<\/section>/g)][0][0];
+  assert.match(card, /<h2>Munshi's brief<\/h2>/);
+  const order = [...card.matchAll(/data-open="(c\d)"/g)].map((m) => m[1]);
+  assert.deepEqual(order, ['c4', 'c5', 'c1']);
+  assert.match(card, /Selvi akka<\/div>\s*<div class="days">20 days · never paid<\/div><\/div><div class="end"><span class="tone normal">This week<\/span><div class="amt credit">₹2,450</);
+  assert.match(card, /Fatima didi[\s\S]*?<span class="tone gentle">Gentle<\/span>/);
+  assert.match(card, /<button class="btn wa" id="brief-remind" type="button">Remind these 3<\/button>/);
+  assert.doesNotMatch(card, /brief-effect/, 'no "collected after reminders" line before any reminder');
 });
 
-test('chase card is left out when nobody is overdue', () => {
+test("Munshi's brief is left out when nobody is due a reminder", () => {
   const store = demo();
-  for (const c of ['c3', 'c4']) store.addEntry({ customerId: c, type: 'payment', amount: 1 });
-  assert.doesNotMatch(homeView(homeVm(store)), /class="chase"/);
+  for (const c of ['c1', 'c2', 'c3', 'c4', 'c5']) store.addEntry({ customerId: c, type: 'payment', amount: 1 });
+  assert.doesNotMatch(homeView(homeVm(store)), /class="chase/);
+});
+
+test("Munshi's brief shows what was collected after reminders, and snoozes whoever was just reminded", () => {
+  const store = demo();
+  store.addEvent({ type: 'reminder_text', customerId: 'c4', tone: 'normal' });
+  store.addEntry({ customerId: 'c4', type: 'payment', amount: 1000 });
+  const card = [...homeView(homeVm(store)).matchAll(/<section class="chase brief"[\s\S]*?<\/section>/g)][0][0];
+  assert.match(card, /After your reminders: ₹1,000 collected from 1 customer \(30 days\)\./);
+  assert.doesNotMatch(card, /data-open="c4"/);
 });
 
 // ------------------------------------------------------------------ keyboard reach (deferred minor)
@@ -159,7 +171,7 @@ test('tappable rows on Home are links a keyboard can reach', () => {
   const e = store.addEntry({ customerId: 'c1', type: 'credit', amount: 147 });
   assert.match(entryRow(store, e), /^<a class="row click" href="#" data-open="c1">[\s\S]*<\/a>$/);
   const html = homeView(homeVm(store));
-  assert.match(html, /<section class="chase"[^>]*><h2>Chase today<\/h2>\s*<a class="row click" href="#" data-open="c4">/);
+  assert.match(html, /<section class="chase brief"[^>]*><h2>Munshi's brief<\/h2>\s*<a class="row click" href="#" data-open="c4">/);
   assert.doesNotMatch(html, /<div class="row click"/);
 });
 

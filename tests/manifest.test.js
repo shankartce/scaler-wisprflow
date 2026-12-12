@@ -25,6 +25,6 @@ test('manifest: every icon and screenshot file exists, and pages link the iOS ic
     const touch = /<link rel="apple-touch-icon" href="([^"]+)">/.exec(html);
     assert.ok(touch && existsSync(pub(touch[1])), `${page} apple-touch-icon`);
     for (const m of html.matchAll(/<link rel="apple-touch-startup-image" [^>]*href="([^"]+)"/g)) assert.ok(existsSync(pub(m[1])), m[1]);
-    assert.match(html, /<meta name="apple-mobile-web-app-title" content="BolKhata">/);
+    assert.match(html, /<meta name="apple-mobile-web-app-title" content="Munshi">/);
   }
 });

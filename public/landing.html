@@ -8,14 +8,14 @@
     if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) location.replace('/app');
   </script>
   <meta name="theme-color" content="#0f2a22">
-  <meta name="description" content="BolKhata: a credit book for kirana shops that you talk to, in Tamil, Hindi or English. It reads every entry back and saves it only when you say sari.">
-  <title>BolKhata – Speak the udhaar. Hear it back.</title>
+  <meta name="description" content="Munshi: the voice accountant for kirana shops. Talk to it in Tamil, Hindi or English; it reads every entry back and saves it only when you say sari.">
+  <title>Munshi – the voice accountant for kirana shops</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="BolKhata">
+  <meta name="apple-mobile-web-app-title" content="Munshi">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="/icons/splash-750x1334.png">
   <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icons/splash-1170x2532.png">
@@ -26,8 +26,8 @@
 </head>
 <body class="landing">
   <header class="masthead">
-    <a class="wordmark" href="/" aria-label="BolKhata home">
-      <svg viewBox="9 5 46 54" width="26" height="30" aria-hidden="true"><rect x="13" y="9" width="38" height="46" rx="4" fill="#f7f5ef"/><path d="M13 20h38M13 28h38M13 36h38M13 44h38" stroke="#22306b" stroke-opacity=".16" stroke-width="1.2"/><path d="M20 9v46" stroke="#c0392b" stroke-width="1.6"/><path d="M25 17h17M25 24.5h17M26 17h4c8.5 0 8.5 15 0 15h-5l14 15" fill="none" stroke="#22306b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="24" y="50" width="20" height="3" rx="1.5" fill="#d9a441"/></svg><span>BolKhata</span>
+    <a class="wordmark" href="/" aria-label="Munshi home">
+      <svg viewBox="8 4 50 54" width="26" height="30" aria-hidden="true"><rect x="10" y="9" width="36" height="46" rx="4" fill="#f7f5ef"/><path d="M10 20h36M10 28h36M10 36h36M10 44h36" stroke="#22306b" stroke-opacity=".16" stroke-width="1.2"/><path d="M17 9v46" stroke="#c0392b" stroke-width="1.6"/><path d="M22 17h15M22 24.5h15M23 17h4c8.5 0 8.5 15 0 15h-5l13 14" fill="none" stroke="#22306b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 6c-10 3-16 13-17 26l-1.5 9 4.5-8c9-5 13-15 14-27z" fill="#d9a441"/><path d="M55 7.5 39.5 37" stroke="#8a6a1f" stroke-width="1.2" stroke-linecap="round"/><path d="M37.5 41l-1.8 7 4.2-5.6z" fill="#22306b"/></svg><span>Munshi</span>
     </a>
     <div class="langs" role="group" aria-label="Language" data-i18n-aria="langGroup">
       <button type="button" data-lang="en" aria-pressed="true">English</button>
@@ -75,10 +75,10 @@
 </svg></div>
       <div class="hero-copy">
         <h1 id="hero-title" data-i18n="heroTitle">Speak the udhaar. Hear it back.</h1>
-        <p class="lead" data-i18n="heroLead">BolKhata is a credit book for kirana shops that you talk to, in Tamil, Hindi or English. It reads every entry back and saves it only when you say sari.</p>
+        <p class="lead" data-i18n="heroLead">Munshi is the accountant at your counter that you talk to, in Tamil, Hindi or English. It reads every entry back, saves it only when you say sari, and tells you who to collect from.</p>
         <div class="cta">
           <a class="btn primary" href="/app" data-i18n="ctaDemo">Try the demo</a>
-          <button class="btn ghost" type="button" id="install" hidden data-i18n="ctaInstall">Install BolKhata</button>
+          <button class="btn ghost" type="button" id="install" hidden data-i18n="ctaInstall">Install Munshi</button>
         </div>
         <p class="install-ios" id="install-ios" hidden data-i18n="installIos">On iPhone: tap Share, then Add to Home Screen.</p>
         <p class="note" data-i18n="heroNote">The demo needs no sign-up. It runs on your phone with sample customers.</p>
@@ -117,7 +117,7 @@
       <div class="how-grid">
         <ol class="steps">
           <li><h3 data-i18n="step1T">Speak</h3><p data-i18n="step1">Press the earpiece button or the mic and say the entry the way you always would.</p></li>
-          <li><h3 data-i18n="step2T">Hear it back</h3><p data-i18n="step2">BolKhata reads the entry and the new total aloud.</p></li>
+          <li><h3 data-i18n="step2T">Hear it back</h3><p data-i18n="step2">Munshi reads the entry and the new total aloud.</p></li>
           <li><h3 data-i18n="step3T">Say sari</h3><p data-i18n="step3">Only then is it written in the book. Say no to fix it.</p></li>
         </ol>
         <div class="talk">
@@ -129,13 +129,31 @@
       </div>
     </section>
 
+    <section class="collect" aria-labelledby="collect-title">
+      <h2 id="collect-title" data-i18n="collectTitle">Munshi also tells you who to collect from</h2>
+      <div class="how-grid">
+        <div>
+          <p class="lead" data-i18n="collectLead">Asking for money is the hard part. Say “who should I chase today?” and Munshi answers from your own book.</p>
+          <ul class="facts">
+            <li data-i18n="collect1">It puts the dues that have waited longest first, and leaves out anyone who paid in the last week or was reminded in the last three days.</li>
+            <li data-i18n="collect2">It knows who usually pays on time, so a good customer gets a gentle word and a long-overdue one a firm one.</li>
+            <li data-i18n="collect3">It prepares the WhatsApp bill in the customer's language. You tap to send; nothing goes out on its own.</li>
+          </ul>
+        </div>
+        <div class="talk">
+          <p class="bubble owner" data-i18n="collectOwner">Munshi, who should I chase today?</p>
+          <p class="bubble app" data-i18n="collectApp">Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="safety" aria-labelledby="safety-title">
       <h2 id="safety-title" data-i18n="safetyTitle">Built so the book never changes behind your back</h2>
       <div class="slips">
         <article class="slip"><h3 data-i18n="safe1T">Nothing is saved until you say sari</h3><p data-i18n="safe1">Every entry is read back first. Silence or a no means nothing is written.</p></article>
         <article class="slip"><h3 data-i18n="safe2T">Big entries are asked twice</h3><p data-i18n="safe2">Anything above ₹3,000 needs a second sari.</p></article>
         <article class="slip"><h3 data-i18n="safe3T">Works with no signal</h3><p data-i18n="safe3">Entries are saved on the phone first and sync when the network comes back.</p></article>
-        <article class="slip"><h3 data-i18n="safe4T">Reminders go only when you tap</h3><p data-i18n="safe4">BolKhata prepares the WhatsApp bill. You decide whether to send it; nothing goes out on its own.</p></article>
+        <article class="slip"><h3 data-i18n="safe4T">Reminders go only when you tap</h3><p data-i18n="safe4">Munshi prepares the WhatsApp bill. You decide whether to send it; nothing goes out on its own.</p></article>
       </div>
     </section>
 
@@ -165,7 +183,7 @@
     <section class="join" id="join" aria-labelledby="join-title">
       <div class="join-copy">
         <h2 id="join-title" data-i18n="joinTitle">Join the pilot</h2>
-        <p class="lead" data-i18n="joinLead">Run a kirana shop in Tamil Nadu, or know one that should try BolKhata? Leave a number and our field team will call.</p>
+        <p class="lead" data-i18n="joinLead">Run a kirana shop in Tamil Nadu, or know one that should try Munshi? Leave a number and our field team will call.</p>
       </div>
       <form class="signup" id="signup" novalidate>
         <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
@@ -190,7 +208,7 @@
   </main>
 
   <footer class="foot">
-    <p data-i18n="footerText">BolKhata · a voice-first udhaar book for kirana shops</p>
+    <p data-i18n="footerText">Munshi · the voice accountant for kirana shops</p>
     <p><a href="/app" data-i18n="footerDemo">Open the demo</a> · <a href="/admin" data-i18n="footerStaff">Field staff sign-in</a></p>
   </footer>
 </body>
