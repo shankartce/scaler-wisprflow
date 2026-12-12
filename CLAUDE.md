@@ -18,7 +18,13 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 ## Commands
 - Run: `node server.js` (Node 18+) → http://localhost:3000, or `docker compose up --build`
 - Test all: `npm test` (`node --test tests/*.test.js`). Type check: `npm run typecheck` (`tsc --noEmit` over the
-  JSDoc-typed modules listed in `tsconfig.json`; add every new module there). CI (`.github/workflows/ci.yml`) runs both.
+  JSDoc-typed modules listed in `tsconfig.json`; add every new module there). CI (`.github/workflows/ci.yml`) runs both,
+  plus `npm run eval -- --check`.
+- Parser eval: `npm run eval` (`node eval/run.mjs`; `--failures` lists misses, `--write-baseline` after an intended
+  improvement, `--llm http://localhost:3000` also scores Gemini). Golden rows are `eval/golden/<slice>.jsonl`
+  (`{utterance, lang, mode?, expected:{intent, customer: seed id | "ambiguous" | "new:<name>", items:[[itemId, qty in the
+  item's unit]], amount}}`); only fields in `expected` are scored. Never tune the parser on `holdout.jsonl`: it is the
+  honest number. Add a row for every phrasing fixed (Settings → Not understood → Copy gives drafts).
 - Browser smoke (dev only, needs local Chrome; `CHROME_PATH` to override): `npm run smoke -- [dir] [port] [out.json]
   [shot.png] [--width 412 --height 915]` drives the README script and every screen in headless Chrome. Run it on two
   checkouts and diff the JSON to prove a UI change kept every reply and balance. It also drives the landing page
@@ -71,6 +77,11 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
       Reminder events keep `customerId`/`tone` on the phone only (the events table has no such columns).
     - `core/search.js`: `searchCustomers` by name, phone digits or a misheard spelling (the voice matcher);
       never builds a RegExp from what was typed.
+    - `core/learn.js` (`learnAliases`): a word fixed with a tap-to-fix chip becomes an alias of the confirmed customer or
+      item on commit (max 10, never one matching another record, never before a yes). Customer aliases are phone-only
+      (`toRow` drops them; merges keep them); item aliases sync.
+    - `app/queue-voice.js` (`queueIntent`): next / back / send in the reminder queue, handled by the runner's
+      `intercept` hook in `app.js` (only when no dialogue is open). "send" lights up the button; it never opens WhatsApp.
     - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an
       injected `fetch`. Voice-pipeline calls resolve to null on any failure. `catalogueFor(state)` is what the LLM sees.
     - `app/parse.js` (`createHybridParser`) and `app/record-command.js` (`createCommandRunner`: the serial queue,
@@ -83,7 +94,9 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   - `engine.js`: the dialogue state machine (`createEngine({ store, parse })` → `engine.handle(text)`
     returns `{ status: 'saved'|'pending'|'info'|'error', text, en, lang, mode, ... }`). **All money
     maths lives here.**
-  - `parser.js` (rule parser), `numbers.js` (spoken numbers and units in 3 languages), `match.js`
+  - `parser.js` (rule parser; native-script tokens go through `canonicalNative`, a sound-key matcher onto the
+    parser's own vocabulary, Latin input never does; short yes/no replies allow particles, polite endings and repeats,
+    plus a one-slip fuzzy yes only while `ctx.expectYesNo`), `numbers.js` (spoken numbers and units in 3 languages), `match.js`
     (phonetic and Levenshtein fuzzy matching, with thresholds `CUSTOMER_THRESHOLD`/`ITEM_THRESHOLD`),
     `translit.js` (Tamil/Devanagari → Latin), `replies.js` (reply strings in en/ta/hi),
     `whatsapp.js` (bill text plus a wa.me link), `speech.js` (Web Speech API push-to-talk and TTS).
@@ -96,6 +109,7 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     Phone-only settings (`DEVICE_SETTINGS`: language, voice, mic, clip mode) are saved locally and never synced.
   - `sync.js`: outbox (sequence-numbered; refused rows set aside), `mergeRecord` (LWW; entries keep the earliest void),
     `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
+  - `missed.js`: the phone-only "Not understood" log (last 50 say-agains, `bolkhata.missed`), Settings shows and copies it.
   - `serial.js`: one-at-a-time command queue (every voice/typed command goes through it).
   - `session.js` (shop session + refresh), `earpiece.js` (Media Session trigger), `dictation.js` (Wispr Flow
     auto-submit; the app puts text in the box only through `setText`, or its poller submits it as dictation), `clip.js` (audio clip for the Gemini fallback), `dates.js` (spoken dates, IST), `onboarding.js`
@@ -124,6 +138,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   falls back to the rules silently.
 - Entries above `LARGE_AMOUNT` (₹3000) need a second confirmation. Confidence below `MIN_CONFIDENCE`
   (0.7) gets "say again".
+- In a yes/no step (confirm, large, undo, new customer, price change) an unclear reply re-asks (`yesOrNo`); only an
+  explicit no / cancel cancels. A price change by voice is saved only on a yes, like an entry.
 - The mic is never always-listening: it is push-to-talk plus one optional 6 s reply window.
 - Any user-facing reply needs en, ta and hi variants in `replies.js`.
 

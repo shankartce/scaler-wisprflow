@@ -201,11 +201,11 @@
       <p><b>Price list:</b> item, aliases, unit, price, all editable. <b>Settings:</b> en-IN / ta-IN / hi-IN, voice options, backup export.</p></div>
     <div class="card"><h3>Runs anywhere, no keys</h3>
       <p><b>docker compose up</b> → http://localhost:3000. Zero npm dependencies.</p>
-      <p>All 8 commands work <b>without any API key</b> using the built-in rule parser. A Gemini key upgrades parsing, with automatic fallback.</p>
+      <p>All 10 commands (including "open Lakshmi akka", "rice price 65") work <b>without any API key</b> using the built-in rule parser. A Gemini key upgrades parsing, with automatic fallback.</p>
       <p><b>Pilot mode:</b> shop code + PIN sign-in, outbox sync, earpiece and Wispr Flow voice modes, staff admin page.</p>
       <p>Demo data: 5 customers (two Lakshmis), 15 items with Tamil / Hindi / English aliases.</p></div>
     <div class="card"><h3>Verified</h3>
-      <p>300+ automated tests check every voice flow and its final balance (₹1,865, ₹740, misheard names, the ₹3,000 double check, undo, the Collections Copilot). A browser smoke run proves a change kept every reply.</p></div>
+      <p>340+ automated tests check every voice flow and its final balance (₹1,865, ₹740, misheard names, the ₹3,000 double check, undo, the Collections Copilot). A 215-command parser eval runs in CI, and a browser smoke run proves a change kept every reply.</p></div>
     <div class="card"><h3>Typed fallback for judging</h3>
       <p>Every command can also be typed or tapped from "Try saying" chips, so the full flow can be tested on a laptop without a mic. Hold the space bar to talk on desktop Chrome.</p></div>
   </div>
@@ -241,13 +241,16 @@
       <li>Fuzzy-matches names and item aliases ("Lechumi" becomes Lakshmi) and ignores honorifics, but uses them to break ties.</li>
       <li>Two matches: "Lakshmi akka or Lakshmi Murugan?"</li>
       <li>Unknown customer: "New customer Selvam. Add?", then takes the phone number by voice.</li>
-      <li>If the top speech guess makes no sense, the recogniser's other guesses are tried.</li></ul></div>
+      <li>If the top speech guess makes no sense, the recogniser's other guesses are tried, and in a yes/no step a "yes" among them wins.</li>
+      <li><b>Native script read the way it is spoken:</b> Chrome's Tamil and Hindi recognisers write "எஸ்", "कितना", "பாக்கெட்"; a sound-key matcher maps them to yes / kitna / packet, never touching a customer's name.</li></ul></div>
     <div class="card"><h3>Protecting the owner's balances</h3><ul>
       <li>Unknown item: "Price for kadalai paruppu?", and the spoken price is saved to the price list.</li>
       <li>Empty transcript or confidence below 0.7: "Sorry, say again?" On the second failure the transcript is shown as editable text with tap-to-fix suggestions.</li>
       <li>Any single entry above ₹3,000 needs a second confirmation: "₹3,320. That is large. Confirm?"</li>
-      <li>Quantity without a unit uses the item's default unit.</li></ul></div>
+      <li>An unclear reply to "Correct?" asks again; it never cancels and never saves.</li>
+      <li><b>Learns the shop's words:</b> a misheard name fixed with a tap ("lukku" → Lakshmi akka) is remembered once the entry is confirmed.</li></ul></div>
   </div>
+  <p class="note" style="margin-top:10px"><b>Measured, offline, no AI key:</b> the rule parser gets 99% of 215 golden commands exactly right (intent, customer, items, amount) across English, Tamil and Hindi in Latin and native script, and <b>95.7% on a held-out set</b> written before tuning. Native-script commands went from 38.5% to 100%. CI fails if any slice drops (<code>npm run eval</code>).</p>
   <div class="foot"></div><div class="num">11 / 19</div>
 </section>
 
