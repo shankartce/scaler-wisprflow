@@ -1,4 +1,4 @@
-# Runs the unit tests and the JSDoc type check on every push and pull request.
+# Runs the unit tests, the JSDoc type check and the parser eval (no key, no network) on every push and pull request.
 name: ci
 on:
   push:
@@ -16,3 +16,4 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+      - run: npm run eval -- --check

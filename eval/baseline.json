@@ -1,0 +1,10 @@
+{
+  "total": 80.1,
+  "slices": {
+    "demo": 100,
+    "mixed": 85,
+    "native": 38.5,
+    "offscript": 77.8,
+    "yesno": 95.6
+  }
+}
