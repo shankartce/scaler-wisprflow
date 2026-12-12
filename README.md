@@ -2,9 +2,6 @@
 
 > Speak the udhaar. Hear it read back. Confirm without touching the phone. Then let Munshi tell you who to collect from.
 
-*Munshi was called BolKhata until 2026-12-10; it was renamed because another product uses that name. Storage keys,
-sign-in emails and the Render URL keep the old name on purpose (see CLAUDE.md → Naming).*
-
 Kirana owners lose money because credit entries get skipped during the rush: hands are busy
 weighing rice, eyes are on the customer. Munshi lets the owner **say** the entry in mixed
 Tamil / Hindi / English ("Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"), hears it
