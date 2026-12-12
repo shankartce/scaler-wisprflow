@@ -37,7 +37,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
   let failures = 0;
   let lang = 'en';
 
-  function freshState() { return { mode: 'idle', draft: null, options: null, undoId: null, tries: 0 }; }
+  function freshState() { return { mode: 'idle', draft: null, options: null, undoId: null, tries: 0, heard: null }; }
   function reset() { s = freshState(); }
 
   const name = (c) => store.displayName(c);
@@ -81,8 +81,35 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     return out.slice(0, 8);
   }
 
+  /**
+   * The one known customer whose name opens a command that was otherwise missed, or null.
+   * The words must cover the whole display name ("Lakshmi akka") or an alias; a bare first name counts
+   * only when no other customer shares it, so "Lakshmi blah" never guesses between two Lakshmis.
+   */
+  function customerAtStart(text) {
+    const toks = normalize(text);
+    if (toks.length < 2) return null;
+    const close = (names) => names.some((n) => {
+      const nt = tokens(n);
+      return nt.length && nt.length < toks.length && similarity(toks.slice(0, nt.length).join(' '), nt.join(' ')) >= 0.8;
+    });
+    const customers = store.state.customers;
+    const full = customers.filter((c) => close([name(c), ...(c.honorific ? [] : [c.name]), ...(c.aliases || [])]));
+    if (full.length) return full.length === 1 ? full[0] : null;
+    const bare = customers.filter((c) => close([c.name]));
+    if (bare.length !== 1) return null;
+    const first = (c) => tokens(c.name)[0] || '';
+    const sharing = customers.filter((c) => similarity(first(c), toks[0]) >= 0.8);
+    return sharing.length === 1 ? bare[0] : null;
+  }
+
   function fail(text) {
     failures++;
+    const heard = failures === 1 && s.mode === 'idle' && customerAtStart(text || '');
+    if (heard) {
+      s.mode = 'heardCustomer'; s.heard = heard;
+      return reply('pending', 'heardName', { name: name(heard) }, { missed: true });
+    }
     if (failures >= 2) {
       return reply('error', 'sorryEdit', {}, { editable: text || '', chips: suggestions(text || '') });
     }
@@ -526,6 +553,27 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         if (ts == null) { ts = now(); prefix = say('dateDefaulted', lang); }
         s.draft.ts = ts;
         return proceed(prefix);
+      }
+      case 'heardCustomer': {
+        // Only the name was caught: the follow-up says what was taken or paid.
+        const c = s.heard;
+        const p = ['payment', 'credit', 'correction'].includes(quick.intent) ? quick : await parseFn(text);
+        reset();
+        if (p.customer && ['credit', 'payment', 'opening', 'query', 'reminder', 'open', 'undo', 'chase', 'price'].includes(p.intent)) {
+          return startCommand(p, text); // a full new command wins
+        }
+        const ok = (p.confidence ?? 1) >= MIN_CONFIDENCE;
+        if (ok && p.intent === 'payment' && p.amount != null) {
+          s.draft = { kind: 'payment', customer: c, amount: p.amount, method: p.method || 'cash', track: track(p, text) };
+        } else if (ok && (p.intent === 'credit' || p.intent === 'correction') && !p.remove && ((p.items || []).length || p.amount != null)) {
+          const lines = (p.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
+          s.draft = { kind: 'credit', customer: c, lines, amount: p.amount ?? null, track: track(p, text) };
+        } else {
+          return fail(text);
+        }
+        failures = 0;
+        markCorrected();
+        return proceed();
       }
       case 'askCustomer': {
         const phrase = quick.customer || text;

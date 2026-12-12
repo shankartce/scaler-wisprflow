@@ -43,3 +43,7 @@
 {"utterance":"Selvi akka paid fifteen hundred","lang":"en","expected":{"intent":"payment","customer":"c4","amount":1500}}
 {"utterance":"Ravi paid one thousand two hundred","lang":"en","expected":{"intent":"payment","customer":"c3","amount":1200}}
 {"utterance":"Fatima didi two salt packets","lang":"en","expected":{"intent":"credit","customer":"c5","items":[["i12",2]]}}
+{"utterance":"two kilo ponni rice","lang":"en","expected":{"intent":"correction","items":[["i1",2]]}}
+{"utterance":"paid 500","lang":"en","expected":{"intent":"payment","amount":500}}
+{"utterance":"500 கொடுத்தாங்க","lang":"ta","expected":{"intent":"payment","amount":500}}
+{"utterance":"300 दिए","lang":"hi","expected":{"intent":"payment","amount":300}}
