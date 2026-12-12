@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Munshi: Round 2 jury guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="k">Scaler × Wispr Flow finale · Evaluation round 2 · top 15 · by the jury</div>
+  <h1>Munshi</h1>
+  <div class="sub">The voice accountant at the kirana counter</div>
+  <div class="bar"></div>
+  <p><b>What this guide is:</b> how to pitch Munshi to a jury of investors and operators. It covers the problem and market,
+  the competition and why we win, the technology in plain words, the risks and how we handle them, and ready-to-say pitch
+  scripts and answers.</p>
+  <div class="box">
+    <p><b>Round 2 scoring (100 points, 25% each)</b></p>
+    <p>Problem and market opportunity · Competitive edge and adoption potential · Technical depth and relevance · Risks and challenges</p>
+  </div>
+  <div class="box">
+    <p><b>One line:</b> Kirana owners lose money because credit entries get skipped in the rush. Munshi lets them say the entry
+    in mixed Tamil, Hindi and English, reads it back with the total, saves it on a spoken "sari", and tells them who to collect
+    from.</p>
+  </div>
+  <div class="foot">Facts come from the repository and the pitch deck. Market maths that goes beyond the deck is marked
+  <b>Assumption</b> and shows its working, so you can defend or adjust every number.</div>
+</section>
+
+<!-- ============================================================ START -->
+<section class="page">
+  <div class="kicker">Start here</div>
+  <h1>How Round 2 is different</h1>
+  <p>Round 1 was mentors testing the build. Round 2 is a <b>jury deciding whether this could become a real business</b>.
+  The four criteria carry equal weight, so a great demo cannot make up for a weak answer on market or risks.</p>
+
+  <h2>The score map</h2>
+  <table class="score">
+    <tr><th>Criterion</th><th>Weight</th><th>The question behind it</th><th>Your one-line answer</th><th>Section</th></tr>
+    <tr><td>Problem &amp; market</td><td class="num">25%</td><td>Who is it for, how big is it?</td><td>1.3 crore kirana stores give udhaar from a notebook; the entry gets skipped exactly when the shop is busiest.</td><td>1</td></tr>
+    <tr><td>Competitive edge &amp; adoption</td><td class="num">25%</td><td>Why you, why voice, what's the moat, how do you spread?</td><td>Typing-first khata apps lose at a busy counter. We're voice-first, Tamil-first, itemised, offline, and we reach shops through the distributor salesmen who already visit them weekly.</td><td>2</td></tr>
+    <tr><td>Technical depth &amp; relevance</td><td class="num">25%</td><td>Does the product actually solve the problem?</td><td>Working app: 99.1% of 215 mixed-language commands parsed exactly right with no AI; nothing saves without a spoken yes; the AI never touches money.</td><td>3</td></tr>
+    <tr><td>Risks &amp; challenges</td><td class="num">25%</td><td>What could go wrong, and how would you handle it?</td><td>The biggest risk is trust in accuracy. We designed for it: read-back, confirmation, double check over ₹3,000, undo, and measuring correction rates in the pilot.</td><td>4</td></tr>
+  </table>
+
+  <h2>Who is on the jury, and what they tend to weigh</h2>
+  <div class="grid2">
+    <div class="card"><h3>Investors</h3><p>Nexus Ventures, PeakXV, Together Fund (two of them AI investors).</p>
+      <p>Likely to probe: market size and how you reach it cheaply, the moat ("why can't a big khata app copy this?"), unit
+      economics, and why AI makes this possible now.</p></div>
+    <div class="card amber"><h3>Operators and product leaders</h3><p>Cars24, The Product Folks, Microsoft, Scaler.</p>
+      <p>Likely to probe: whether real shopkeepers will change their habit, the onboarding experience, retention, distribution,
+      and whether the technology holds up in a noisy shop.</p></div>
+  </div>
+
+  <h2>Your 60-second opener</h2>
+  <div class="say"><p>"Every kirana in India runs on udhaar, credit for regular customers. And every kirana loses money the same
+  way: in the evening rush, hands busy weighing rice, the owner doesn't write the entry. At month-end the notebook and the
+  customer disagree, and the owner either argues or writes it off.</p>
+  <p>Khata apps exist, but they're typing apps, and typing is exactly what doesn't happen at a busy counter. So we built
+  Munshi, a voice accountant. The owner says 'Lakshmi akka, two kilo rice, one Aavin milk, udhaar' in whatever mix of Tamil,
+  Hindi and English they speak. Munshi reads it back with the price and the new balance, and saves only when they say 'sari'.
+  Every morning it tells them who to collect from, and drafts a polite WhatsApp bill.</p>
+  <p>It's built and working: 99% of 215 test commands understood with no AI, offline, for zero cost per command. We're
+  starting with 50 shops in Tamil Nadu. Let me show you."</p></div>
+
+  <div class="warn"><p><b>Never overclaim.</b> The app is built and pilot-ready (shop sign-in, cloud sync, admin page). The
+  50-shop pilot is the <b>plan</b>; do not say shops are already using it unless that is true on the day. Market numbers
+  beyond the deck are estimates: say "we estimate" and show the working.</p></div>
+</section>
+
+<!-- ============================================================ 1 PROBLEM & MARKET -->
+<section class="page">
+  <div class="sec"><span class="tag">Problem &amp; market · 25%</span></div>
+  <h1>1. The problem and the market</h1>
+  <h2>The user</h2>
+  <div class="grid2">
+    <div class="card"><h3>Primary: the kirana owner</h3><p>Runs a small family grocery shop in a town or city neighbourhood, aged 30–60. Gives monthly
+    credit to the same 20–60 regular households. Uses WhatsApp daily but types slowly. Speaks Tamil, Hindi or English, often
+    mixed in one sentence, with brand names and honorifics.</p></div>
+    <div class="card amber"><h3>Secondary: the credit customer</h3><p>Never installs anything. Receives a clear, itemised WhatsApp bill in their own language
+    instead of a month-end argument. Every bill is also a small advert to the next shopkeeper they buy from.</p></div>
+  </div>
+
+  <h2>The pain, step by step</h2>
+  <ol>
+    <li>A regular customer buys on credit while three others are waiting.</li>
+    <li>The owner's hands are busy weighing, packing and taking cash, so <b>the entry is never written</b>.</li>
+    <li>Most missed entries happen in the morning and evening rush, which is also when most sales happen.</li>
+    <li>At month-end the notebook doesn't match the customer's memory: <b>an argument, or money quietly written off</b>.</li>
+    <li>The loss is invisible until collection time, when it's too late.</li>
+  </ol>
+  <div class="work"><b>Illustration of the cost to one shop (Assumption, to show the shape of the problem)</b>
+    <div class="row"><span>One forgotten credit entry of ₹150 a day</span><span>₹150</span></div>
+    <div class="row"><span>× 30 days</span><span>₹4,500 a month</span></div>
+    <div class="row"><span>Plus collection: dues left 30+ days, awkward face-to-face reminders, or none</span><span>harder to measure</span></div>
+    <div class="row"><span>Measure the real number in the pilot: week 1 compares Munshi entries against the owner's notebook</span><span>pilot metric</span></div>
+  </div>
+
+  <h2>How big is it?</h2>
+  <table>
+    <tr><th>Layer</th><th>Number</th><th>Source / working</th></tr>
+    <tr><td><b>All kirana stores in India</b> (the ceiling)</td><td class="num">~1.3 crore</td><td>Pitch deck figure; most are family-run and give monthly udhaar</td></tr>
+    <tr><td><b>Start market: Tamil Nadu</b></td><td class="num">several lakh</td><td>Deck. Tamil-first parser and replies already built</td></tr>
+    <tr><td><b>Next: Hindi-speaking states</b></td><td class="num">largest share</td><td>The app already parses Hindi, replies in Hindi and writes Hindi bills</td></tr>
+    <tr><td><b>Year-one goal</b></td><td class="num">10,000 shops</td><td>Deck. Through FMCG distributor salesmen and trader associations</td></tr>
+    <tr><td><b>Households reached in year one</b></td><td class="num">2–6 lakh</td><td>10,000 shops × 20–60 credit households each (deck range)</td></tr>
+    <tr><td><b>Pilot</b></td><td class="num">50 shops, 8 weeks</td><td>Two Tamil Nadu towns, recruited in person</td></tr>
+  </table>
+
+  <div class="say"><p>"There are about 1.3 crore kiranas, and nearly all of them run udhaar on paper. We start in Tamil Nadu,
+  because mixed Tamil-English speech is hard and nobody serves it well, with 50 shops, then 10,000 in year one, then the Hindi
+  belt, which our parser already handles. Each shop brings 20 to 60 households who receive our bills."</p></div>
+</section>
+
+<section class="page">
+  <div class="sec"><span class="tag">Problem &amp; market · 25%</span></div>
+  <h2 style="margin-top:0">How Munshi makes money</h2>
+  <table>
+    <tr><th>Stream</th><th>What it is</th><th>When</th></tr>
+    <tr><td><b>Free core book</b></td><td>Voice entries, read-back, balances, reminders. Free so adoption isn't blocked by price.</td><td>Pilot onwards</td></tr>
+    <tr><td><b>Paid extras</b></td><td>Cloud backup, multiple phones per shop (owner + son + helper), UPI collect links on bills</td><td>After the pilot</td></tr>
+    <tr><td><b>Distributor partnerships</b></td><td>Distributors want cleaner credit data on their retailers; they are also our sales channel</td><td>Year one</td></tr>
+    <tr><td><b>Later</b></td><td>GST bills from the itemised entries the shop already speaks; stock hints from item-level sales</td><td>Roadmap</td></tr>
+  </table>
+
+  <h3>Revenue scenarios (Assumption: illustrative only, not a forecast)</h3>
+  <p>To show the order of magnitude, assume a paid tier of <b>₹99 a month</b> (for reference, bolkhata.in charges ₹199 a month for its paid plan):</p>
+  <table>
+    <tr><th>Shops on Munshi</th><th class="num">10% pay</th><th class="num">20% pay</th><th class="num">30% pay</th></tr>
+    <tr><td>10,000 (year-one goal)</td><td class="num">₹11.9 lakh / yr</td><td class="num">₹23.8 lakh / yr</td><td class="num">₹35.6 lakh / yr</td></tr>
+    <tr><td>1 lakh</td><td class="num">₹1.19 crore / yr</td><td class="num">₹2.38 crore / yr</td><td class="num">₹3.56 crore / yr</td></tr>
+    <tr><td>10 lakh</td><td class="num">₹11.9 crore / yr</td><td class="num">₹23.8 crore / yr</td><td class="num">₹35.6 crore / yr</td></tr>
+  </table>
+  <p class="small">Working: shops × share paying × ₹99 × 12. Example: 10,000 × 20% × ₹99 × 12 = ₹23,76,000. Change the price or
+  share and redo it live if a juror asks. Distributor and UPI revenue are not included.</p>
+
+  <h3>What it costs to serve a shop</h3>
+  <table>
+    <tr><th>Item</th><th>Cost per shop per month</th><th>Note</th></tr>
+    <tr><td>Speech recognition and read-back</td><td>₹0</td><td>Free, inside Chrome on the phone</td></tr>
+    <tr><td>Language understanding, rules only</td><td>₹0</td><td>Runs on the phone</td></tr>
+    <tr><td>Optional AI (Gemini), worst case</td><td>about ₹10–45</td><td>Estimate: 30 commands a day at ₹0.01–0.05 each. Calling it only when the rules are unsure cuts this sharply</td></tr>
+    <tr><td>WhatsApp reminders</td><td>₹0</td><td>wa.me links; the owner taps send</td></tr>
+    <tr><td>Hosting today</td><td>₹0</td><td>Render free tier; the server only proxies the optional AI and sync</td></tr>
+  </table>
+  <div class="say"><p>"Our cost per shop is close to zero, because speech, read-back and understanding all run on the phone. The AI
+  is an optional upgrade at a few paise a command. That's what lets the core product be free and still be a business."</p></div>
+
+  <h2>Why now</h2>
+  <ul>
+    <li>Low-cost Android phones and WhatsApp are already in every shop; UPI made shopkeepers comfortable with digital money.</li>
+    <li>Chrome now ships free speech recognition for Indian English, Tamil and Hindi on those phones.</li>
+    <li>Language models made the long tail of mixed-language sentences cheap to understand, and we built rules so we don't depend on them.</li>
+    <li>Voice input (like Wispr Flow) is becoming normal behaviour, not a novelty.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 2 COMPETITION -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Competitive edge &amp; adoption · 25%</span></div>
+  <h1>2. Competition, why voice wins, and the moat</h1>
+  <h2>The landscape</h2>
+  <table>
+    <tr><th></th><th>Munshi</th><th>bolkhata.in (WhatsApp voice notes)</th><th>Typing-first khata apps</th><th>Paper notebook</th></tr>
+    <tr><td><b>How an entry goes in</b></td><td>Spoken at the counter: push-to-talk or one earpiece press</td><td>A voice note sent to a WhatsApp number</td><td>Typed into an app: open, pick customer, type amount</td><td>Written by hand, often later</td></tr>
+    <tr><td><b>Checked before saving</b></td><td>Read back aloud; saved only on "sari"; corrected by voice</td><td>Recorded when the note is sent</td><td>On screen, needs eyes and hands</td><td>No</td></tr>
+    <tr><td><b>What is recorded</b></td><td>Itemised, priced in code from the shop's own list</td><td>An amount ("Ramesh 5000 udhar")</td><td>Mostly an amount</td><td>Whatever was written</td></tr>
+    <tr><td><b>Languages</b></td><td>Tamil, Hindi, English, mixed in one sentence</td><td>Hindi, English, Bengali</td><td>App menus in many languages; entry by typing</td><td>Any</td></tr>
+    <tr><td><b>No signal</b></td><td>Saved on the phone, synced later</td><td>Needs WhatsApp and a network</td><td>Varies</td><td>Works</td></tr>
+    <tr><td><b>Collections</b></td><td>Munshi's brief: who, why, which tone; owner taps to send</td><td>Automatic reminders with a payment link</td><td>Reminder messages</td><td>Memory and courage</td></tr>
+    <tr><td><b>Price</b></td><td>Free in the pilot</td><td>₹199 / month (paid plan)</td><td>Mostly free</td><td>Free</td></tr>
+  </table>
+  <p class="small">bolkhata.in column as described on its own website (December 2026); we renamed from BolKhata to Munshi so the two are never confused. Typing-first khata apps include well-known free ledger apps such as Khatabook and OkCredit: <b>check their latest features on the morning of the finale</b> and don't claim anything about them you haven't seen yourself.</p>
+
+  <div class="say"><p>"Our real competitor is the notebook, and the reason the notebook still wins is that typing at a busy counter
+  doesn't happen. Khata apps digitised the notebook but kept the typing. Munshi removes the typing: you say it, hear it back,
+  say 'sari'. And unlike a voice-note service, it's itemised, confirmed before saving, works offline, and speaks Tamil."</p></div>
+
+  <h2>Why voice wins for this user</h2>
+  <div class="grid3">
+    <div class="card"><h3>Hands busy</h3><p>Credit is given while weighing, packing and handling cash.</p></div>
+    <div class="card"><h3>Eyes on the customer</h3><p>Munshi reads back aloud, so the owner never looks at the screen.</p></div>
+    <div class="card"><h3>Already spoken</h3><p>The customer says the items out loud; repeating them costs two seconds.</p></div>
+  </div>
+</section>
+
+<section class="page">
+  <div class="sec"><span class="tag amber">Competitive edge &amp; adoption · 25%</span></div>
+  <h2 style="margin-top:0">The moat: why this is hard to copy</h2>
+  <table>
+    <tr><th>Moat</th><th>What it is</th><th>Why it compounds</th></tr>
+    <tr><td><b>Mixed-language understanding as data</b></td><td>A rule parser for Tamil/Hindi/English mixed speech, native script, spoken numbers, both word orders, plus a 215-command golden test set with a held-out slice</td><td>Every phrasing that fails is logged on the phone ("Not understood") and copies out as a new test row. More shops → more real phrasings → better accuracy → more shops. A newcomer starts at zero.</td></tr>
+    <tr><td><b>Each shop teaches Munshi its words</b></td><td>A misheard name fixed once with a tap becomes an alias after a confirmed save ("lukku" → Lakshmi akka)</td><td>The longer a shop uses Munshi, the better it understands that shop. Switching means losing that, plus the ledger history.</td></tr>
+    <tr><td><b>Trust by design</b></td><td>Read-back, spoken confirmation, double check over ₹3,000, append-only history, nothing sent without a tap</td><td>Trust is the product for a shopkeeper. Competitors who bolt voice onto a typing app tend to save first and fix later.</td></tr>
+    <tr><td><b>Near-zero cost per command</b></td><td>Speech, read-back and understanding run on the phone; the AI is optional</td><td>We can offer a free core that an "LLM-for-everything" competitor would pay for on every sentence.</td></tr>
+    <tr><td><b>Distribution</b></td><td>FMCG distributor salesmen and trader associations who already visit shops weekly</td><td>A channel, once built, is slow for others to copy.</td></tr>
+    <tr><td><b>Collections Copilot</b></td><td>Who to collect from, why, and in what tone, from each customer's own payment habit</td><td>Moves Munshi from "record-keeping" to "getting paid": the part owners will pay for.</td></tr>
+  </table>
+  <div class="say"><p>"Anyone can call a speech API. Our moat is everything after it: a Tamil-first mixed-language parser with a
+  growing test set built from real shop phrasings, each shop's own learned words, and a trust design shopkeepers can rely on,
+  delivered at almost no cost per command."</p></div>
+
+  <h2>Adoption: how shops find us and keep using it</h2>
+  <div class="grid3">
+    <div class="card"><h3>Phase 1: Pilot (weeks 1–8)</h3><ul><li>50 shops in two Tamil Nadu towns, recruited in person</li><li>Week 1: compare Munshi entries with the owner's notebook</li><li>Use real transcripts to grow aliases and rules</li><li>Week 8: review the five targets</li></ul></div>
+    <div class="card"><h3>Phase 2: Year one</h3><ul><li>10,000 shops in Tamil Nadu</li><li>FMCG distributor salesmen and trader associations, who visit weekly</li><li>"Made with Munshi" line on every WhatsApp bill</li></ul></div>
+    <div class="card"><h3>Phase 3: Expansion</h3><ul><li>Hindi-speaking states (hi-IN replies and bills built)</li><li>Free core, paid extras</li><li>Distributor partnerships for cleaner credit data</li></ul></div>
+  </div>
+
+  <h3>Low friction to start</h3>
+  <ul>
+    <li>No Play Store: installs from the browser in one tap. Opens full screen, works offline.</li>
+    <li>Shop code + 4-digit PIN sign-in, created by field staff in the admin page.</li>
+    <li>Customers picked from phone contacts; a ~159-item starter list; old balances entered by voice ("Lakshmi akka old balance 1700"). Onboarding target: under 30 minutes per shop.</li>
+  </ul>
+
+  <h3>How we'll know it worked: the five pilot targets (measured from each entry's source and outcome)</h3>
+  <table>
+    <tr><th>Measure</th><th class="num">Target</th></tr>
+    <tr><td>Credit sales recorded through Munshi (checked against the notebook in week 1)</td><td class="num">≥ 80%</td></tr>
+    <tr><td>Entries correct without manual editing</td><td class="num">≥ 95%</td></tr>
+    <tr><td>Month-end disputes (reported by owners)</td><td class="num">halved</td></tr>
+    <tr><td>Credit unpaid for 30+ days (₹ collected within 7 days of a reminder tracked alongside)</td><td class="num">−20%</td></tr>
+    <tr><td>Shops still using it daily in week 8</td><td class="num">≥ 60%</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 3 TECH -->
+<section class="page">
+  <div class="sec"><span class="tag">Technical depth &amp; relevance · 25%</span></div>
+  <h1>3. Does the product deliver? The technology in plain words</h1>
+  <div class="plain"><p>For the jury, explain the technology as <b>how it solves the shopkeeper's problem</b>, not as a list of
+  tools. The one sentence to remember: <b>"The AI understands the shopkeeper's language; code does the money."</b></p></div>
+
+  <h2>From speech to a confirmed entry</h2>
+  <div class="flow">
+    <div class="st"><b>Hear</b>Push-to-talk; Chrome turns speech into text (en-IN, ta-IN, hi-IN)</div><div class="ar">›</div>
+    <div class="st"><b>Normalise</b>Tamil / Hindi script → Latin; spoken numbers in 3 languages</div><div class="ar">›</div>
+    <div class="st ai"><b>Understand</b>Our rule parser always; Gemini AI optionally; the more confident wins</div><div class="ar">›</div>
+    <div class="st"><b>Match</b>"Lechumi" → Lakshmi akka by sound and spelling distance</div><div class="ar">›</div>
+    <div class="st"><b>Price</b>From the shop's own list, in code. The AI never sees money</div><div class="ar">›</div>
+    <div class="st"><b>Confirm</b>Read back; saved only on "sari"; double check over ₹3,000</div>
+  </div>
+
+  <h2>Problem → what we built → proof</h2>
+  <table>
+    <tr><th>Shopkeeper's problem</th><th>What Munshi does</th><th>Proof</th></tr>
+    <tr><td>"I speak Tanglish / Hinglish"</td><td>Own parser for mixed Tamil, Hindi, English, including Tamil and Devanagari script</td><td>99.1% of 215 test commands exactly right with no AI; 95.7% on a held-out set never tuned on; native script 38.5% → 100%</td></tr>
+    <tr><td>"It will mishear names"</td><td>Matching by sound and spelling distance; asks "which Lakshmi?" when two are close</td><td>"Lechumi akka" → Lakshmi akka (score 1.06 vs 0.86)</td></tr>
+    <tr><td>"One wrong amount ruins trust"</td><td>Read-back with total; spoken yes; double check over ₹3,000; undo; AI never calculates money</td><td>342 automated tests check every voice flow's exact reply and final balance</td></tr>
+    <tr><td>"My shop has bad signal"</td><td>Saves on the phone first, syncs through an outbox; app opens offline</td><td>Offline field-test checklist; badge shows "n waiting" → "synced"</td></tr>
+    <tr><td>"I don't know who to chase"</td><td>Collections Copilot: balance × lateness, using each customer's own payment habit; picks a polite tone</td><td>Demo: "Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days."</td></tr>
+    <tr><td>"I can't afford another subscription"</td><td>Speech, read-back and parsing run free on the phone; AI optional</td><td>₹0 per command on rules; ~₹0.01–0.05 with AI (estimate)</td></tr>
+  </table>
+
+  <h2>What happens when something breaks</h2>
+  <table>
+    <tr><th>If this fails…</th><th>…Munshi keeps working because</th></tr>
+    <tr><td>Gemini (price rise, quota, outage, no key)</td><td>Every request falls back to the rule parser after at most 6 seconds; the owner notices nothing. The JSON contract is model-neutral, so we can switch models.</td></tr>
+    <tr><td>Chrome speech recognition</td><td>Typing and tap chips work today; on-device Tamil/Hindi speech models are the planned replacement.</td></tr>
+    <tr><td>No Tamil/Hindi voice on the phone</td><td>English read-back plus a large on-screen reply.</td></tr>
+    <tr><td>Our server</td><td>The ledger lives on the phone, so recording continues; sync catches up later.</td></tr>
+    <tr><td>WhatsApp</td><td>The bill is visible in the app and can be shown at the counter.</td></tr>
+  </table>
+
+  <div class="say"><p>"This isn't an AI wrapper. Switch off the AI and the internet and Munshi still records, prices and confirms
+  every entry. The AI is an upgrade for the hardest sentences, and it can never touch the money."</p></div>
+</section>
+
+<!-- ============================================================ 4 RISKS -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Risks &amp; challenges · 25%</span></div>
+  <h1>4. Risks and how we handle them</h1>
+  <div class="plain"><p>Juries reward teams who name their risks before being asked. For each risk: say <b>what it is</b>, <b>what
+  is already built</b> to reduce it, <b>what we'll do next</b>, and <b>how we'll measure it</b>.</p></div>
+
+  <table>
+    <tr><th>Risk</th><th>Impact</th><th>Already built</th><th>Next step</th><th>How we measure</th></tr>
+    <tr><td><b>1. Accuracy and trust</b>: a wrong amount on a bill hurts the shop's relationship with a regular customer more than a forgotten entry</td><td>High</td><td>Read-back + spoken yes; double check over ₹3,000; unclear replies re-ask; one-command undo; maths in code; itemised bills surface mistakes</td><td>Grow rules from real pilot transcripts via the "Not understood" log</td><td>≥ 95% entries correct without editing; corrected/undone outcome rates</td></tr>
+    <tr><td><b>2. Habit change</b>: owners may go back to the notebook</td><td>High</td><td>Two-second entry, hands-free confirm, earpiece mode, works offline, free</td><td>In-person onboarding; weekly check-ins by field staff</td><td>≥ 80% of credit sales recorded; ≥ 60% daily use in week 8</td></tr>
+    <tr><td><b>3. Noisy shops</b></td><td>Medium</td><td>Push-to-talk (never always-listening); earpiece mic; recogniser's alternative guesses; audio fallback to Gemini; tap-to-fix</td><td>Field tests with market noise; on-device speech models</td><td>"Say again" rate per shop</td></tr>
+    <tr><td><b>4. Dependence on Google's free speech API</b></td><td>Medium</td><td>Typed box and chips work today; the speech layer is behind one module</td><td>On-device Tamil/Hindi models (e.g. a small Whisper or IndicConformer model)</td><td>Share of entries by source</td></tr>
+    <tr><td><b>5. AI cost or outage</b></td><td>Low</td><td>AI is optional; 6 s timeout; rate limits; rules fallback; model-neutral JSON contract</td><td>Call the AI only when the rules are unsure</td><td>₹ per shop per month</td></tr>
+    <tr><td><b>6. Reminders feel too direct</b></td><td>Medium</td><td>Nothing sent without the owner's tap; gentle tone for good payers; 3-day snooze; bill in the customer's language</td><td>Voice-note bills (built) in the owner's own style</td><td>₹ collected within 7 days of a reminder</td></tr>
+    <tr><td><b>7. Data loss on one phone</b></td><td>Medium</td><td>Cloud sync through an outbox in pilot mode; one-tap JSON backup; failed saves always show a banner</td><td>IndexedDB storage (planned)</td><td>Sync backlog, recovered-data events</td></tr>
+    <tr><td><b>8. Privacy and data protection</b></td><td>Medium</td><td>No always-on mic; request bodies never logged; each shop's data isolated by row-level security; PINs never stored (HMAC with a server secret); AI key stays on the server</td><td>Written consent and data policy for pilot shops; review data-protection obligations before scaling</td><td>Security checks in the field-test list</td></tr>
+    <tr><td><b>9. A big khata app adds voice</b></td><td>Medium</td><td>Head start on Tamil-first mixed speech, the test set and the trust design</td><td>Move fast on distribution and the Copilot</td><td>Retention vs. alternatives</td></tr>
+    <tr><td><b>10. Free hosting sleeps</b></td><td>Low</td><td>The ledger runs on the phone; the server only proxies AI and sync</td><td>Render Starter (about $7 a month, no code change) once the wake-up delay costs a demo or a shop; already decided in ADR 009</td><td>Health check uptime</td></tr>
+  </table>
+</section>
+
+<section class="page">
+  <div class="sec"><span class="tag amber">Risks &amp; challenges · 25%</span></div>
+  <h2 style="margin-top:0">Known product gaps today (be upfront)</h2>
+  <div class="warn"><ul>
+    <li>Held-out accuracy is 95.7%, not 100%, which is exactly why every entry is read back before saving.</li>
+    <li>Grams said for an item priced per packet aren't converted; the ₹3,000 double check catches a large wrong total.</li>
+    <li>"yes do it" is misread because "do" is Hindi for "two"; plain "yes" works.</li>
+    <li>Learned customer words stay on the phone that learned them (a database column needs approval).</li>
+    <li>Speech recognition needs Chrome and, in practice, a network; offline, the owner types or taps.</li>
+  </ul></div>
+
+  <div class="say"><p>"Our biggest risk is trust: one wrong amount on a bill can damage a relationship the shop has had for
+  years. So the whole product is designed around it. Nothing saves without a spoken yes, the AI never calculates money,
+  anything over ₹3,000 is confirmed twice, and in the pilot we measure how often owners have to correct an entry. If we're
+  below 95% correct, owners will go back to the notebook, so that's the number we watch."</p></div>
+
+  <h2>The challenges we've already solved (good stories to tell)</h2>
+  <div class="grid2">
+    <div class="card"><h3>Native script</h3><p>Chrome's Tamil and Hindi recognisers write in Tamil or Devanagari script, which broke the parser. A sound-key matcher took native-script accuracy from <b>38.5% to 100%</b>.</p></div>
+    <div class="card"><h3>"Yes" in every form</h3><p>Chrome writes an English "yes" as <span class="ta">எஸ்</span> in Tamil mode. Munshi now understands yes / sari / haan / theek hai / aamaam / "yes boss" / "sari sari sari", in any script, and an unclear reply never cancels.</p></div>
+    <div class="card"><h3>Two Lakshmis</h3><p>Honorifics break ties; if two names are too close, Munshi asks instead of guessing.</p></div>
+    <div class="card"><h3>Name clash</h3><p>We renamed from BolKhata to Munshi when we found another product using the name, without breaking any stored data or sign-ins.</p></div>
+  </div>
+</section>
+
+<!-- ============================================================ 5 SCRIPTS -->
+<section class="page">
+  <div class="kicker">Ready to say</div>
+  <h1>5. Pitch scripts</h1>
+  <p>Ask the organisers how long you have. Use the version that fits, and keep at least a third of the time for the live demo and questions.</p>
+
+  <h2>90 seconds</h2>
+  <div class="say"><p><b>[Problem, 20 s]</b> "Every kirana runs on udhaar, and every kirana loses money the same way: in the rush, the
+  credit entry doesn't get written, and at month-end the notebook and the customer disagree."</p>
+  <p><b>[Solution + demo, 40 s]</b> "Munshi is a voice accountant. Watch." <i>Say: "Lakshmi akka, two kilo ponni rice, one Aavin milk,
+  udhaar."</i> "It reads back ₹147 and the new balance. I say 'sari', and it's saved. Tamil, Hindi, English, mixed, offline."</p>
+  <p><b>[Why us, 20 s]</b> "Khata apps are typing apps; typing is what doesn't happen at a busy counter. We understand 99% of 215
+  mixed-language commands with no AI, and the AI never touches money."</p>
+  <p><b>[Ask, 10 s]</b> "1.3 crore kiranas. We start with 50 in Tamil Nadu, 10,000 in year one."</p></div>
+
+  <h2>3 minutes</h2>
+  <table>
+    <tr><th>Time</th><th>Beat</th><th>What to say or do</th></tr>
+    <tr><td>0:00–0:30</td><td>Problem</td><td>The rush, the skipped entry, the month-end argument. "The loss is invisible until it's too late."</td></tr>
+    <tr><td>0:30–0:45</td><td>Who</td><td>Kirana owner, 30–60, mixed Tamil/Hindi/English, types slowly; 1.3 crore stores.</td></tr>
+    <tr><td>0:45–1:45</td><td>Live demo</td><td>Credit entry → read-back → "no, milk two" → "sari". Then "Ravi 500 kuduthaan". Then "who should I chase today?"</td></tr>
+    <tr><td>1:45–2:15</td><td>Why we win</td><td>Voice vs typing; itemised and confirmed; Tamil-first; offline; ₹0 per command on rules; the AI never touches money.</td></tr>
+    <tr><td>2:15–2:40</td><td>Proof + risk</td><td>99.1% / 95.7% held-out; 342 tests. "Our biggest risk is trust, so nothing saves without a yes."</td></tr>
+    <tr><td>2:40–3:00</td><td>Plan</td><td>50-shop pilot, 5 targets, distributor salesmen, 10,000 shops in year one, then the Hindi belt.</td></tr>
+  </table>
+
+  <h2>5 minutes (add these to the 3-minute version)</h2>
+  <ul>
+    <li><b>+30 s market:</b> the households reached (2–6 lakh in year one), the revenue model and the scenario table.</li>
+    <li><b>+30 s moat:</b> the "Not understood" → test-row flywheel and each shop's learned words.</li>
+    <li><b>+30 s Copilot:</b> balance × lateness, tone by payment habit, "₹ collected within 7 days of a reminder".</li>
+    <li><b>+30 s risks:</b> walk through risks 1, 2 and 4 from the table, each with its mitigation and metric.</li>
+  </ul>
+
+  <h2>Demo tips</h2>
+  <ul>
+    <li>Reset demo data before you start (Settings → Reset demo data) so the numbers match: ₹147, total ₹1,865.</li>
+    <li>Wake the live site 10 minutes early (free hosting sleeps ~50 s). Have <code>node server.js</code> on the laptop as plan B.</li>
+    <li>Use headphones with a mic in a noisy hall. If the mic fails, type the same sentence: "same engine, typed".</li>
+    <li>If Munshi says "say again", say: "That's the safety net. Below 70% confidence it asks instead of guessing."</li>
+  </ul>
+</section>
+
+<!-- ============================================================ 6 Q&A -->
+<section class="page">
+  <div class="kicker">Be ready</div>
+  <h1>6. Questions the jury is likely to ask</h1>
+  <div class="qa"><div class="q">How big is this really?</div><div class="a">About 1.3 crore kiranas, almost all running udhaar on paper. Year one: 10,000 shops in Tamil Nadu, which means 2–6 lakh households receiving our bills. Then the Hindi belt, which the parser already supports.</div></div>
+  <div class="qa"><div class="q">How will you make money if the core is free?</div><div class="a">Paid extras once owners depend on it: cloud backup, multiple phones per shop, UPI collect links on bills. Distributor partnerships later. Our cost per shop is near zero, so a free core is sustainable. (Use the scenario table, and say it's illustrative.)</div></div>
+  <div class="qa"><div class="q">What if Khatabook or another big app adds voice?</div><div class="a">They'd be adding voice to a typing workflow. Our head start is Tamil-first mixed speech, a test set that grows from real shop phrasings, per-shop learned words, and a confirm-before-save design. And we move first on distribution through distributor salesmen.</div></div>
+  <div class="qa"><div class="q">How do you acquire shops cheaply (CAC)?</div><div class="a">Through people who already visit every shop weekly: FMCG distributor salesmen and trader associations. Plus every WhatsApp bill carries "made with Munshi", which other shopkeepers see. The pilot will give us the real cost per shop.</div></div>
+  <div class="qa"><div class="q">Will shopkeepers actually keep using it?</div><div class="a">That's what the pilot tests: ≥ 80% of credit sales recorded and ≥ 60% daily use in week 8. The design bets are a two-second entry, hands-free confirmation, offline use, and a reason to open it every morning: who to collect from.</div></div>
+  <div class="qa"><div class="q">Why voice and not a simple button app?</div><div class="a">At the moment credit is given, the owner's hands and eyes are busy. The customer is already saying the items aloud. Voice is the only input that fits that moment.</div></div>
+  <div class="qa"><div class="q">Why will they trust a machine with money?</div><div class="a">Because it never acts alone: every entry is read back and needs a spoken yes; anything over ₹3,000 needs two; the AI never calculates money; history can't be deleted; reminders go only on the owner's tap.</div></div>
+  <div class="qa"><div class="q">What is your AI cost at scale?</div><div class="a">₹0 on rules alone. With Gemini on every command, an estimated ₹10–45 per shop per month; at 10,000 shops ₹1–4.5 lakh a month in the worst case. Calling it only when the rules are unsure cuts that sharply.</div></div>
+  <div class="qa"><div class="q">What about data privacy?</div><div class="a">The mic is push-to-talk only; request bodies are never logged; each shop's data is isolated in the database by row-level security; PINs are never stored; the AI key never leaves the server. Before scaling we'll formalise consent and our data-protection obligations.</div></div>
+  <div class="qa"><div class="q">Why start in Tamil Nadu?</div><div class="a">Mixed Tamil-English speech is hard and under-served, it's where we can recruit pilot shops in person, and if the parser works on Tanglish, Hindi is a smaller step (it's already built).</div></div>
+  <div class="qa"><div class="q">What's the traction?</div><div class="a">Answer with what's true on the day: a working, installable product, pilot-ready infrastructure (sign-in, sync, admin), measured accuracy, and a 50-shop pilot plan with five targets. Don't inflate it.</div></div>
+  <div class="qa"><div class="q">What's the tech stack?</div><div class="a">An installable web app in plain JavaScript (no framework, no build step); a Node.js server with zero third-party packages; Supabase (Postgres) with row-level security for the pilot; Gemini optional; Docker; GitHub CI runs the tests and the accuracy check on every change. Full detail is in the Round 1 guide.</div></div>
+  <div class="qa"><div class="q">What would you do with the prize money?</div><div class="a">Run the 50-shop pilot properly: field staff for onboarding and weekly check-ins, devices and earpieces for shops that need them, and on-device speech models to remove our biggest dependency.</div></div>
+  <div class="qa"><div class="q">What's the biggest thing that could kill this?</div><div class="a">Accuracy in real shops. If entries are below 95% correct, owners go back to the notebook. That's why we measure every correction and grow the parser from real transcripts.</div></div>
+</section>
+
+<!-- ============================================================ GLOSSARY -->
+<section class="page">
+  <div class="kicker">For you</div>
+  <h1>7. Business glossary</h1>
+  <dl class="gloss">
+    <dt>Udhaar / khata</dt><dd>Credit given to regular customers / the ledger it's written in.</dd>
+    <dt>Kirana</dt><dd>A neighbourhood family-run grocery shop.</dd>
+    <dt>TAM / SAM / SOM</dt><dd>Total market (all kiranas) / the part you can serve with today's product (e.g. Tamil and Hindi speakers) / the part you can realistically win soon (e.g. 10,000 shops in year one).</dd>
+    <dt>GTM</dt><dd>Go-to-market: how you reach and sign up customers. Ours: distributor salesmen, trader associations, bill referrals.</dd>
+    <dt>CAC</dt><dd>Customer acquisition cost: what it costs to get one shop using the product.</dd>
+    <dt>LTV</dt><dd>Lifetime value: total revenue from one shop over the time it stays. A healthy business has LTV well above CAC.</dd>
+    <dt>Unit economics</dt><dd>Revenue and cost for one unit (one shop per month). Ours: cost near ₹0 on rules, ₹10–45 worst case with AI.</dd>
+    <dt>Retention</dt><dd>How many users are still active after some time. Pilot target: ≥ 60% daily in week 8.</dd>
+    <dt>Moat</dt><dd>What makes the business hard to copy: data, network effects, distribution, brand, switching costs.</dd>
+    <dt>Data flywheel</dt><dd>More usage → more data → better product → more usage. Ours: failed phrasings become test rows.</dd>
+    <dt>Switching cost</dt><dd>What a user loses by leaving: here, the ledger history and the words Munshi learned for that shop.</dd>
+    <dt>Freemium</dt><dd>Free core product, paid extras.</dd>
+    <dt>Pilot</dt><dd>A small, time-boxed real-world trial with clear success targets: 50 shops, 8 weeks, 5 targets.</dd>
+    <dt>Wrapper</dt><dd>A product that just puts a screen on someone else's API. The opposite of what Munshi is.</dd>
+    <dt>Deterministic</dt><dd>Same input, same output every time: plain code like the Copilot ranking, as opposed to an AI's guess.</dd>
+    <dt>Held-out set</dt><dd>Test examples never used for tuning, so the accuracy number is honest.</dd>
+  </dl>
+
+  <h2>Before you walk in</h2>
+  <ul class="check">
+    <li>Memorise the 60-second opener and the one line: "The AI understands the shopkeeper's language; code does the money."</li>
+    <li>Know four numbers: 1.3 crore stores · 99.1% (95.7% held-out) · ₹0 per command on rules · 50 shops / 8 weeks.</li>
+    <li>Know the top three risks and their mitigations without looking.</li>
+    <li>Check competitors' current features that morning; never claim what you haven't seen.</li>
+    <li>Demo reset done, site awake, laptop plan B ready, headphones in.</li>
+    <li>Agree who on the team answers which kind of question (business vs technical).</li>
+  </ul>
+  <p class="small">Repository references: <code>docs/Munshi_Pitch_Deck.pdf</code> (19 slides) · <code>docs/pilot-handbook.md</code> (pilot and metric definitions) · <code>docs/finale-runbook.md</code> (day-of checklist) · <code>docs/judges/Munshi_Round1_Mentor_Guide.pdf</code> (full technical detail).</p>
+</section>
+
+</body>
+</html>

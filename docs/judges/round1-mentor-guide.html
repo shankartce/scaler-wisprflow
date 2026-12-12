@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Munshi: Round 1 mentor guide</title>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<section class="cover">
+  <div class="k">Scaler × Wispr Flow finale · Evaluation round 1 · by mentors</div>
+  <h1>Munshi</h1>
+  <div class="sub">The voice accountant at the kirana counter</div>
+  <div class="bar"></div>
+  <p><b>What this guide is:</b> everything you need to explain Munshi to a mentor who is holding your phone. It explains
+  the product, the workflow, the architecture, the APIs, the fallbacks and the maths in plain words, and gives you the
+  exact lines to say.</p>
+  <div class="box">
+    <p><b>Round 1 scoring (100 points)</b></p>
+    <p>Build depth <b>50%</b> · Live reliability <b>20%</b> · Voice-first flow <b>15%</b> · User fit for voice <b>15%</b></p>
+  </div>
+  <div class="box">
+    <p><b>Live app:</b> https://bolkhata-u3w6.onrender.com/app (story page: https://bolkhata-u3w6.onrender.com)</p>
+    <p><b>Code:</b> https://github.com/shankartce/scaler-wisprflow · run it with <b>docker compose up</b></p>
+  </div>
+  <div class="foot">Every number in this guide was checked by running the code on 12 December 2026: 342 automated tests
+  passing, and the parser scoring 99.1% on 215 test commands.</div>
+</section>
+
+<!-- ============================================================ HOW TO USE -->
+<section class="page">
+  <div class="kicker">Start here</div>
+  <h1>How to use this guide</h1>
+  <p>Mentors in Round 1 will <b>use the app themselves, off-script</b>, and then ask how it works. Half the marks are for
+  <b>build depth</b>: what you built yourself on top of the outside services (APIs). So the most important idea to get
+  across is:</p>
+  <div class="say"><p>"Chrome gives us words. Everything after that, understanding mixed Tamil, Hindi and English, finding
+  the right customer, pricing, confirming, saving, syncing and deciding who to collect from, is our own code. And it all
+  still works with no AI and no internet."</p></div>
+
+  <h2>The score map</h2>
+  <table class="score">
+    <tr><th>Criterion</th><th>Weight</th><th>What mentors look for</th><th>Your strongest proof</th><th>Section</th></tr>
+    <tr><td>Build depth</td><td class="num">50%</td><td>Logic, data and fallbacks beyond the APIs</td><td>Own rule parser (99.1% on 215 commands, no AI), fuzzy name matching, all money maths in code, dialogue state machine, Collections Copilot ranking, offline outbox sync, 8-step fallback ladder</td><td>5</td></tr>
+    <tr><td>Live reliability</td><td class="num">20%</td><td>Mentors try it off-script and it holds up</td><td>Nothing saves without "yes"; unclear replies re-ask instead of cancelling; typed box and chips if the mic fails; 342 tests</td><td>6</td></tr>
+    <tr><td>Voice-first flow</td><td class="num">15%</td><td>How much of the core task runs on voice</td><td>Every core action is voice: add, correct, confirm, pay, ask, undo, open a customer, change a price, who to chase, move through reminders</td><td>4</td></tr>
+    <tr><td>User fit for voice</td><td class="num">15%</td><td>A clear user, a real pain, why voice wins</td><td>Kirana owner with busy hands; udhaar entries skipped in the rush; the customer is already saying the items aloud</td><td>2</td></tr>
+  </table>
+
+  <h2>Your 30-second pitch (memorise this)</h2>
+  <div class="say"><p>"This is Munshi, a voice accountant for kirana shops. When a regular customer buys on credit, the owner's
+  hands are busy, so the entry gets skipped and money is lost at month-end. With Munshi the owner just says
+  'Lakshmi akka, two kilo rice, one Aavin milk, udhaar'. Munshi reads it back with the price and the new total, and saves
+  only when the owner says 'sari'. It understands Tamil, Hindi and English mixed in one sentence, works offline, and every
+  morning tells the owner who to collect money from. Please try it: hold the mic and say anything a shopkeeper would say."</p></div>
+
+  <h2>Contents</h2>
+  <table class="toc">
+    <tr><td>1. How to use this guide</td><td>2</td></tr>
+    <tr><td>2. The user, the pain, and why voice wins (User fit · 15%)</td><td>3</td></tr>
+    <tr><td>3. The workflow: what the owner says and what Munshi does</td><td>4</td></tr>
+    <tr><td>4. How much runs on voice (Voice-first flow · 15%)</td><td>5</td></tr>
+    <tr><td>5. Build depth (50%): architecture, APIs, the maths, fallbacks, proof</td><td>6</td></tr>
+    <tr><td>6. Live reliability (20%): checklist, mentor tries, recovery, known gaps</td><td>16</td></tr>
+    <tr><td>7. Questions mentors are likely to ask, with answers</td><td>18</td></tr>
+    <tr><td>8. Beginner glossary</td><td>19</td></tr>
+    <tr><td>9. Resources: which file to open, commands, where to learn more</td><td>20</td></tr>
+  </table>
+  <div class="plain"><p>You do not need to read code to explain Munshi. Each section has an <b>In plain words</b> box (what it
+  means), a <b>Say it like this</b> box (what to say), and an <b>If they dig deeper</b> box (the technical detail, for when a
+  mentor asks a follow-up).</p></div>
+</section>
+
+<!-- ============================================================ 2 USER FIT -->
+<section class="page">
+  <div class="sec"><span class="tag">User fit for voice · 15%</span></div>
+  <h1>2. The user, the pain, and why voice wins</h1>
+
+  <div class="grid2">
+    <div class="card"><h3>Who the user is</h3>
+      <p>The owner of a small family-run grocery shop (kirana), aged 30 to 60, in a Tamil Nadu town to begin with.</p>
+      <p>Gives monthly credit (<b>udhaar</b>) to 20 to 60 regular households. Uses WhatsApp every day, but types slowly.</p>
+      <p>Speaks Tamil, Hindi or English, often <b>mixed in one sentence</b>, with brand names (Aavin, Amul, Parle-G) and
+      honorifics (akka, anna, didi, bhaiya).</p></div>
+    <div class="card amber"><h3>The pain</h3>
+      <p>A regular customer buys on credit while the shop is crowded. The owner is weighing rice and taking cash, so the
+      entry is <b>never written down</b>.</p>
+      <p>At month-end, the notebook does not match what the customer remembers. That means an argument, or the owner
+      quietly writes the money off.</p>
+      <p>The loss only shows up at collection time, when it is too late to fix.</p></div>
+  </div>
+
+  <h2>Why voice wins here (and not just "because voice is cool")</h2>
+  <table>
+    <tr><th>Reason</th><th>What it means at the counter</th></tr>
+    <tr><td><b>Hands are busy</b></td><td>When credit is given, the owner is packing, weighing or handling cash. Typing or writing is exactly the step that gets skipped.</td></tr>
+    <tr><td><b>Eyes are on the customer</b></td><td>Looking down at a phone screen during a rush is rude and slow. Munshi reads the entry back aloud, so the owner never needs to look.</td></tr>
+    <tr><td><b>The words are already being said</b></td><td>The customer says "two kilo rice, one milk" out loud anyway. Repeating it to Munshi costs about two seconds.</td></tr>
+    <tr><td><b>Mixed language is slow to type</b></td><td>"Rendu kilo ponni arisi, oru Aavin paal" mixes Tamil, English and brand names. Speaking it is natural; typing it is painful.</td></tr>
+    <tr><td><b>Confirming by voice keeps it hands-free</b></td><td>After the read-back the mic listens for 6 seconds for "sari / haan / ok", so entering, checking and correcting all happen without touching the phone.</td></tr>
+  </table>
+
+  <div class="say"><p>"Existing khata apps are typing-first, and typing is exactly what doesn't happen at a busy counter. The
+  customer is already saying the items out loud. Munshi turns that into a checked, priced entry in two seconds, without the
+  owner looking at the screen."</p></div>
+
+  <div class="deep"><p><b>The customer is a second user who never opens the app.</b> They only receive a WhatsApp bill,
+  itemised, in their own language. That is what settles month-end disputes.</p>
+  <p><b>Design rules that come from the user:</b> push-to-talk only (shop chatter is never recorded); a beep and vibration when
+  the mic opens; a colour card (green saved, yellow waiting, red not understood); large text option; works offline because
+  shop Wi-Fi is unreliable.</p></div>
+</section>
+
+<!-- ============================================================ 3 WORKFLOW -->
+<section class="page">
+  <div class="kicker">The product</div>
+  <h1>3. The workflow</h1>
+  <p>The whole product is one loop: <b>speak, hear it back, confirm</b>. Here is the journey of one sentence:</p>
+
+  <div class="flow">
+    <div class="st"><b>1. Hear</b>Owner holds the mic. Chrome turns speech into text</div><div class="ar">›</div>
+    <div class="st"><b>2. Clean up</b>Tamil / Hindi script turned into Latin letters; "to kilo" → two kilo</div><div class="ar">›</div>
+    <div class="st ai"><b>3. Understand</b>Rule parser (always) + Gemini AI (optional) → intent, customer, items</div><div class="ar">›</div>
+    <div class="st"><b>4. Match</b>"Lechumi" → Lakshmi akka; "arisi" → Ponni rice</div><div class="ar">›</div>
+    <div class="st"><b>5. Price</b>Total from the shop's own price list, in code</div><div class="ar">›</div>
+    <div class="st"><b>6. Read back</b>"... ₹147. Total due ₹1,865. Correct?"</div><div class="ar">›</div>
+    <div class="st"><b>7. Confirm</b>Saved only on "sari / haan / ok"</div><div class="ar">›</div>
+    <div class="st"><b>8. Sync</b>Saved on the phone first, then to the cloud</div>
+  </div>
+
+  <h2>The voice commands (all work with no AI key)</h2>
+  <table>
+    <tr><th>#</th><th>Owner says</th><th>Munshi replies (real replies from the code)</th></tr>
+    <tr><td>1</td><td>"Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar"</td><td>"Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?"</td></tr>
+    <tr><td>2</td><td>"sari" / "haan" / "ok", or a correction: "no, milk two"</td><td>Saved (green). Or re-read with the change: "... 2 Aavin milk, ₹174. Total due ₹1,892. Correct?"</td></tr>
+    <tr><td>3</td><td>"Ravi 500 kuduthaan" / "Ravi ne saade teen sau diye"</td><td>"Ravi anna paid ₹500. Balance ₹740. Correct?" (replies in the language spoken)</td></tr>
+    <tr><td>4</td><td>"Who owes more than two thousand?"</td><td>"2 customers owe more than ₹2,000: Selvi akka ₹2,450, Fatima didi ₹2,100."</td></tr>
+    <tr><td>5</td><td>"Cancel last entry" / "last entry delete pannu"</td><td>Reads the entry back and voids it only on "sari"</td></tr>
+    <tr><td>6</td><td>"Send reminder to Lakshmi akka"</td><td>Opens WhatsApp with an itemised bill in the customer's language</td></tr>
+    <tr><td>7</td><td>"Munshi, who should I chase today?" / "yaar kitta baaki kekkanum"</td><td>"Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days."</td></tr>
+    <tr><td>8</td><td>"Lakshmi akka account kaatu" / "open Ravi anna"</td><td>"Lakshmi akka owes ₹1,718." and her page opens</td></tr>
+    <tr><td>9</td><td>"rice price 65" / "chawal ka rate 70"</td><td>"Ponni rice: ₹60 to ₹65 per kilo. Correct?" Saved to the price list only on yes</td></tr>
+    <tr><td>10</td><td>In the reminder queue: "next" / "adutha" / "agla", "back", "send"</td><td>Moves through the queue; "send" highlights the Send button. WhatsApp opens only on a tap</td></tr>
+  </table>
+
+  <h2>A real conversation (exact replies, checked by running the engine)</h2>
+  <div class="dlg">
+    <div class="o">Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar</div>
+    <div class="m y">Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?</div>
+    <div class="o">no, milk two</div>
+    <div class="m y">Lakshmi akka, 2 kilo Ponni rice, 2 Aavin milk, ₹174. Total due ₹1,892. Correct?</div>
+    <div class="o">sari</div>
+    <div class="m g">Saved. Lakshmi akka total due ₹1,892.</div>
+  </div>
+  <div class="plain"><p>Yellow means "waiting for you", green means "saved", red means "didn't understand". Nothing turns
+  green until the owner says yes.</p></div>
+</section>
+
+<!-- ============================================================ 4 VOICE FIRST -->
+<section class="page">
+  <div class="sec"><span class="tag">Voice-first flow · 15%</span></div>
+  <h1>4. How much of the core task runs on voice</h1>
+  <p>The core task is: <b>record credit and payments correctly, and collect the money</b>. Every step of it can be done by voice.</p>
+
+  <table>
+    <tr><th>Step of the core task</th><th>By voice?</th><th>Example</th></tr>
+    <tr><td>Add a credit entry (customer + items)</td><td><b>Yes</b></td><td>"Fatima didi ek dozen ande" → "Fatima didi, 12 Eggs, ₹84..."</td></tr>
+    <tr><td>Confirm or reject</td><td><b>Yes</b>, hands-free</td><td>"sari", "haan", "theek hai", "aamaam", "yes boss", in Tamil or Devanagari script too</td></tr>
+    <tr><td>Correct before saving</td><td><b>Yes</b></td><td>"no, milk two", "rice 3 kilo"</td></tr>
+    <tr><td>Record a payment</td><td><b>Yes</b></td><td>"Ravi gave two fifty" → ₹250</td></tr>
+    <tr><td>Add a new customer + phone number</td><td><b>Yes</b></td><td>"New customer Selvam. Add?" → "yes" → "Phone number for Selvam?"</td></tr>
+    <tr><td>Price a new item</td><td><b>Yes</b></td><td>"Price for Kadalai Paruppu, per kilo?" → "120"</td></tr>
+    <tr><td>Change a price</td><td><b>Yes</b></td><td>"rice price 65" → confirmed by yes</td></tr>
+    <tr><td>Ask balances</td><td><b>Yes</b></td><td>"Lakshmi akka evvalavu baaki?", "who owes more than 2000?"</td></tr>
+    <tr><td>Undo</td><td><b>Yes</b></td><td>"cancel last entry" → read back → "sari"</td></tr>
+    <tr><td>Decide who to collect from</td><td><b>Yes</b></td><td>"who should I chase today?"</td></tr>
+    <tr><td>Move through the reminder queue</td><td><b>Yes</b></td><td>"next", "back", "send" through the earpiece</td></tr>
+    <tr><td>Actually send the WhatsApp reminder</td><td><b>Tap, on purpose</b></td><td>A message to a customer is never sent without the owner's tap. This is a trust rule, not a gap.</td></tr>
+  </table>
+
+  <h2>Three ways to talk to Munshi</h2>
+  <div class="grid3">
+    <div class="card"><h3>Push-to-talk mic</h3><p>Hold the big button (or the space bar on a laptop). A beep when it opens. Never always-listening.</p></div>
+    <div class="card"><h3>Bluetooth earpiece</h3><p>"Start shop day" arms the earpiece button. One press listens, the next finishes. Works with the screen dimmed.</p></div>
+    <div class="card"><h3>Wispr Flow dictation</h3><p>Text dictated into the command box submits itself after 0.7 s of quiet. Typed text waits for Enter, so typing is never cut off.</p></div>
+  </div>
+  <p>After every question Munshi asks ("Correct?"), the mic stays open for <b>one 6-second reply window</b>, so the owner can say
+  "sari" without touching anything. This can be switched off in Settings.</p>
+
+  <div class="say"><p>"Everything in the core loop is voice: add, correct, confirm, pay, ask, undo, price, and decide who to
+  chase. The only tap is the final WhatsApp send, and that is deliberate: we never message a shop's customer without the
+  owner's say-so."</p></div>
+  <div class="deep"><p><b>Why push-to-talk and not always-listening?</b> A shop is noisy and full of other people's
+  conversations. Push-to-talk means we only capture what the owner meant to say (privacy), we don't drain the battery, and
+  we don't mis-save random chatter.</p>
+  <p><b>The screen is a backup, not the main path:</b> every command can also be typed or tapped from "Try saying" chips, so
+  the app is still usable if a phone has no working mic.</p></div>
+</section>
+
+<!-- ============================================================ 5 BUILD DEPTH: INTRO + ARCH -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span><span class="tag grey">the biggest score</span></div>
+  <h1>5. Build depth: what we built beyond the APIs</h1>
+  <div class="plain"><p>An <b>API</b> is a service you call over the internet (or inside the browser) to get something done,
+  like "turn this audio into text". Mentors want to see that the product is <b>not just a thin wrapper</b> around someone
+  else's API. Munshi uses a few free or optional APIs, and does the hard, valuable parts itself.</p></div>
+
+  <h2>What the outside APIs do vs what we built</h2>
+  <table>
+    <tr><th>Outside service</th><th>What it gives us</th><th>What we built on top (our own code)</th></tr>
+    <tr><td>Chrome Web Speech API</td><td>Raw words (and up to 3 guesses)</td><td>Transliteration of Tamil/Devanagari script, spoken numbers in 3 languages, a rule parser for intents, customers and items, trying the other guesses when the first makes no sense</td></tr>
+    <tr><td>Google Gemini (optional)</td><td>A second opinion: speech → JSON</td><td>A strict prompt, output checking (<code>sanitize</code>), a 6 s timeout, a rate limit, a confidence rule that picks the better of rules vs AI, silent fallback</td></tr>
+    <tr><td>speechSynthesis (browser voice)</td><td>Reads text aloud</td><td>Reply text in English, Tamil and Hindi, chosen by the language the owner spoke</td></tr>
+    <tr><td>WhatsApp wa.me links</td><td>Opens a chat with text</td><td>Itemised bill in the customer's language, tone chosen by the Collections Copilot</td></tr>
+    <tr><td>Supabase (pilot)</td><td>A database and sign-in</td><td>Offline-first outbox sync, merge rules, append-only entries, shop code + PIN sign-in, row security per shop</td></tr>
+    <tr><td><i>No API at all</i></td><td></td><td><b>Fuzzy name matching, all money maths, the dialogue state machine, the Collections Copilot, learning the shop's words, the 215-command evaluation</b></td></tr>
+  </table>
+  <div class="say"><p>"If you switch off the AI and the internet, Munshi still does everything you just saw. The AI is an
+  optional upgrade for hard sentences. The parts that matter for trust, the money, the matching, the confirmation, are all our
+  own code."</p></div>
+
+  <h2>The architecture in one picture</h2>
+  <svg viewBox="0 0 760 360" width="100%" xmlns="http://www.w3.org/2000/svg" style="break-inside:avoid">
+    <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#b97710"/></marker></defs>
+    <!-- phone -->
+    <rect x="8" y="8" width="380" height="344" rx="12" fill="#e4f3ec" stroke="#1c8160" stroke-width="2"/>
+    <text x="20" y="30" font-size="14" font-weight="700" fill="#12573f">THE PHONE (installable web app, offline)</text>
+    <rect x="22" y="42" width="352" height="40" rx="7" fill="#fff" stroke="#1c8160"/>
+    <text x="32" y="60" font-size="11.5" font-weight="700">Screens</text><text x="32" y="75" font-size="10">Home · Customers · Price list · Settings · mic, earpiece, Wispr box</text>
+    <rect x="22" y="90" width="170" height="70" rx="7" fill="#fff" stroke="#1c8160"/>
+    <text x="32" y="108" font-size="11.5" font-weight="700">Understanding</text><text x="32" y="123" font-size="10">translit.js · numbers.js</text><text x="32" y="137" font-size="10">parser.js (rules)</text><text x="32" y="151" font-size="10">match.js (fuzzy names)</text>
+    <rect x="204" y="90" width="170" height="70" rx="7" fill="#fff" stroke="#b97710" stroke-width="2"/>
+    <text x="214" y="108" font-size="11.5" font-weight="700">engine.js (the brain)</text><text x="214" y="123" font-size="10">dialogue state machine</text><text x="214" y="137" font-size="10">ALL money maths</text><text x="214" y="151" font-size="10">confirm / correct / undo</text>
+    <rect x="22" y="168" width="170" height="56" rx="7" fill="#fff" stroke="#1c8160"/>
+    <text x="32" y="186" font-size="11.5" font-weight="700">Collections Copilot</text><text x="32" y="201" font-size="10">who to chase, why, tone</text><text x="32" y="215" font-size="10">core/collections.js</text>
+    <rect x="204" y="168" width="170" height="56" rx="7" fill="#fff" stroke="#1c8160"/>
+    <text x="214" y="186" font-size="11.5" font-weight="700">Store (data.js)</text><text x="214" y="201" font-size="10">ledger on the phone</text><text x="214" y="215" font-size="10">append-only entries</text>
+    <rect x="22" y="232" width="170" height="56" rx="7" fill="#fff" stroke="#1c8160"/>
+    <text x="32" y="250" font-size="11.5" font-weight="700">Service worker</text><text x="32" y="265" font-size="10">app opens with no network</text><text x="32" y="279" font-size="10">public/sw.js</text>
+    <rect x="204" y="232" width="170" height="56" rx="7" fill="#fff" stroke="#1c8160"/>
+    <text x="214" y="250" font-size="11.5" font-weight="700">Outbox sync (sync.js)</text><text x="214" y="265" font-size="10">queues changes offline,</text><text x="214" y="279" font-size="10">sends when online</text>
+    <rect x="22" y="296" width="352" height="48" rx="7" fill="#fff6dc" stroke="#b97710"/>
+    <text x="32" y="313" font-size="11.5" font-weight="700">Browser APIs (free, on the phone)</text><text x="32" y="327" font-size="10">Web Speech (speech → text) · speechSynthesis</text><text x="32" y="339" font-size="10">(read-back) · Media Session (earpiece button)</text>
+    <!-- server -->
+    <rect x="420" y="8" width="160" height="158" rx="12" fill="#fff" stroke="#1c8160" stroke-width="2"/>
+    <text x="432" y="30" font-size="14" font-weight="700" fill="#12573f">OUR SERVER</text>
+    <text x="432" y="46" font-size="10">server.js · Node.js,</text><text x="432" y="59" font-size="10">zero npm packages</text>
+    <text x="432" y="80" font-size="10">/api/parse</text><text x="432" y="93" font-size="10">/api/transcribe-parse</text><text x="432" y="106" font-size="10">/api/tts · /api/health</text><text x="432" y="119" font-size="10">/api/login · /api/config</text><text x="432" y="132" font-size="10">/api/admin/shops</text><text x="432" y="145" font-size="10">/api/interest</text>
+    <text x="422" y="184" font-size="10" fill="#5f6b76">keeps keys secret · rate limits</text><text x="422" y="198" font-size="10" fill="#5f6b76">· 6 s timeouts · request logs</text>
+    <!-- outside -->
+    <rect x="610" y="8" width="142" height="66" rx="10" fill="#fff6dc" stroke="#b97710"/>
+    <text x="620" y="29" font-size="12" font-weight="700">Gemini AI</text><text x="620" y="45" font-size="10">optional; text or</text><text x="620" y="59" font-size="10">audio → JSON only</text>
+    <rect x="610" y="90" width="142" height="66" rx="10" fill="#fff6dc" stroke="#b97710"/>
+    <text x="620" y="111" font-size="12" font-weight="700">WhatsApp</text><text x="620" y="127" font-size="10">wa.me link, opened</text><text x="620" y="141" font-size="10">only on a tap</text>
+    <rect x="610" y="172" width="142" height="66" rx="10" fill="#fff6dc" stroke="#b97710"/>
+    <text x="620" y="193" font-size="12" font-weight="700">Supabase</text><text x="620" y="209" font-size="10">cloud database +</text><text x="620" y="223" font-size="10">sign-in (pilot mode)</text>
+    <!-- arrows -->
+    <g fill="none" stroke="#b97710" stroke-width="2">
+      <line x1="374" y1="120" x2="418" y2="100" marker-end="url(#a)"/>
+      <line x1="580" y1="50" x2="607" y2="42" marker-end="url(#a)"/>
+      <line x1="580" y1="150" x2="607" y2="185" marker-end="url(#a)"/>
+      <polyline points="374,214 596,214 596,123 606,123" stroke-dasharray="5 4" marker-end="url(#a)"/>
+      <polyline points="374,262 680,262 680,242" stroke-dasharray="5 4" marker-end="url(#a)"/>
+    </g>
+    <text x="422" y="282" font-size="10" fill="#5f6b76">solid = through our server · dashed = straight from the phone</text>
+    <text x="422" y="304" font-size="11" font-weight="700" fill="#c0392b">If the server or AI is down:</text>
+    <text x="422" y="320" font-size="10" fill="#c0392b">the phone keeps working on its own</text>
+    <text x="422" y="334" font-size="10" fill="#c0392b">rule parser and local ledger, and</text>
+    <text x="422" y="348" font-size="10" fill="#c0392b">syncs later.</text>
+  </svg>
+</section>
+
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span></div>
+  <h2 style="margin-top:0">Reading the picture, box by box</h2>
+  <table>
+    <tr><th>Part</th><th>In plain words</th></tr>
+    <tr><td><b>The phone (a PWA)</b></td><td>A website that installs like an app from the browser (no Play Store). Almost all the logic runs here, so it keeps working without internet.</td></tr>
+    <tr><td><b>Understanding</b></td><td>Turns the sentence into structured facts: what the owner wants (credit, payment, question…), which customer, which items and quantities.</td></tr>
+    <tr><td><b>engine.js, the brain</b></td><td>Holds the conversation ("waiting for yes", "asking for a price"…) and does every rupee of maths. Nothing else is allowed to calculate money.</td></tr>
+    <tr><td><b>Store</b></td><td>The ledger, saved on the phone. Entries are never deleted; an undo marks them void.</td></tr>
+    <tr><td><b>Outbox sync</b></td><td>Like an email outbox: every change waits in a queue and is sent to the cloud when there is signal.</td></tr>
+    <tr><td><b>Service worker</b></td><td>Keeps a copy of the app on the phone so it opens even in airplane mode.</td></tr>
+    <tr><td><b>Our server</b></td><td>A small Node.js program with <b>no third-party packages</b>. It hides the secret API keys, limits abuse, and passes requests to Gemini and Supabase.</td></tr>
+    <tr><td><b>Gemini</b></td><td>Google's AI model. Optional. It only turns a sentence into JSON. It never sees or calculates prices.</td></tr>
+    <tr><td><b>Supabase</b></td><td>A hosted database with sign-in. Used only in pilot mode (real shops). The public demo needs none of it.</td></tr>
+  </table>
+
+  <h2>Key design decisions (and why)</h2>
+  <div class="grid2">
+    <div class="card"><h3>Zero runtime dependencies</h3><p>The server uses only Node's built-in library. <code>docker compose up</code> can't break because some package changed. Less to go wrong on stage.</p></div>
+    <div class="card"><h3>Modular monolith</h3><p>One app, but split into layers: pure logic in <code>core/</code>, use cases in <code>app/</code>, outside calls in <code>adapters/</code>, screens in <code>ui/</code>. Each part can be tested alone.</p></div>
+    <div class="card"><h3>Offline-first</h3><p>Write to the phone first, sync later. A shop never waits for the network to record a sale.</p></div>
+    <div class="card"><h3>"AI parses, code does money"</h3><p>The AI's only job is turning words into a fixed JSON shape. Totals always come from the shop's own price list in <code>engine.js</code>.</p></div>
+  </div>
+  <div class="deep"><p>These decisions are written down as Architecture Decision Records in <code>docs/adr/</code> (001 modular
+  monolith, 002 no runtime dependencies, 003 Python only for offline evaluation, 008 screens as pure views, 009 hosting on
+  Render free). Saying "we keep decision records" signals engineering maturity.</p></div>
+</section>
+
+<!-- ============================================================ 5 APIs -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span></div>
+  <h1>5.1 The APIs</h1>
+  <div class="plain"><p>Our server has a list of web addresses (<b>endpoints</b>) the phone can call. The phone sends a small
+  JSON message, the server answers with JSON. Every endpoint has a limit and a planned failure, and the phone always has a
+  plan B. Each one answers <b>503 ("not available")</b> when its key is not set, and the app carries on.</p></div>
+
+  <table>
+    <tr><th>Endpoint</th><th>What it does</th><th>Guards</th><th>If it fails, the phone…</th></tr>
+    <tr><td><code>GET /api/health</code></td><td>"Are you alive?" Reports version, uptime, whether AI and Supabase are configured</td><td>—</td><td>shows the badge "rules · no key"</td></tr>
+    <tr><td><code>POST /api/parse</code></td><td>Sends the sentence and the shop's customer/item names to Gemini; returns the JSON parse</td><td>6 s timeout; 600 calls per IP per 15 min; output checked</td><td>uses the rule parser result, silently</td></tr>
+    <tr><td><code>POST /api/transcribe-parse</code></td><td>Sends a short audio clip when speech recognition was unsure; Gemini returns transcript + parse in one call</td><td>1.5 MB cap (413 if larger); same rate limit and timeout</td><td>says "Sorry, say again?" and offers tap-to-fix</td></tr>
+    <tr><td><code>POST /api/tts</code></td><td>Makes a spoken voice-note bill (WAV audio) in the customer's language</td><td>60 per IP per 15 min (each costs money)</td><td>the text bill still works</td></tr>
+    <tr><td><code>GET /api/config</code></td><td>Gives the phone the public Supabase address, or <code>{}</code> for demo mode</td><td>never sends the secret key</td><td>stays in demo mode</td></tr>
+    <tr><td><code>POST /api/login</code></td><td>Shop code + 4-digit PIN → a signed-in session</td><td>5 wrong PINs per code per 15 min, then 429</td><td>shows the error; ledger still usable</td></tr>
+    <tr><td><code>/api/admin/shops</code></td><td>Staff create shops and their sign-in</td><td>staff role only</td><td>—</td></tr>
+    <tr><td><code>POST /api/interest</code></td><td>Pilot sign-up form on the landing page</td><td>5 per IP per 15 min; hidden spam trap field</td><td>shows a friendly error</td></tr>
+  </table>
+  <p class="small">Every response carries an <code>x-request-id</code> and writes one log line; any oversized body gets 413. Request bodies are never logged (privacy).</p>
+
+  <h2>The contract with the AI: a fixed JSON shape</h2>
+  <p>Gemini is told to return <b>only</b> this shape. The server then checks it (<code>sanitize</code> in <code>server/gemini.js</code>): unknown intents are rejected, confidence is clamped between 0 and 1.</p>
+  <div class="formula">{ "intent": "credit", "customer": "lakshmi akka",<br>&nbsp;&nbsp;"items": [ {"name":"ponni rice","qty":2,"unit":"kg"}, {"name":"aavin milk","qty":1,"unit":null} ],<br>&nbsp;&nbsp;"amount": null, "confidence": 0.9 }</div>
+  <p>The prompt ends with the rule <b>"Never calculate prices or totals."</b> Notice there is no price anywhere in the shape.
+  This is the exact output our own rule parser produced for the demo sentence; the AI must produce the same shape.</p>
+
+  <div class="say"><p>"The AI is a translator, not an accountant. It returns intent, customer, items and a confidence. It cannot
+  return a price, because there is no field for one. All money is calculated on the phone from the shop's own price list."</p></div>
+  <div class="deep"><p><b>Why go through our server instead of calling Gemini from the phone?</b> The API key would be
+  visible to anyone who opened the app. The server keeps it secret, adds rate limits so one person can't run up the bill,
+  and times out after 6 seconds so a slow AI never blocks the counter.</p>
+  <p><b>Cost:</b> about ₹0.01 (Flash-Lite) to ₹0.05 (Flash) per command (estimate: ~1,000 input + 100 output tokens).
+  "sari", prices and phone numbers never call the AI. About ₹10–45 per shop per month at 30 commands a day, or ₹0 on rules only.</p></div>
+</section>
+
+<!-- ============================================================ 5.2 UNDERSTANDING -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span></div>
+  <h1>5.2 Understanding mixed-language speech</h1>
+  <p>This is the hardest part, and it is built without AI. The rule parser (<code>parser.js</code>) runs on every command, on the phone, in a few milliseconds.</p>
+
+  <h2>Step by step</h2>
+  <table>
+    <tr><th>Step</th><th>What happens</th><th>Example</th></tr>
+    <tr><td>1. Script → Latin letters</td><td>Chrome's Tamil and Hindi recognisers write in Tamil or Devanagari script. <code>translit.js</code> converts them to Latin letters.</td><td class="ta">லட்சுமி அக்கா ரெண்டு கிலோ அரிசி → "latchumi akkaa rendu kilo arisi"</td></tr>
+    <tr><td>2. Sound-key matching</td><td>Transliteration spells words as written, not as spoken. A sound-key matcher maps an unknown word onto the parser's vocabulary (long vowels collapsed, voiced = voiceless), but never touches a word that looks like a customer or item name.</td><td>"kitanaa" → kitna; "paakked" → packet; Chrome writing "yes" as <span class="ta">எஸ்</span> → yes</td></tr>
+    <tr><td>3. Spoken numbers</td><td><code>numbers.js</code> understands numbers, fractions and units in 3 languages.</td><td>rendu / do / two = 2; arai / aadha / half = 0.5; dedh = 1.5; saade teen = 3.5; ainooru = 500; hazaar = 1000</td></tr>
+    <tr><td>4. Intent</td><td>Keywords decide what the owner wants.</td><td>udhaar → credit; kuduthaan / diya / paid → payment; evvalavu baaki → query</td></tr>
+    <tr><td>5. Customer and items</td><td>Splits the sentence into a customer phrase and item segments, in either word order.</td><td>"two kilo rice" and "arisi rendu kilo" both work</td></tr>
+    <tr><td>6. Confidence</td><td>A score between 0 and 1. Below 0.7 → "Sorry, say again?"</td><td>Demo sentence: 0.9</td></tr>
+  </table>
+
+  <h2>Rules + AI: how the better answer is picked</h2>
+  <p>When the server has a Gemini key, both run. <code>core/policy.js → pickParse</code> keeps the more confident one:</p>
+  <div class="formula">if AI says "unknown", or AI confidence &lt; max(0.7, rules confidence):<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;use the rules (if rules ≥ 0.7), otherwise the AI<br>
+  else: use the AI</div>
+  <div class="plain"><p>The AI only wins when it is at least as sure as the rules and at least 70% sure. If the AI is
+  slow (over 6 s), errors, is rate-limited or has no key, the rules answer alone, and the owner never notices.</p></div>
+
+  <h2>Measured, not guessed</h2>
+  <table>
+    <tr><th>Test set (215 real-style commands, in <code>eval/golden/</code>)</th><th class="num">Exactly right</th></tr>
+    <tr><td>All 215 commands</td><td class="num"><b>99.1%</b> (213/215)</td></tr>
+    <tr><td>Held-out set: 46 commands written before any tuning, never tuned on</td><td class="num"><b>95.7%</b> (44/46)</td></tr>
+    <tr><td>Native Tamil and Devanagari script (was 38.5% before the sound-key work)</td><td class="num"><b>100%</b> (26/26)</td></tr>
+    <tr><td>Yes / no replies in every form</td><td class="num"><b>100%</b> (45/45)</td></tr>
+    <tr><td>Off-script English paraphrases</td><td class="num"><b>100%</b> (45/45)</td></tr>
+  </table>
+  <p class="small">"Exactly right" means intent, customer, items and amount all correct. Run it yourself: <code>npm run eval</code>. The build (CI) fails if any slice drops below <code>eval/baseline.json</code>.</p>
+  <div class="say"><p>"We don't just say it understands Tanglish: we measure it. 215 test commands, 99% exactly right with no AI,
+  and 95.7% on a held-out set we never tuned on, which is the honest number."</p></div>
+</section>
+
+<!-- ============================================================ 5.3 FUZZY MATCHING -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span><span class="tag grey">the maths</span></div>
+  <h1>5.3 The maths of finding the right customer</h1>
+  <p>Speech recognition often mishears names: "Lechumi", "Laxmi", "Latchumi" all mean <b>Lakshmi</b>. <code>match.js</code> fixes this with two classic ideas.</p>
+
+  <h3>Idea 1: compare how words <i>sound</i>, not how they are spelled</h3>
+  <p>A "phonetic key" rewrites a word by sound: ch/sh/ksh/x → s, th → t, ee → i, doubled letters collapse, h is dropped, and so on.</p>
+  <div class="formula">phonetic("lechumi") = "lesumi" &nbsp;&nbsp;&nbsp; phonetic("lakshmi") = "lasmi"<br>
+  skeleton (first letter + consonants): "lsm" &nbsp;=&nbsp; "lsm"  ✓</div>
+
+  <h3>Idea 2: count the edits (Levenshtein distance)</h3>
+  <p>The Levenshtein distance is the smallest number of single-letter changes (insert, delete, replace) that turn one word into another. We turn it into a similarity between 0 and 1:</p>
+  <div class="formula">similarity = 1 − (edit distance ÷ length of the longer word)</div>
+
+  <h3>Worked example: "Lechumi akka" (real numbers from the code)</h3>
+  <div class="work">
+    <div class="row"><span>Edit distance between "lesumi" and "lasmi"</span><span>2</span></div>
+    <div class="row"><span>Similarity = 1 − 2 ÷ 6</span><span>0.67</span></div>
+    <div class="row"><span>Same consonant skeleton "lsm" (3+ letters) → raise to the floor</span><span>0.86</span></div>
+    <div class="row"><span>Spoken honorific "akka" matches Lakshmi's saved honorific → bonus +0.2</span><span>1.06</span></div>
+    <div class="row"><span>Lakshmi <b>akka</b>: 1.06 &nbsp;·&nbsp; Lakshmi Murugan: 0.86 &nbsp;·&nbsp; Selvi: 0.53 &nbsp;·&nbsp; Fatima: 0.28 &nbsp;·&nbsp; Ravi: 0.17</span><span>winner: Lakshmi akka</span></div>
+  </div>
+
+  <h3>The decision rules</h3>
+  <table>
+    <tr><th>Rule</th><th>Value</th><th>Why</th></tr>
+    <tr><td>Minimum score to accept a customer</td><td><code>0.75</code></td><td>Below this, Munshi asks "New customer Selvam. Add?" instead of guessing</td></tr>
+    <tr><td>Minimum score to accept an item</td><td><code>0.72</code></td><td>Below this, Munshi asks the price of a new item</td></tr>
+    <tr><td>Ambiguity margin</td><td><code>0.1</code></td><td>If two customers score within 0.1 of each other, Munshi asks "Lakshmi akka or Lakshmi Murugan?"</td></tr>
+    <tr><td>Honorific match</td><td><code>+0.2</code></td><td>"akka" vs "anna" breaks ties between people with the same name</td></tr>
+    <tr><td>Extra words not in the name</td><td><code>−0.12</code> each</td><td>"Lakshmi Murugan" shouldn't match a customer just called "Lakshmi"</td></tr>
+    <tr><td>Full multi-word name spoken</td><td><code>+0.15</code> per extra word</td><td>Saying the full name should beat a first-name-only match</td></tr>
+    <tr><td>Very short words (2 letters or less)</td><td>capped at <code>0.5</code></td><td>Stops tiny words matching by accident</td></tr>
+  </table>
+  <p>In our 1.06 vs 0.86 example the gap is 0.2, bigger than 0.1, so Munshi is sure. If the owner says only "Lakshmi", both
+  Lakshmis score 1.0, the gap is 0, so Munshi asks which one. That is the right behaviour: <b>when unsure, ask; never guess with money</b>.</p>
+  <div class="say"><p>"We match names by sound and by edit distance, the same family of techniques spell-checkers use, tuned for
+  Indian names. And when two customers are too close to call, Munshi asks instead of guessing."</p></div>
+</section>
+
+<!-- ============================================================ 5.4 MONEY + STATE MACHINE -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span><span class="tag grey">the maths</span></div>
+  <h1>5.4 Money maths and the conversation engine</h1>
+  <h2>The price formula (engine.js, <code>priceLine</code>)</h2>
+  <div class="formula">line amount = round( quantity in the item's own unit × price per unit )<br>
+  entry total = sum of line amounts<br>
+  new balance = old balance + entry total &nbsp;&nbsp;(payments subtract)</div>
+  <p><b>Unit conversion:</b> grams → kilo (÷1000), ml → litre (÷1000), dozen → pieces (×12). A quantity with no unit uses the item's default unit. Quantities are rounded to 3 decimals before pricing.</p>
+
+  <div class="grid2">
+    <div class="work"><b>Demo bill (seed prices)</b>
+      <div class="row"><span>2 kg Ponni rice × ₹60</span><span>₹120</span></div>
+      <div class="row"><span>1 packet Aavin milk × ₹27</span><span>₹27</span></div>
+      <div class="row"><span>Entry total</span><span>₹147</span></div>
+      <div class="row"><span>Lakshmi akka's old balance</span><span>₹1,718</span></div>
+      <div class="row"><span>New total due</span><span>₹1,865</span></div></div>
+    <div class="work"><b>Unit conversions (checked in the engine)</b>
+      <div class="row"><span>"500 grams toor dal" → 0.5 kg × ₹140</span><span>₹70</span></div>
+      <div class="row"><span>"ek dozen ande" → 12 eggs × ₹7</span><span>₹84</span></div>
+      <div class="row"><span>"Ravi ne saade teen sau diye" → 3.5 × 100</span><span>₹350 paid</span></div>
+      <div class="row"><span>"rice price 65", then 2 kg rice</span><span>₹130</span></div>
+      <div class="row"><span>Price comes from</span><span>the shop's list</span></div></div>
+  </div>
+
+  <h2>Safety rules around money</h2>
+  <table>
+    <tr><th>Rule</th><th>What the owner hears</th></tr>
+    <tr><td>Nothing is saved without a spoken yes</td><td>"... ₹147. Total due ₹1,865. Correct?"</td></tr>
+    <tr><td>Entries above ₹3,000 need a second yes (<code>LARGE_AMOUNT</code>)</td><td>"Selvi akka, 60 kilo Ponni rice, ₹3,600..." → "sari" → "₹3,600. That is large. Confirm?"</td></tr>
+    <tr><td>Confidence below 0.7 (<code>MIN_CONFIDENCE</code>)</td><td>"Sorry, say again?" On the second failure: the text is shown, editable, with tap-to-fix chips</td></tr>
+    <tr><td>An unclear reply to "Correct?" never cancels and never saves</td><td>"hmm" → "Say yes to save, or say the change."</td></tr>
+    <tr><td>Undo also needs a yes, and never deletes</td><td>"Delete Lakshmi akka ₹147 credit? Correct?" → the entry is marked void, kept for the record</td></tr>
+    <tr><td>A price change by voice needs a yes</td><td>"Ponni rice: ₹60 to ₹65 per kilo. Correct?"</td></tr>
+  </table>
+
+  <h2>The conversation is a state machine</h2>
+  <p>A <b>state machine</b> means Munshi always knows which step it is on, and each reply moves it to a known next step.</p>
+  <svg viewBox="0 0 760 175" width="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#1c8160"/></marker></defs>
+    <g font-size="10.5">
+      <rect x="5" y="62" width="90" height="44" rx="8" fill="#fff" stroke="#1c8160" stroke-width="2"/><text x="50" y="82" text-anchor="middle" font-weight="700">Idle</text><text x="50" y="97" text-anchor="middle">owner speaks</text>
+      <rect x="135" y="62" width="110" height="44" rx="8" fill="#fff" stroke="#1c8160" stroke-width="2"/><text x="190" y="82" text-anchor="middle" font-weight="700">Parse + match</text><text x="190" y="97" text-anchor="middle">confidence ≥ 0.7?</text>
+      <rect x="290" y="2" width="140" height="40" rx="8" fill="#fff6dc" stroke="#b97710"/><text x="360" y="19" text-anchor="middle" font-weight="700">Ask a missing piece</text><text x="360" y="33" text-anchor="middle">which one? price? phone?</text>
+      <rect x="290" y="62" width="140" height="44" rx="8" fill="#fff6dc" stroke="#b97710" stroke-width="2"/><text x="360" y="82" text-anchor="middle" font-weight="700">Read back</text><text x="360" y="97" text-anchor="middle">"... Correct?"</text>
+      <rect x="290" y="128" width="140" height="40" rx="8" fill="#fbeceb" stroke="#c0392b"/><text x="360" y="145" text-anchor="middle" font-weight="700">Say again</text><text x="360" y="159" text-anchor="middle">2nd time: edit + chips</text>
+      <rect x="475" y="2" width="130" height="40" rx="8" fill="#fff6dc" stroke="#b97710"/><text x="540" y="19" text-anchor="middle" font-weight="700">Large check</text><text x="540" y="33" text-anchor="middle">over ₹3,000: yes again</text>
+      <rect x="475" y="62" width="130" height="44" rx="8" fill="#eef1f6" stroke="#4a6da7"/><text x="540" y="82" text-anchor="middle" font-weight="700">Correction</text><text x="540" y="97" text-anchor="middle">"no, milk two" → re-read</text>
+      <rect x="650" y="62" width="105" height="44" rx="8" fill="#dff3e8" stroke="#1c8160" stroke-width="2"/><text x="702" y="82" text-anchor="middle" font-weight="700">Saved</text><text x="702" y="97" text-anchor="middle">on "sari / yes"</text>
+      <rect x="475" y="128" width="130" height="40" rx="8" fill="#fff" stroke="#999"/><text x="540" y="145" text-anchor="middle" font-weight="700">Cancelled</text><text x="540" y="159" text-anchor="middle">only on a clear "no"</text>
+    </g>
+    <g stroke="#1c8160" stroke-width="1.8" fill="none" marker-end="url(#b)">
+      <line x1="95" y1="84" x2="133" y2="84"/><line x1="245" y1="80" x2="288" y2="80"/><line x1="245" y1="72" x2="288" y2="28"/><line x1="245" y1="96" x2="288" y2="145"/>
+      <line x1="360" y1="42" x2="360" y2="60"/><line x1="430" y1="76" x2="473" y2="28"/><line x1="430" y1="84" x2="473" y2="84"/><line x1="430" y1="98" x2="473" y2="145"/>
+      <line x1="605" y1="22" x2="680" y2="60"/><line x1="430" y1="70" x2="648" y2="70"/>
+      <path d="M540,106 C540,120 400,120 380,108"/>
+    </g>
+  </svg>
+  <div class="say"><p>"The AI never touches money. Prices come from the shop's own list, the maths is in one file, and every
+  entry is read back and needs a yes. Anything over ₹3,000 needs a second yes. If Munshi isn't sure, it asks; it never guesses."</p></div>
+</section>
+
+<!-- ============================================================ 5.5 COPILOT -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span><span class="tag grey">the maths</span></div>
+  <h1>5.5 Collections Copilot: who to collect from today</h1>
+  <p>The owner asks <b>"Munshi, who should I chase today?"</b> (or "yaar kitta baaki kekkanum?" / "aaj kisse paise maangne hain?").
+  The home screen card "Munshi's brief" shows the same top 3, each with a reason and a tone. This is plain, deterministic
+  code (<code>core/collections.js</code>), not an AI, so it can never invent an amount.</p>
+
+  <h2>Step 1: who is eligible</h2>
+  <ul>
+    <li>Balance above ₹0, and <b>no payment for at least 7 days</b> (<code>BRIEF_DAYS</code>), or never paid and the first entry is that old.</li>
+    <li>Not reminded in the last <b>3 days</b> (<code>SNOOZE_DAYS</code>): give people time to pay.</li>
+  </ul>
+  <h2>Step 2: learn each customer's habit</h2>
+  <div class="formula">usual gap = median of the days between payments (counting from their first entry)<br>
+  profile = "new" (never paid) · "reliable" (usual gap ≤ 10 days) · "slow" (otherwise)</div>
+  <p class="small">The median (the middle value) is used instead of the average so one very late month doesn't spoil a good customer's record.</p>
+  <h2>Step 3: rank by money × lateness</h2>
+  <div class="formula">lateness = days since last payment ÷ usual gap &nbsp;&nbsp;(reliable payers)<br>
+  lateness = days since last payment ÷ 7 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(everyone else)<br>
+  score = round( balance × min(lateness, 4) ) &nbsp;&nbsp;→ top 3 by score</div>
+  <p>The cap at 4 stops a tiny, ancient balance from beating a big recent one.</p>
+
+  <div class="work"><b>Worked example: the real brief from the demo data</b>
+    <div class="row"><span>Selvi akka: ₹2,450, 20 days, never paid → 2450 × min(20÷7, 4) = 2450 × 2.857</span><span>score 7,000</span></div>
+    <div class="row"><span>Fatima didi: ₹2,100, 11 days, never paid → 2100 × 1.571</span><span>score 3,300</span></div>
+    <div class="row"><span>Lakshmi akka: ₹1,718, 12 days, never paid → 1718 × 1.714</span><span>score 2,945</span></div>
+    <div class="row"><span>Spoken: "Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days."</span><span></span></div>
+  </div>
+
+  <h2>Step 4: pick a tone (changes only the bill's closing line)</h2>
+  <table>
+    <tr><th>Situation</th><th>Tone</th></tr>
+    <tr><td>Balance over ₹3,000 and 30+ days late</td><td><b>Firm</b>, whatever their history</td></tr>
+    <tr><td>Reliable payer</td><td><b>Gentle</b>, unless days late &gt; 2 × usual gap + 14, then <b>Normal</b></td></tr>
+    <tr><td>Slow payer</td><td><b>Normal</b>; <b>Firm</b> from 21 days</td></tr>
+    <tr><td>New (never paid)</td><td><b>Gentle</b> under 14 days, <b>Normal</b> from 14, <b>Firm</b> from 45</td></tr>
+  </table>
+  <p>In the demo, Selvi (20 days) gets Normal; Fatima (11) and Lakshmi (12) get Gentle. <b>"Remind these 3"</b> opens a queue,
+  and each WhatsApp bill still goes only on the owner's tap. Afterwards the card shows the rupees paid within 7 days of a reminder (<code>reminderEffect</code>), so the owner sees that it works.</p>
+  <div class="say"><p>"The Copilot is our AI-first feature, but the ranking is plain maths over the confirmed ledger: balance
+  times lateness, using each customer's own payment habit. It explains itself ('20 days, never paid'), picks a polite tone,
+  and never sends anything without the owner's tap."</p></div>
+</section>
+
+<!-- ============================================================ 5.6 DATA -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span></div>
+  <h1>5.6 Data you can trust, online or offline</h1>
+  <div class="grid2">
+    <div class="card"><h3>Append-only ledger</h3><p>Entries are never deleted. Cancel or undo sets a <code>voidedAt</code> time; balances ignore void entries. Like a bank statement, the history is always there. The database also refuses edits to an entry's amount (a trigger).</p></div>
+    <div class="card"><h3>Offline first, outbox sync</h3><p>Every change is saved on the phone first, then queued in an outbox with a sequence number. When there's signal it is pushed to Supabase. The badge shows "10 waiting" → "synced". A shop never waits for the network.</p></div>
+    <div class="card"><h3>Merging two phones</h3><p>If two devices change the same record, the newer change wins (last-write-wins). For entries, a void is never undone by a merge: the earliest void wins. New changes are pulled by the server's clock, never the phone's (phone clocks can be wrong).</p></div>
+    <div class="card"><h3>IDs that never collide</h3><p>Every record has a random UUID, not 1, 2, 3, so several phones and the admin page can write to one shop without clashes.</p></div>
+    <div class="card"><h3>Each shop sees only its data</h3><p>Supabase Row Level Security: the database itself checks the shop id inside the signed-in token on every row. Tested: inserting another shop's row is refused; shop A sees 0 of shop B's rows.</p></div>
+    <div class="card"><h3>PINs handled safely</h3><p>Shop code + 4-digit PIN. The server turns it into a password with HMAC-SHA256 and a secret "pepper", so the PIN is never stored. 5 wrong PINs in 15 minutes → locked (429).</p></div>
+    <div class="card"><h3>A failed save is never hidden</h3><p>If the phone can't save (storage full), a banner appears with a retry. Unreadable stored data is backed up and marked "recovered", then sync pulls everything again.</p></div>
+    <div class="card"><h3>Every entry records how it was made</h3><p><code>source</code>: earpiece / wispr / typed / chip. <code>outcome</code>: first_time / corrected / undone / voided. This is how the pilot measures accuracy.</p></div>
+  </div>
+
+  <h2>Munshi learns the shop's own words</h2>
+  <p>If the recogniser keeps hearing "lukku" for Lakshmi, the owner fixes it once with a tap-to-fix chip. When that entry is
+  confirmed, Munshi says <i>"I will remember 'lukku' means Lakshmi akka"</i> and matches it from then on, offline. Limits:
+  at most 10 words per customer or item, never a word that already means someone else, and never before a yes.</p>
+  <p>Every "Sorry, say again" is also kept on the phone (Settings → Not understood) and copies out as a test row, so a new
+  phrasing a mentor tries today can become a test in minutes.</p>
+  <div class="say"><p>"Entries are append-only like a bank statement, saved on the phone first and synced through an outbox, so
+  no signal never means a lost sale. Each shop's data is locked down in the database itself, and the app learns each shop's
+  words from the owner's corrections."</p></div>
+</section>
+
+<!-- ============================================================ 5.7 FALLBACKS -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span><span class="tag grey">fallbacks</span></div>
+  <h1>5.7 The fallback ladder: what happens when things fail</h1>
+  <p>Mentors are told to look for fallbacks. This is the single most important table to know. Every outside dependency has a plan B, and the core ledger has no outside dependency at all.</p>
+  <table>
+    <tr><th>What fails</th><th>What the owner experiences</th><th>How it's built</th></tr>
+    <tr><td>No Gemini key at all</td><td>Everything works; the badge shows "rules · no key"</td><td>Rule parser on the phone; server returns 503 and the phone moves on</td></tr>
+    <tr><td>Gemini slow (&gt; 6 s), errors or out of quota</td><td>Nothing visible; the rules answer</td><td>6 s abort timer; any failure resolves to "no answer", and the rules result is used</td></tr>
+    <tr><td>Too many AI calls (rate limit)</td><td>Nothing visible</td><td>429 from our server → the phone falls back to rules</td></tr>
+    <tr><td>Gemini answers, but less sure than the rules</td><td>The rules' answer is used</td><td><code>pickParse</code> confidence rule</td></tr>
+    <tr><td>Speech recognition's first guess makes no sense</td><td>Still understood</td><td>The other 2 guesses are tried; in a yes/no step a "yes" among them wins</td></tr>
+    <tr><td>Speech is unclear (low confidence)</td><td>Audio clip sent to Gemini for transcript + parse, or "Sorry, say again?"</td><td><code>/api/transcribe-parse</code>; second failure shows editable text + tap-to-fix chips</td></tr>
+    <tr><td>No mic or mic blocked</td><td>Type in the box or tap a "Try saying" chip</td><td>Same engine handles typed text</td></tr>
+    <tr><td>No Tamil or Hindi voice on the phone</td><td>English read-back, and the reply is always shown as large text</td><td>Voice selection in <code>speech.js</code></td></tr>
+    <tr><td>No internet</td><td>Entries save normally; badge counts "n waiting"</td><td>Service worker serves the app; outbox syncs later</td></tr>
+    <tr><td>Our server is asleep or down</td><td>Recording still works</td><td>The ledger lives on the phone; the server only proxies AI and sync</td></tr>
+    <tr><td>Phone can't save (storage)</td><td>A banner with retry; never silent</td><td><code>persist</code> / <code>retrySave</code> in <code>data.js</code></td></tr>
+    <tr><td>Two phones edit the same record</td><td>The newer change wins; a void is never undone</td><td><code>mergeRecord</code> in <code>sync.js</code></td></tr>
+    <tr><td>WhatsApp not wanted or blocked</td><td>The bill is visible in the app and can be shown at the counter</td><td><code>whatsapp.js</code> builds the text either way</td></tr>
+  </table>
+  <div class="say"><p>"We designed for failure first. Turn off the AI: it still works. Turn off the internet: it still saves.
+  Block the mic: type or tap. The only thing that can't fail silently is a save; that always shows a banner."</p></div>
+  <div class="deep"><p><b>Why rules first and AI as an upgrade (not the other way round)?</b> Three reasons: the shop must work
+  offline; each AI call costs money at 10,000-shop scale; and a rule parser is predictable and testable. The AI handles the
+  long tail of strange phrasings, and the "Not understood" log turns those into new rules over time.</p></div>
+</section>
+
+<!-- ============================================================ 5.8 PROOF -->
+<section class="page">
+  <div class="sec"><span class="tag amber">Build depth · 50%</span><span class="tag grey">proof</span></div>
+  <h1>5.8 How we know it works</h1>
+  <table>
+    <tr><th>Check</th><th>What it proves</th><th>Result (12 Dec 2026)</th></tr>
+    <tr><td>342 automated tests (<code>npm test</code>)</td><td>Every voice flow, checked down to the exact reply text and final balance (₹1,865, ₹740, the ₹3,000 check, undo, misheard names, Copilot)</td><td><b>342 pass, 0 fail</b></td></tr>
+    <tr><td>Parser evaluation (<code>npm run eval</code>)</td><td>215 golden commands across 7 slices; a held-out slice that is never tuned on</td><td><b>99.1%</b>; held-out <b>95.7%</b></td></tr>
+    <tr><td>Type check (<code>npm run typecheck</code>)</td><td>The code's data shapes are consistent (TypeScript checking plain JavaScript)</td><td>Runs in CI</td></tr>
+    <tr><td>CI on every push (GitHub Actions)</td><td>Tests, type check and the eval baseline must pass before merging</td><td>Fails if any eval slice drops</td></tr>
+    <tr><td>Browser smoke run</td><td>Drives the demo script and every screen in a real headless Chrome; two runs are compared to prove a change kept every reply and balance</td><td>Used before UI changes</td></tr>
+    <tr><td>Supabase security checks</td><td>Append-only trigger, cross-shop access refused, PIN lockout, server timestamps</td><td>All pass (field-test notes)</td></tr>
+  </table>
+  <div class="plain"><p><b>Golden set</b> = a list of example commands with the correct answer written next to each. <b>Held-out</b>
+  = examples written before tuning and never used to tune, so the score is honest. <b>CI</b> = a robot that runs all the
+  checks on every code change.</p></div>
+  <div class="say"><p>"Every claim I've made is a test. The reply text and the final balance of every voice flow are checked
+  automatically on every change, and the language understanding is scored against 215 commands, including a held-out set we
+  never tuned on."</p></div>
+
+  <h2>Build depth in one breath</h2>
+  <ol>
+    <li><b>Understanding:</b> own rule parser for mixed Tamil/Hindi/English, native script and spoken numbers, 99.1% with no AI.</li>
+    <li><b>Matching:</b> phonetic + edit-distance fuzzy matching with honorific tie-breaks and an ambiguity question.</li>
+    <li><b>Money:</b> all maths in code from the shop's prices, unit conversion, read-back, double confirm over ₹3,000.</li>
+    <li><b>Conversation:</b> a state machine that asks for what's missing, takes corrections, never saves or cancels on an unclear reply.</li>
+    <li><b>Copilot:</b> balance × lateness ranking with per-customer habits and tones.</li>
+    <li><b>Data:</b> append-only, offline-first outbox sync, row-level security, learned aliases.</li>
+    <li><b>Fallbacks:</b> AI, network, mic, voice and server can each fail and the counter keeps working.</li>
+  </ol>
+</section>
+
+<!-- ============================================================ 6 RELIABILITY -->
+<section class="page">
+  <div class="sec"><span class="tag">Live reliability · 20%</span></div>
+  <h1>6. Live reliability: making it hold up off-script</h1>
+  <h2>Pre-flight checklist (10 minutes before)</h2>
+  <ul class="check">
+    <li>Open <code>https://bolkhata-u3w6.onrender.com/api/health</code>. Render's free tier sleeps: the first load can take ~50 s. Check <code>"llm": "gemini"</code> and the latest <code>version</code>.</li>
+    <li>Open <code>/app</code> on the demo phone (Android Chrome) and the laptop. Settings → <b>Reset demo data</b>.</li>
+    <li>Settings → Speech recognition: <b>en-IN</b> for English-speaking mentors, <b>ta-IN</b> / <b>hi-IN</b> for Tamil / Hindi (yes/no works in all three).</li>
+    <li>Settings → Voice: "Listen for sari / no after a question" <b>on</b>, so mentors can answer hands-free.</li>
+    <li>Headphones with a mic help in a noisy hall. Hold the big button (space bar on a laptop).</li>
+    <li>Phone charged, laptop charger, a hotspot ready.</li>
+  </ul>
+  <div class="warn"><p><b>If Render or the Wi-Fi is down:</b> on the laptop run <code>node server.js</code> and open
+  <code>http://localhost:3000/app</code>. The phone can reach the laptop over a hotspot. With no Gemini key everything still
+  works on the rule parser (badge: "rules · no key"). Saying this calmly is itself a reliability point.</p></div>
+
+  <h2>Between mentors</h2>
+  <ul>
+    <li>Settings → <b>Reset demo data</b> (Lakshmi akka back to ₹1,718).</li>
+    <li>Settings → <b>Not understood</b>: anything a mentor said that failed is listed. In the 5-hour build sprint, copy it
+    into <code>eval/golden/</code> with the right answer, fix it, and run <code>npm test &amp;&amp; npm run eval</code>.</li>
+  </ul>
+
+  <h2>Hand the mentor this card: six things to try, off script</h2>
+  <table>
+    <tr><th>Try</th><th>What should happen</th></tr>
+    <tr><td>"Lakshmi akka, two kilo rice and one milk, on credit"</td><td>Read back with ₹147 and the new total; saved only after "yes" / "sari" / "haan" / "ok"</td></tr>
+    <tr><td>Say <b>"Yes"</b> with the recogniser on Tamil or Hindi</td><td>Still a yes (Chrome writes it as <span class="ta">எஸ்</span> / "yas" in Devanagari); "theek hai", "sari sari", "aamaam" too</td></tr>
+    <tr><td>"Cancel last entry", then mumble something</td><td>"Say yes to go ahead, or no to cancel." Nothing changes until a clear yes or no</td></tr>
+    <tr><td>"Ravi gave two fifty" / "Ravi ne saade teen sau diye"</td><td>₹250 / ₹350 payment read back with the balance</td></tr>
+    <tr><td>"rice price 65", then "Lakshmi akka two kilo rice"</td><td>Old → new price confirmed by voice, then ₹130 on the bill</td></tr>
+    <tr><td>"Lakshmi akka account kaatu" / "who should I chase today?"</td><td>Balance spoken and her page opens / the top 3 to collect from, with reasons</td></tr>
+  </table>
+  <p>Also good off-script tries: "Lechumi akka half kilo toor dal" (misheard name → Lakshmi, ₹70), "Lakshmi one kilo sugar"
+  (asks which Lakshmi), "Selvam two kilo atta udhaar" (new customer flow), "Selvi akka 60 kilo rice udhaar" (the ₹3,000 double check).</p>
+</section>
+
+<section class="page">
+  <div class="sec"><span class="tag">Live reliability · 20%</span></div>
+  <h2 style="margin-top:0">Known gaps: say them before a mentor finds them</h2>
+  <div class="warn">
+    <ul>
+      <li>Grams said for an item priced per packet ("200 grams butter") are not converted; the ₹3,000 double check catches a large wrong total.</li>
+      <li>"yes do it": "do" is also Hindi for "two", so it is read as a number. Plain "yes" works.</li>
+      <li>Reminder-queue voice commands come through the earpiece; the big mic button is on Home only.</li>
+      <li>Learned customer words stay on the phone they were taught on (no database column yet; adding one needs a migration).</li>
+      <li>Speech recognition needs Chrome and, in practice, internet. Without it, type or tap.</li>
+      <li>Held-out accuracy is 95.7%, not 100%: some phrasings will still get "say again". That's why every entry is read back.</li>
+    </ul>
+  </div>
+  <div class="say"><p>"Here's what it doesn't do yet..." Mentors trust a team that names its own limits, and it stops a
+  surprise from looking like a crash.</p></div>
+
+  <h2>If something goes wrong in front of a mentor</h2>
+  <table>
+    <tr><th>What happens</th><th>What to say and do</th></tr>
+    <tr><td>"Sorry, say again?"</td><td>"That's the safety net: below 70% confidence it asks instead of guessing." Say it again, or tap a chip.</td></tr>
+    <tr><td>Wrong item or customer read back</td><td>"This is why it reads back before saving." Say "no, milk two" to show the correction flow.</td></tr>
+    <tr><td>The page is slow to load</td><td>"Render's free tier is waking up." Switch to the laptop at localhost.</td></tr>
+    <tr><td>The mic doesn't open</td><td>Check Chrome's mic permission; meanwhile type the same sentence. "Same engine, typed."</td></tr>
+    <tr><td>A balance looks wrong</td><td>Settings → Reset demo data, then redo. Explain the maths with the ₹147 example.</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ 7 Q&A -->
+<section class="page">
+  <div class="kicker">Be ready</div>
+  <h1>7. Questions mentors are likely to ask</h1>
+  <div class="qa"><div class="q">What did you build beyond the APIs?</div><div class="a">The rule parser for mixed Tamil/Hindi/English (99.1% with no AI), fuzzy name matching, all money maths, the confirmation state machine, the Collections Copilot ranking, offline outbox sync and the fallbacks. Chrome only gives us words; the AI is optional.</div></div>
+  <div class="qa"><div class="q">What happens if Gemini is down or the key runs out?</div><div class="a">Nothing visible. Every AI call has a 6-second timeout and any failure falls back to the rule parser on the phone. You can see it right now: the badge says whether we're on rules or AI.</div></div>
+  <div class="qa"><div class="q">How do you stop a wrong amount being saved?</div><div class="a">Four layers: the AI never calculates money; every entry is read back with the total and needs a spoken yes; anything over ₹3,000 needs a second yes; and an unclear reply re-asks instead of saving. Undo is one command and keeps the history.</div></div>
+  <div class="qa"><div class="q">Why not just send everything to an LLM?</div><div class="a">Cost (about ₹0.01–0.05 per call adds up across 10,000 shops), offline use (shops lose signal), speed (rules answer in milliseconds) and predictability (rules are testable). The LLM helps with the long tail of hard sentences.</div></div>
+  <div class="qa"><div class="q">How does it handle two customers with the same name?</div><div class="a">Honorifics break ties ("akka" vs nothing). If two names still score within 0.1 of each other, it asks "Lakshmi akka or Lakshmi Murugan?"</div></div>
+  <div class="qa"><div class="q">What if the customer isn't in the list?</div><div class="a">Below a 0.75 match it asks "New customer Selvam. Add?" and takes the phone number by voice.</div></div>
+  <div class="qa"><div class="q">How do you measure accuracy?</div><div class="a">215 golden commands in 7 slices, scored on intent, customer, items and amount together. 99.1% overall, 95.7% on a held-out set never tuned on. CI fails if any slice drops. In the pilot, every entry records whether it was corrected or undone.</div></div>
+  <div class="qa"><div class="q">Does it work offline?</div><div class="a">Yes for recording: the app is cached on the phone and entries save locally, then sync through an outbox. Chrome's speech recognition usually needs internet, so offline the owner types or taps.</div></div>
+  <div class="qa"><div class="q">Is it always listening? What about privacy?</div><div class="a">Never. Push-to-talk, plus one 6-second window after a question. Request bodies are never logged, the AI key stays on the server, each shop's data is isolated in the database, and no message is sent without the owner's tap.</div></div>
+  <div class="qa"><div class="q">Where does Wispr Flow fit in?</div><div class="a">It's one of three voice inputs. Text Wispr dictates into the command box submits itself after 0.7 s of quiet, and every entry records <code>source: 'wispr'</code> so the pilot can compare voice modes.</div></div>
+  <div class="qa"><div class="q">How does the Copilot decide?</div><div class="a">Balance × lateness, where lateness uses each customer's own median payment gap, capped at 4×. People who paid in the last 7 days or were reminded in the last 3 are left out. Plain code, so it never invents a number.</div></div>
+  <div class="qa"><div class="q">What would you build next?</div><div class="a">"Ask your shop anything" (the AI picks the question, code computes the answer), a customer tab with a UPI pay link, IndexedDB storage, and on-device Tamil/Hindi speech models to remove the dependence on Google's free recogniser.</div></div>
+  <div class="qa"><div class="q">What's the tech stack?</div><div class="a">Plain JavaScript in the browser (no framework, no build step) as an installable web app; Node.js server with zero npm packages; Supabase (Postgres) for pilot sync; Gemini optional; Docker; GitHub Actions for CI.</div></div>
+  <div class="plain"><p><b>If you don't know an answer:</b> "Good question. I don't want to guess; here's how I'd find out..." is much better than
+  a wrong answer. Then point to the test, the file or the design doc.</p></div>
+</section>
+
+<!-- ============================================================ 8 GLOSSARY -->
+<section class="page">
+  <div class="kicker">For you</div>
+  <h1>8. Beginner glossary</h1>
+  <dl class="gloss">
+    <dt>API</dt><dd>A way for one program to ask another for something. "Send this sentence, get back JSON."</dd>
+    <dt>Endpoint</dt><dd>One specific API address on our server, like <code>/api/parse</code>.</dd>
+    <dt>JSON</dt><dd>A simple text format for structured data: <code>{"customer": "Lakshmi", "qty": 2}</code>.</dd>
+    <dt>Frontend / backend</dt><dd>Frontend = what runs on the phone (screens, and in Munshi most of the logic). Backend = our server.</dd>
+    <dt>PWA</dt><dd>Progressive Web App: a website that installs on the phone like an app, opens full screen and works offline.</dd>
+    <dt>Service worker</dt><dd>A small script the browser keeps that serves the app from the phone's storage when there's no network.</dd>
+    <dt>localStorage</dt><dd>Storage inside the browser on the phone where the demo ledger lives.</dd>
+    <dt>Web Speech API</dt><dd>Chrome's built-in, free speech-to-text. Supports en-IN, ta-IN and hi-IN.</dd>
+    <dt>speechSynthesis</dt><dd>The browser's built-in text-to-speech, used for the read-back.</dd>
+    <dt>LLM</dt><dd>Large Language Model, an AI that understands text. Ours is Google Gemini, optional.</dd>
+    <dt>Prompt</dt><dd>The instructions sent to the LLM. Ours ends with "Never calculate prices or totals."</dd>
+    <dt>Parser</dt><dd>Code that turns a sentence into structured facts (intent, customer, items).</dd>
+    <dt>Intent</dt><dd>What the owner wants: credit, payment, query, undo, reminder, chase, confirm…</dd>
+    <dt>Confidence</dt><dd>A 0-to-1 score of how sure the parser is. Below 0.7 → "say again".</dd>
+    <dt>Transliteration</dt><dd>Rewriting Tamil or Devanagari letters in Latin letters.</dd>
+    <dt>Fuzzy matching</dt><dd>Finding the closest match even when spelled or heard wrong.</dd>
+    <dt>Levenshtein distance</dt><dd>The number of single-letter edits between two words. "cat" → "cut" = 1.</dd>
+    <dt>Phonetic key</dt><dd>A version of a word based on its sound, so "Lechumi" and "Lakshmi" look alike.</dd>
+    <dt>State machine</dt><dd>A design where the app is always in one known step and each input moves it to a known next step.</dd>
+    <dt>Fallback</dt><dd>Plan B that runs automatically when plan A fails.</dd>
+    <dt>Timeout</dt><dd>Giving up on a slow request after a set time (6 s for the AI).</dd>
+    <dt>Rate limit</dt><dd>A cap on requests per person per time window, to stop abuse and cost blow-ups.</dd>
+    <dt>HTTP status codes</dt><dd>200 OK · 201 created · 400 bad input · 401 not signed in · 413 too large · 429 too many requests · 503 not available.</dd>
+    <dt>Supabase</dt><dd>A hosted Postgres database with sign-in, used for pilot sync.</dd>
+    <dt>RLS</dt><dd>Row Level Security: the database itself checks who may see each row.</dd>
+    <dt>Outbox</dt><dd>A queue of changes waiting to be sent when there is signal.</dd>
+    <dt>Last-write-wins</dt><dd>When two copies disagree, the newer change is kept.</dd>
+    <dt>Append-only</dt><dd>Records are only ever added, never edited or deleted. Undo adds a "void" mark.</dd>
+    <dt>UUID</dt><dd>A long random ID, unique without any central counter.</dd>
+    <dt>HMAC / pepper</dt><dd>A way of turning the PIN into a password using a server secret, so the PIN itself is never stored.</dd>
+    <dt>Node.js</dt><dd>JavaScript that runs on a server. Our server uses only its built-in library.</dd>
+    <dt>Docker</dt><dd>Packages the app so <code>docker compose up</code> runs it the same way on any machine.</dd>
+    <dt>Render</dt><dd>The hosting service for the live demo (free tier, sleeps when idle).</dd>
+    <dt>CI</dt><dd>Continuous Integration: GitHub runs every test on every change.</dd>
+    <dt>Golden set / held-out</dt><dd>Test examples with known right answers / examples kept aside and never tuned on.</dd>
+    <dt>wa.me link</dt><dd>A WhatsApp link that opens a chat with a pre-filled message; the owner taps send.</dd>
+    <dt>Median</dt><dd>The middle value of a sorted list. Less affected by one extreme value than the average.</dd>
+  </dl>
+</section>
+
+<!-- ============================================================ 9 RESOURCES -->
+<section class="page">
+  <div class="kicker">For you</div>
+  <h1>9. Resources</h1>
+  <h2>"Show me the code": which file to open</h2>
+  <table>
+    <tr><th>If asked about…</th><th>Open</th><th>Point at</th></tr>
+    <tr><td>Money maths</td><td><code>public/js/engine.js</code></td><td><code>priceLine</code> and <code>computeDraft</code> (search "maths")</td></tr>
+    <tr><td>Thresholds (0.7, ₹3,000) and rules-vs-AI</td><td><code>public/js/core/policy.js</code></td><td><code>MIN_CONFIDENCE</code>, <code>LARGE_AMOUNT</code>, <code>pickParse</code></td></tr>
+    <tr><td>Name matching</td><td><code>public/js/match.js</code></td><td><code>phonetic</code>, <code>levenshtein</code>, <code>similarity</code>, <code>CUSTOMER_THRESHOLD</code></td></tr>
+    <tr><td>Understanding sentences</td><td><code>public/js/parser.js</code>, <code>numbers.js</code>, <code>translit.js</code></td><td><code>parseRules</code>, the yes/no word lists at the top</td></tr>
+    <tr><td>Collections Copilot</td><td><code>public/js/core/collections.js</code></td><td><code>copilotBrief</code>, <code>pickTone</code>, <code>payerProfile</code></td></tr>
+    <tr><td>The AI prompt and checks</td><td><code>server/gemini.js</code></td><td>the prompt text, <code>sanitize</code>, <code>LLM_TIMEOUT_MS</code></td></tr>
+    <tr><td>API routes</td><td><code>server.js</code></td><td>the comment block at the top lists every route</td></tr>
+    <tr><td>Sync and merging</td><td><code>public/js/sync.js</code></td><td><code>mergeRecord</code>, the outbox</td></tr>
+    <tr><td>Reply text in 3 languages</td><td><code>public/js/replies.js</code></td><td>en / ta / hi for every reply</td></tr>
+    <tr><td>Database and security</td><td><code>supabase/migrations/001_pilot.sql</code></td><td>tables, RLS policies, append-only trigger</td></tr>
+    <tr><td>Tests</td><td><code>tests/engine.test.js</code></td><td>tests that check exact replies and balances</td></tr>
+    <tr><td>Accuracy evaluation</td><td><code>eval/golden/*.jsonl</code>, <code>eval/report.md</code></td><td>the test commands and the latest report</td></tr>
+    <tr><td>Decisions</td><td><code>docs/adr/</code></td><td>why we chose each design</td></tr>
+  </table>
+
+  <h2>Commands (run in the project folder)</h2>
+  <table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td><code>docker compose up --build</code></td><td>Runs the whole app; open http://localhost:3000/app</td></tr>
+    <tr><td><code>node server.js</code></td><td>Same, without Docker (needs Node 18+)</td></tr>
+    <tr><td><code>npm test</code></td><td>Runs the 342 tests</td></tr>
+    <tr><td><code>npm run eval</code></td><td>Scores the parser on the 215 golden commands (<code>-- --failures</code> lists misses)</td></tr>
+  </table>
+
+  <h2>Learn the ideas (official docs and references)</h2>
+  <ul>
+    <li>Web Speech API (MDN): https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API</li>
+    <li>Progressive Web Apps (web.dev): https://web.dev/explore/progressive-web-apps</li>
+    <li>Service workers (MDN): https://developer.mozilla.org/en-US/docs/Web/API/Service_Worker_API</li>
+    <li>Gemini API docs: https://ai.google.dev/gemini-api/docs</li>
+    <li>Supabase Row Level Security: https://supabase.com/docs/guides/database/postgres/row-level-security</li>
+    <li>Levenshtein distance (Wikipedia): https://en.wikipedia.org/wiki/Levenshtein_distance</li>
+    <li>Phonetic algorithms, e.g. Soundex (Wikipedia): https://en.wikipedia.org/wiki/Soundex</li>
+    <li>Finite-state machine (Wikipedia): https://en.wikipedia.org/wiki/Finite-state_machine</li>
+    <li>HTTP status codes (MDN): https://developer.mozilla.org/en-US/docs/Web/HTTP/Status</li>
+  </ul>
+  <p class="small"><b>Also in this repository:</b> <code>README.md</code> (demo script, edge cases) · <code>docs/finale-runbook.md</code> (day-of checklist) · <code>docs/Munshi_Pitch_Deck.pdf</code> · <code>docs/judges/Munshi_Round2_Jury_Guide.pdf</code> (market, competition, risks, pitch scripts).</p>
+</section>
+
+</body>
+</html>
