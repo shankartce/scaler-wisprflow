@@ -328,3 +328,7 @@ test('the index follows customers, items, removals and reset', () => {
 test('DEVICE_SETTINGS includes largeText, so it stays on the phone', () => {
   assert.ok(DEVICE_SETTINGS.includes('largeText'));
 });
+
+test('DEVICE_SETTINGS includes theme, so dark mode on one phone never changes another', () => {
+  assert.ok(DEVICE_SETTINGS.includes('theme'));
+});

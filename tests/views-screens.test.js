@@ -144,6 +144,15 @@ test('settings has a Large text toggle reflecting the setting', () => {
   assert.match(settingsView(settingsVm(store)), /<input type="checkbox" id="s-large" checked>/);
 });
 
+test('settings has a Theme picker (this phone only) that shows the saved choice, defaulting to the phone', () => {
+  const store = demo();
+  const html = settingsView(settingsVm(store));
+  assert.match(html, /<select id="s-theme">/);
+  assert.match(html, /<option value="system" selected>Same as phone<\/option><option value="light" >Light<\/option><option value="dark" >Dark<\/option>/);
+  store.setSetting('theme', 'dark');
+  assert.match(settingsView(settingsVm(store)), /<option value="dark" selected>Dark<\/option>/);
+});
+
 // A stand-in for the settings screen's DOM: every id bindSettings asks for is an EventTarget.
 function fakeRoot(ids) {
   const els = Object.fromEntries(ids.map((id) => [id, Object.assign(new EventTarget(), { value: '', checked: false })]));
@@ -164,6 +173,21 @@ test('Reset demo data re-applies the look, so Large text turns off with the rese
   });
   root.els['s-reset'].dispatchEvent(new Event('click'));
   assert.deepEqual(calls, ['reset', 'look:false', 'rerender']);
+});
+
+test('choosing a theme saves it on the phone and re-applies the look at once', () => {
+  const store = demo();
+  const looks = [];
+  const root = fakeRoot(['s-lang', 's-speak', 's-auto', 's-wa', 's-large', 's-theme', 's-shop', 's-export', 's-reset']);
+  bindSettings(/** @type {any} */ (root), {
+    store, bindSetup: () => {}, signIn: async () => {}, syncNow: async () => {}, pendingSync: () => 0,
+    signOut: () => {}, confirm: () => true, resetDemo: () => {}, rerender: () => {},
+    applyLook: () => looks.push(store.state.settings.theme),
+  });
+  root.els['s-theme'].value = 'dark';
+  root.els['s-theme'].dispatchEvent(new Event('change'));
+  assert.deepEqual(looks, ['dark']);
+  assert.equal(store.state.settings.theme, 'dark');
 });
 
 test('customer rows are links a keyboard can reach', () => {
