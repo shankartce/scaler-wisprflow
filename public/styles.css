@@ -260,10 +260,13 @@ main:has(#composer) { padding-bottom: 0; }
   margin: var(--sp-2) calc(-1 * var(--sp-4)) 0; padding: var(--sp-3) var(--sp-4) var(--sp-2);
   background: linear-gradient(to bottom, transparent, var(--paper) 14px);
 }
-/* While typing, the keyboard needs the room: the tabs step aside and the composer sits on the keyboard. */
-body:has(#typein:focus) .tabs { display: none; }
-body:has(#typein:focus) .composer { bottom: 0; }
-body:has(#typein:focus) { padding-bottom: 0; }
+/* While typing on a phone, the keyboard needs the room: the tabs step aside and the composer sits on the keyboard.
+   A laptop has no on-screen keyboard and its tabs are a sidebar, so they stay. */
+@media (max-width: 1023px) {
+  body:has(#typein:focus) .tabs { display: none; }
+  body:has(#typein:focus) .composer { bottom: 0; }
+  body:has(#typein:focus) { padding-bottom: 0; }
+}
 .composer .warn { margin-bottom: var(--sp-2); }
 .chiprow { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; padding: 2px 0 var(--sp-2); }
 .chiprow::-webkit-scrollbar { display: none; }
@@ -466,3 +469,115 @@ code { background: var(--code-bg); padding: 1px 5px; border-radius: 5px; }
 .missed { margin: 0 0 8px; padding-left: 18px; } .missed li { margin: 6px 0; overflow-wrap: anywhere; } .missed .sub { display: block; font-size: .8em; opacity: .7; }
 .pulse { animation: pulse-ring 1.2s ease-out 3; } @keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgba(37, 211, 102, .6); } 100% { box-shadow: 0 0 0 14px rgba(37, 211, 102, 0); } } @media (prefers-reduced-motion: reduce) { .pulse { animation: none; outline: 3px solid #25d366; } }
 .learned { margin-top: 6px; } .learned .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; } .learned .x { border: 0; background: none; font: inherit; cursor: pointer; padding: 0 2px; }
+
+/* ---------- screen sizes (docs/superpowers/specs/2026-12-13-responsive-layout-design.md) ----------
+   The phone layout above is the default. A small phone gets roomier confirm buttons, a tablet a centred column, and a
+   laptop (>= 1024 px, the same width as app/layout.js) a sidebar and two panes. Colours come from the tokens only,
+   so the dark look needs nothing here. */
+
+/* Small phones (360 px): Yes gets a whole row, so "Yes / Sari" stays on one line; No and Cancel share the next. */
+@media (max-width: 379px) {
+  .actions.confirm { grid-template-columns: 1fr 1fr; }
+  .actions.confirm .btn:first-child { grid-column: 1 / -1; }
+  .mic { width: 48px; height: 48px; }
+  .mic svg { width: 24px; height: 24px; }
+  .typebox { gap: 2px; }
+}
+
+/* Tablets and narrow laptop windows: one centred column, with the tabs under it. */
+@media (min-width: 600px) and (max-width: 1023px) {
+  main { max-width: 640px; }
+  .tabs { padding-inline: max(0px, calc((100% - 640px) / 2)); }
+}
+
+/* Mouse pointers get a hover on tappable rows and tabs. */
+@media (hover: hover) {
+  .row.click:hover { background: var(--paper); }
+  .chip:hover { border-color: var(--green-dark); }
+}
+
+/* Laptops: the top bar across, the tabs as a sidebar on the left, and each screen in two panes. */
+@media (min-width: 1024px) {
+  body.app {
+    --topbar-h: 4.5rem; --rail-w: 15rem; --pane-top: calc(var(--topbar-h) + var(--sp-5));
+    display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+    padding-bottom: 0;
+  }
+  body.app:has(#composer) { padding-bottom: 0; }
+  body.app .topbar { grid-column: 1 / -1; grid-row: 1; height: var(--topbar-h); padding-inline: var(--sp-5); }
+  body.app #persist-banner { grid-column: 2; grid-row: 2; margin: var(--sp-3) 32px 0; }
+  body.app main { grid-column: 2; grid-row: 3; width: 100%; max-width: 1240px; margin: 0 auto; padding: var(--sp-5) 32px; }
+  body.app main[data-screen="home"] { max-width: 1180px; padding-bottom: 0; }
+  body.app main[data-screen="settings"] { max-width: 824px; }
+
+  /* The sidebar. */
+  body.app .tabs {
+    grid-column: 1; grid-row: 2 / span 2; align-self: start;
+    position: sticky; top: var(--topbar-h); left: auto; right: auto; bottom: auto; height: calc(100dvh - var(--topbar-h));
+    display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4) var(--sp-3);
+    border-top: 0; border-right: 1px solid var(--line);
+  }
+  body.app .tabs button {
+    flex-direction: row; justify-content: flex-start; gap: var(--sp-3); min-height: var(--tap);
+    padding: var(--sp-2) var(--sp-3); border-radius: 12px; font-size: var(--fs-m); cursor: pointer;
+  }
+  body.app .tabs button:hover { background: var(--paper); color: var(--ink); }
+  body.app .tabs button.active { background: var(--green-bg); color: var(--green-dark); }
+  body.app .tabs button.active::before { top: 10px; bottom: 10px; left: 0; right: auto; width: 4px; height: auto; border-radius: 0 4px 4px 0; }
+
+  /* Panes that stay in view while the page scrolls, each scrolling on its own when it is taller than the window. */
+  .today-panel, .detail-pane, .col-side {
+    position: sticky; top: var(--pane-top); max-height: calc(100dvh - var(--pane-top) - var(--sp-5)); overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .pane > :first-child, .col-main > :first-child, .col-side > :first-child, .today-panel > :first-child { margin-top: 0; }
+
+  /* Home: the chat and composer on the left, today's numbers and the brief on the right. */
+  .home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: var(--sp-5); align-items: start; }
+  .home-main { min-width: 0; min-height: calc(100dvh - var(--pane-top)); display: flex; flex-direction: column; }
+  .home-main .thread { flex: 1; justify-content: flex-end; }
+  .home-main .composer { bottom: 0; margin-inline: 0; padding: var(--sp-3) 0 var(--sp-3); }
+  /* Chips wrap to exactly two rows (a chip is 40 px, or its text plus padding and border with Large text), and the
+     rest scroll inside; a phrase longer than the row ends in an ellipsis and still says the whole phrase when tapped. */
+  .home-main .chiprow { flex-wrap: wrap; max-height: calc(2px + var(--sp-2) + 2 * max(40px, var(--fs-s) * 1.4 + 18px)); overflow-y: auto; scrollbar-width: thin; }
+  .home-main .chiprow .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .msg.owner .bubble { max-width: 72%; }
+  .today-panel { display: flex; flex-direction: column; gap: var(--sp-3); padding: 2px; }
+  .today-panel .day-card { border-radius: var(--radius); padding: var(--sp-4); }
+  .today-panel #setup { margin: 0; }
+
+  /* Customers: the list on the left, the open customer (or the queue, or Add customer) on the right. */
+  .split { display: grid; grid-template-columns: minmax(20rem, 26rem) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+  .detail-pane { padding: 2px; }
+  .row.click[aria-current="true"] { background: var(--green-bg); box-shadow: inset 4px 0 0 var(--green); }
+
+  /* Prices: one line per item beside the Add item form. */
+  .screen-grid { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: var(--sp-5); align-items: start; }
+  .screen-grid .price-row {
+    grid-template-columns: minmax(7rem, 1fr) 5.5rem minmax(0, 1.6fr) 6.5rem minmax(0, 7.5rem) auto;
+    align-items: center; padding: var(--sp-2) 14px;
+  }
+  .screen-grid .price-row .aliases { grid-column: auto; }
+  .screen-grid .price-row .meta { display: contents; }
+  .screen-grid .price-row .note { font-size: var(--fs-xs); }
+
+  /* Voice mode has the whole screen: a larger orb and wider captions. */
+  .voice-captions { max-width: 640px; }
+  .orb { width: min(40vh, 300px); }
+}
+
+/* Small laptops (1024-1279 px): a narrow rail of icons over labels and a slimmer Today panel give the chat room. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  body.app { --rail-w: 6rem; }
+  body.app .tabs { padding-inline: var(--sp-2); }
+  body.app .tabs button { flex-direction: column; justify-content: center; gap: 2px; padding: var(--sp-2) 0; font-size: var(--fs-xs); min-height: var(--tabs-h); }
+  body.app main { padding-inline: var(--sp-5); }
+  .home-grid { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .split { grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); }
+  .screen-grid { grid-template-columns: minmax(0, 1fr) 16rem; }
+  .screen-grid .price-row { grid-template-columns: minmax(6rem, 1fr) 4.5rem minmax(0, 1.4fr) 6rem auto; }
+  .screen-grid .price-row .meta .note { display: none; } /* the price and unit are in the row's own fields */
+  .today-panel .stats { gap: 6px; }
+  .today-panel .stat { padding: var(--sp-2) var(--sp-2); }
+  .today-panel .stat .v { font-size: var(--fs-m); }
+}

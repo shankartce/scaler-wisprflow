@@ -5,10 +5,12 @@ import { esc } from '../dom.js';
 
 const UNITS = ['kg', 'litre', 'packet', 'piece'];
 
-/** @param {{ store: any }} vm */
-export function pricesView({ store }) {
+/**
+ * @param {{ store: any, wide?: boolean }} vm  `wide` (app/layout.js): the list beside the Add item form.
+ */
+export function pricesView({ store, wide = false }) {
   const units = UNITS;
-  return `
+  const list = `
     <h2>Price list</h2>
     ${store.state.items.some((i) => i.priceStatus === 'unconfirmed') ? `<p class="note">${store.state.items.filter((i) => i.priceStatus === 'unconfirmed').length} item(s) have no price yet. Fill them here, or Munshi asks the first time each is used.</p>` : ''}
     <p class="note">Aliases are the words people actually say: Tamil, Hindi, English or brand names. Changes save instantly.</p>
@@ -20,7 +22,8 @@ export function pricesView({ store }) {
         <div class="meta"><select data-f="unit" aria-label="Unit">${units.map((u) => `<option ${u === it.unit ? 'selected' : ''}>${u}</option>`).join('')}</select>
           <span class="note">${it.priceStatus === 'unconfirmed' ? `<b>price not set</b> · per ${esc(it.unit)}` : `₹${esc(it.price)} per ${esc(it.unit)}`}</span>
           <button class="btn danger small" data-del="${esc(it.id)}" aria-label="Delete ${esc(it.name)}">Delete</button></div>
-      </div>`).join('')}</div>
+      </div>`).join('')}</div>`;
+  const add = `
     <h2>Add item</h2>
     <form id="additem" class="list" style="padding:14px">
       <div class="field"><label for="ni-name">Item</label><input id="ni-name" required placeholder="e.g. Kadalai paruppu"></div>
@@ -29,6 +32,7 @@ export function pricesView({ store }) {
       <div class="field"><label for="ni-price">Price (₹)</label><input id="ni-price" type="number" min="0" step="0.5" required></div>
       <button class="btn" type="submit">Add item</button>
     </form>`;
+  return wide ? `<div class="screen-grid"><div class="col-main">${list}</div><aside class="col-side" aria-label="Add item">${add}</aside></div>` : list + add;
 }
 
 /**

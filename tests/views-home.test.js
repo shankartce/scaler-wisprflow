@@ -216,3 +216,13 @@ test('saved card: Undo sits in the top row beside the stamp, not on a row of its
   assert.match(html, /<div class="reply-head"><span class="state">Saved<\/span><button class="btn secondary undo" data-say="Cancel last entry">/);
   assert.doesNotMatch(html, /<div class="actions"><button class="btn secondary undo"/);
 });
+
+test('home on a laptop: the chat and composer on the left, the Today panel on the right', () => {
+  const store = demo();
+  const narrow = homeView(homeVm(store));
+  assert.doesNotMatch(narrow, /home-grid|today-panel/);
+  const wide = homeView(homeVm(store, { wide: true }));
+  assert.match(wide, /^\s*<div class="home-grid"><div class="home-main">\s*<div class="thread" id="thread"[\s\S]*id="composer"[\s\S]*<\/div><aside class="today-panel" id="today-panel"/);
+  assert.equal((wide.match(/id="total-due"/g) || []).length, 1);
+  assert.equal((wide.match(/id="typein"/g) || []).length, 1);
+});

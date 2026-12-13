@@ -89,14 +89,11 @@ export function slipsCard(store, now = Date.now()) {
     <p class="note">Each customer checks today's lines the same day, so nobody doubts an entry later.</p></section>`;
 }
 
-/** Munshi's first message of the day: a greeting, today's three numbers and the brief (computed live). */
-export function dayCard({ store, now = Date.now(), contactsSupported = false }) {
+/** The day card's content: greeting, today's three numbers, today's rates, the slips offer and the brief. */
+function dayCardBody({ store, now }) {
   const g = say(greetingKey(now), chatLang(store));
   const today = todayTotals(store, now);
-  const setup = setupCard({ store, contactsSupported });
-  return `${setup ? `<div class="msg munshi">${AVATAR}${setup}</div>` : ''}
-    <div class="msg munshi day">${AVATAR}<section class="bubble day-card" aria-label="Today">
-      <p class="greet">${esc(g.text)}</p>${g.lang !== 'en' ? `<p class="sub">${esc(g.en)}</p>` : ''}
+  return `<p class="greet">${esc(g.text)}</p>${g.lang !== 'en' ? `<p class="sub">${esc(g.en)}</p>` : ''}
       <div class="stats">
         <div class="stat"><div class="k">Credit today</div><div class="v" id="today-credit">${rupees(today.credit)}</div></div>
         <div class="stat collected"><div class="k">Collected today</div><div class="v" id="today-collected">${rupees(today.collected)}</div></div>
@@ -104,8 +101,28 @@ export function dayCard({ store, now = Date.now(), contactsSupported = false }) 
       </div>
       ${ratesCard(store, now)}
       ${slipsCard(store, now)}
-      ${chaseCard(store, now)}
+      ${chaseCard(store, now)}`;
+}
+
+/** Munshi's first message of the day: a greeting, today's three numbers and the brief (computed live). */
+export function dayCard({ store, now = Date.now(), contactsSupported = false }) {
+  const setup = setupCard({ store, contactsSupported });
+  return `${setup ? `<div class="msg munshi">${AVATAR}${setup}</div>` : ''}
+    <div class="msg munshi day">${AVATAR}<section class="bubble day-card" aria-label="Today">
+      ${dayCardBody({ store, now })}
     </section></div>`;
+}
+
+/**
+ * The laptop layout's "Today" panel beside the chat (app/layout.js): the day card's content, and the setup card
+ * in an unfinished pilot shop. The thread leaves the day card out then, so every id appears once.
+ * @param {{ store: any, now?: number, contactsSupported?: boolean }} vm
+ */
+export function todayPanel({ store, now = Date.now(), contactsSupported = false }) {
+  return `<aside class="today-panel" id="today-panel" aria-label="Today">${setupCard({ store, contactsSupported })}
+    <section class="day-card">
+      ${dayCardBody({ store, now })}
+    </section></aside>`;
 }
 
 /** What the owner said, typed or tapped, on the right, with a small mark for how it arrived. */
@@ -134,9 +151,9 @@ export function typingBubble(state = '') {
  * The whole thread. Only the newest Munshi reply is live; it is stale when it asked a question the engine no
  * longer remembers (engineMode 'idle', e.g. after a reload).
  * @param {{ store: any, messages?: any[], engineMode?: string, now?: number, contactsSupported?: boolean,
- *   micState?: string, transcript?: string }} vm
+ *   micState?: string, transcript?: string, wide?: boolean }} vm  `wide`: the day card is in the Today panel instead.
  */
-export function threadView({ store, messages = [], engineMode = 'idle', now = Date.now(), contactsSupported = false, micState = 'idle', transcript = '' }) {
+export function threadView({ store, messages = [], engineMode = 'idle', now = Date.now(), contactsSupported = false, micState = 'idle', transcript = '', wide = false }) {
   let lastMunshi = -1;
   messages.forEach((m, i) => { if (m.role === 'munshi') lastMunshi = i; });
   const one = (m, i) => {
@@ -149,7 +166,7 @@ export function threadView({ store, messages = [], engineMode = 'idle', now = Da
   const recent = messages.slice(cut).map((m, i) => one(m, i + cut)).join('');
   // Before the first command, the old "Ready" card is Munshi's opening line (it also carries #reply).
   const intro = lastMunshi < 0 ? `<div class="msg munshi live">${AVATAR}${replyCard(null)}</div>` : '';
-  return `${dayCard({ store, now, contactsSupported })}
+  return `${wide ? '' : dayCard({ store, now, contactsSupported })}
     ${earlier ? `<details class="earlier"><summary>Earlier today (${cut})</summary>${earlier}</details>` : ''}
     ${intro}${recent}
     ${heardBubble(transcript, micState === 'listening')}

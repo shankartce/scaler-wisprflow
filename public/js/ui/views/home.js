@@ -6,7 +6,7 @@ import { rupees, lineLabel } from '../../numbers.js';
 import { YES_NO_MODES } from './reply.js';
 import { ICONS } from '../icons.js';
 import { recentCustomers } from '../../core/insights.js';
-import { threadView } from './chat.js';
+import { threadView, todayPanel } from './chat.js';
 
 export { setupCard, chaseCard, TONE_LABEL } from './chat.js';
 
@@ -73,12 +73,13 @@ export function chipRow({ store, speechSupported, earpiece, messages = [] }) {
  * The home screen: today's conversation with Munshi, then the composer (type or dictate, the mic, voice mode).
  * @param {{ store: any, messages?: any[], engineMode?: string, transcript?: string, micState?: string,
  *   contactsSupported: boolean, speechSupported: boolean, ttsSupported: boolean,
- *   earpiece: { supported: boolean, armed: boolean }, now?: number, reply?: any }} vm
+ *   earpiece: { supported: boolean, armed: boolean }, now?: number, reply?: any, wide?: boolean }} vm
+ *   `wide` (app/layout.js): the chat and composer on the left, the Today panel on the right.
  */
 export function homeView(vm) {
   const { store, messages = [], speechSupported, ttsSupported } = vm;
   const noMic = !speechSupported;
-  return `
+  const html = `
     <div class="thread" id="thread" aria-live="off">${threadView(vm)}</div>
     <div class="composer" id="composer">
       ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
@@ -93,4 +94,6 @@ export function homeView(vm) {
     </div>
     <p class="sr-only" id="announce" role="status"></p>
   `;
+  return vm.wide ? `
+    <div class="home-grid"><div class="home-main">${html}</div>${todayPanel(vm)}</div>` : html;
 }

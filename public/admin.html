@@ -16,6 +16,10 @@
     .subtabs button.active { background: var(--green); color: #fff; }
     textarea.csv { width: 100%; min-height: 140px; font-family: monospace; font-size: 13px; }
     .err { color: #b3261e; }
+    body { padding-bottom: var(--sp-5); } /* no tab bar here */
+    /* Phones: a wide table scrolls sideways inside its own box instead of widening the page. */
+    @media (max-width: 699px) { table.grid { display: block; overflow-x: auto; white-space: nowrap; } }
+    @media (min-width: 1024px) { main { max-width: 1100px; padding-inline: 32px; } }
   </style>
 </head>
 <body>
