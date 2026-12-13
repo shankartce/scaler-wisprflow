@@ -67,6 +67,11 @@ Voided entries never count as recorded udhaar. Opening balances are not counted 
 - **Voice notes** arrive in WhatsApp as audio files. The owner picks the customer in WhatsApp's share sheet.
 - **The first request of the morning can be slow** (free server waking up). Recording still works; Gemini and voice notes
   catch up once the server is awake.
+- **Cloud voice (Settings → Voice understanding → Hearing):** "Accurate (online)" sends each spoken command to the
+  server, which hears names and numbers better than Chrome. It adds about 1–3 s before the read-back on mobile data.
+  If the shop's data is poor or costly, switch it to **Phone first (less data)**. Munshi already skips the cloud for
+  5 minutes after two failures in a row or on 2G. "For the Munshi team" there shows how many commands the cloud heard,
+  its median time and how often the phone fell back. The admin page's **By ear** table compares correction rates.
 - **Earpiece button:** it works only after **Start shop day** has been tapped that session. If Android kills Chrome in the background, tap it again.
 - One phone per shop in the pilot.
 

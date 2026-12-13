@@ -309,6 +309,11 @@ function checkinsTab(shop) {
   };
 }
 
+const PARSER_LABELS = {
+  'gemini-audio': 'Gemini audio', 'groq-whisper': 'Groq Whisper',
+  rules: 'Rules (Chrome or typed)', 'gemini-text': 'Gemini text (Chrome or typed)', unknown: 'Not recorded (older)',
+};
+
 function metricsTab(shop) {
   const m = shopMetrics(shop);
   const src = ['earpiece', 'wispr', 'typed', 'chip'];
@@ -324,6 +329,9 @@ function metricsTab(shop) {
       <h2>By voice mode</h2>
       <table class="grid"><tr><th>Source</th><th class="r">Entries</th><th class="r">Correct first time</th></tr>
       ${src.map((s) => `<tr><td>${s}</td><td class="r">${m.bySource[s].count}</td><td class="r">${pct(m.bySource[s].firstTimeRate)}</td></tr>`).join('')}</table>
+      <h2>By ear (who heard it)</h2>
+      <table class="grid"><tr><th>Parser</th><th class="r">Entries</th><th class="r">First time</th><th class="r">Corrected</th><th class="r">Undone</th></tr>
+      ${Object.entries(m.byParser).map(([k, p]) => `<tr><td>${esc(PARSER_LABELS[k] || k)}</td><td class="r">${p.count}</td><td class="r">${pct(p.firstTimeRate)}</td><td class="r">${pct(p.correctedRate)}</td><td class="r">${pct(p.undoneRate)}</td></tr>`).join('') || '<tr><td colspan="5">No entries yet</td></tr>'}</table>
       <p class="note">Active days: ${esc(m.activeDays.slice(-14).join(', ') || 'none yet')}</p>`,
   };
 }

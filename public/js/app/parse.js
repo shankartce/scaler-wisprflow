@@ -18,15 +18,7 @@ import { catalogueFor } from '../adapters/api.js';
  */
 export function createHybridParser({ parseRules, api, getState, llmOn, budgetMs = 2500, onSlow = () => {},
   now = Date.now, connection = null }) {
-  let fails = 0;
-  let skipUntil = 0;
-  const slowLink = () => SLOW_TYPES.has(connection?.effectiveType ?? '');
-  const skipping = () => slowLink() || now() < skipUntil;
-  /** @param {any} out */
-  const record = (out) => {
-    if (out) { fails = 0; return; }
-    if (++fails >= FAILS_TO_SKIP) { fails = 0; skipUntil = now() + SKIP_MS; }
-  };
+  const { skipping, record } = createSkipPolicy({ now, connection });
   const parse = async (/** @type {string} */ text) => {
     const state = getState();
     const rules = parseRules(text, state);
@@ -47,7 +39,26 @@ export function createHybridParser({ parseRules, api, getState, llmOn, budgetMs 
   return Object.assign(parse, { skipping });
 }
 
+/**
+ * The slow-network rule shared by the text parse and cloud voice: after FAILS_TO_SKIP failures in a row (a null
+ * result), or while the link reports 2G, skip the network for SKIP_MS. One success resets the count.
+ * @param {{ now?: () => number, connection?: { effectiveType?: string } | null }} [deps]
+ */
+export function createSkipPolicy({ now = Date.now, connection = null } = {}) {
+  let fails = 0;
+  let skipUntil = 0;
+  const slowLink = () => SLOW_TYPES.has(connection?.effectiveType ?? '');
+  return {
+    skipping: () => slowLink() || now() < skipUntil,
+    /** @param {any} out a result, or null for a failure */
+    record(out) {
+      if (out) { fails = 0; return; }
+      if (++fails >= FAILS_TO_SKIP) { fails = 0; skipUntil = now() + SKIP_MS; }
+    },
+  };
+}
+
 const LATE = Symbol('late');
-const FAILS_TO_SKIP = 2;
-const SKIP_MS = 5 * 60 * 1000;
+export const FAILS_TO_SKIP = 2;
+export const SKIP_MS = 5 * 60 * 1000;
 const SLOW_TYPES = new Set(['2g', 'slow-2g']);

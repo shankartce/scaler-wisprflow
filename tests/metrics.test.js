@@ -52,3 +52,27 @@ test('check-ins give the recorded rate and disputes', () => {
   assert.equal(m.recordedRate, 0.88);
   assert.deepEqual(m.disputes, { baseline: 6, latestWeek: 2 });
 });
+
+test('byParser: outcome rates per ear (entries.parser), openings left out', async () => {
+  const m = computeMetrics({ now: NOW, events: [], entries: [
+    e({ parser: 'gemini-audio' }), e({ parser: 'gemini-audio' }), e({ parser: 'gemini-audio', outcome: 'corrected' }),
+    e({ parser: 'gemini-audio', outcome: 'undone' }),
+    e({ parser: 'rules', outcome: 'corrected' }), e({ parser: 'rules' }),
+    e({ type: 'opening', parser: 'rules', outcome: 'corrected' }),
+    e({}),
+  ] });
+  assert.deepEqual(m.byParser['gemini-audio'], { count: 4, firstTimeRate: 0.5, correctedRate: 0.25, undoneRate: 0.25 });
+  assert.deepEqual(m.byParser.rules, { count: 2, firstTimeRate: 0.5, correctedRate: 0.5, undoneRate: 0 });
+  assert.equal(m.byParser.unknown.count, 1);
+});
+
+test('voiceStats: cloud share, median latency and fallback rate from phone command events', async () => {
+  const { voiceStats } = await import('../public/js/metrics.js');
+  const ev = (engine, latencyMs, fellBack) => ({ type: 'command', engine, latencyMs, fellBack });
+  const s = voiceStats([
+    ev('gemini-audio', 1200, false), ev('gemini-audio', 2000, false), ev('gemini-audio', 1600, false),
+    ev('chrome', 3000, true), ev('chrome', 0, false), { type: 'command' }, { type: 'reminder' },
+  ]);
+  assert.deepEqual(s, { spoken: 5, cloud: 3, medianMs: 1600, fallbackRate: 0.25 });
+  assert.deepEqual(voiceStats([]), { spoken: 0, cloud: 0, medianMs: null, fallbackRate: null });
+});

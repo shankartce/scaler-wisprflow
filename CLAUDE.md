@@ -41,18 +41,22 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 ## Architecture
 - `server.js`: routing only (zero npm deps). `GET /` → `public/landing.html`, `/app` and `/app/` →
   `public/index.html` (asset paths are absolute), any other extensionless path → the app. Static files plus:
-  - `/api/health`, `/api/parse` (Gemini text parse), `/api/transcribe-parse` (Gemini audio → transcript + parse, 1.5 MB cap)
+  - `/api/health`, `/api/parse` (Gemini text parse), `/api/transcribe-parse` (cloud voice: Gemini audio → transcript +
+    parse, or with `STT_PROVIDER=groq` Groq Whisper → transcript, then Gemini's text parse; `intent: null` without a
+    Gemini key; 1.5 MB cap)
   - `/api/tts` (voice-note WAV, rate-limited per IP), `/api/config` (Supabase URL + anon key, or `{}`)
   - `/api/login` (shop code + PIN → Supabase session), `/api/admin/shops` (staff only), and `/admin` → `public/admin.html`
   - `/api/interest` (pilot sign-up: 201, 204 for a filled honeypot, 400 `{field}`, 429 after 5 per IP per 15 min,
     503 without Supabase). Bodies are never logged.
 
   Every response gets an `x-request-id` header and one JSON access-log line; an oversized body gets 413 on every
-  route; `/api/health` also reports `version`, `uptimeS`, `supabase` and `signIn`.
+  route; `/api/health` also reports `stt` (`gemini` | `groq` | `off`), `version`, `uptimeS`, `supabase` and `signIn`.
   Each returns 503 when its env vars are unset. LLM calls time out after 6 s. `/api/parse` and `/api/transcribe-parse`
   share a per-IP limit (`LLM_RATE_LIMIT` per 15 min, default 600); a 429 makes the phone fall back to the rules.
 - `server/`: `http.js` (send, readBody, serveStatic, withRequestLog), `limiter.js` (fixed-window rate limiter that
-  prunes expired keys), `gemini.js` (prompt, sanitize, text and audio calls), `tts.js`
+  prunes expired keys), `gemini.js` (prompt, sanitize, text and audio calls; `thinkingBudget: 0` on Flash models),
+  `groq.js` (Groq Whisper over multipart fetch, prompted with the shop's Latin-script names and items), `stt.js`
+  (`resolveStt` picks the cloud ear from `STT_PROVIDER` and the keys; `transcribeClip` runs one clip), `tts.js`
   (Gemini TTS, `pcmToWav`), `supabase.js` (GoTrue + PostgREST over fetch), `auth.js` (PIN → HMAC password with
   `PIN_PEPPER`, login rate limit), `admin.js` (create shop + auth user, with a compensating delete), `interest.js`
   (sign-ups, validated with the landing form's own `validateSignup`, written with the service role).
@@ -81,6 +85,14 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     - `core/learn.js` (`learnAliases`): a word fixed with a tap-to-fix chip becomes an alias of the confirmed customer or
       item on commit (max 10, never one matching another record, never before a yes). Customer aliases are phone-only
       (`toRow` drops them; merges keep them); item aliases sync.
+    - `app/cloud-voice.js` (cloud voice, the primary ear when the server has `stt` and Settings → Hearing is
+      "Accurate"): `wantsCloud` keeps a clear yes / no / cancel in a yes/no step on Chrome, everything else goes to
+      the cloud. `createCloudVoice().resolve` races `/api/transcribe-parse` against a 3 s budget: late plus a confident
+      Chrome transcript → Chrome; late plus an unsure one → `onSlow`, then wait. Any failure → Chrome. It shares
+      `createSkipPolicy` (2 failures or 2G → skip 5 min) with `app/parse.js`. A cloud parse is used only for a new
+      command (`pickParse` against the rules on the cloud transcript, labelled with the ear: `gemini-audio` /
+      `groq-whisper`). Mid-dialogue answers run as text. Phones that cannot share the mic (`clipMode: 'retry'`)
+      record the clip only. Spoken command events keep `engine` / `latencyMs` / `fellBack` on the phone only.
     - `app/queue-voice.js` (`queueIntent`): next / back / send in the reminder queue, handled by the runner's
       `intercept` hook in `app.js` (only when no dialogue is open). "send" lights up the button; it never opens WhatsApp.
     - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an
@@ -119,6 +131,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     data is backed up and marked `recovered`, and sync then does a full pull. Only the newest `EVENTS_KEPT` (500)
     events stay on the phone; the outbox still pushes every one.
     Phone-only settings (`DEVICE_SETTINGS`: language, voice, mic, clip mode) are saved locally and never synced.
+  - `metrics.js`: pilot metrics; `byParser` (first-time / corrected / undone per `entries.parser`, the "By ear" table
+    on the admin page) and `voiceStats(events)` (cloud share, median latency, fallback rate, for Settings).
   - `sync.js`: outbox (sequence-numbered; refused rows set aside), `mergeRecord` (LWW; entries keep the earliest void),
     `createSync`, `supabaseRemote` (pulls by the server-set `synced_at`, never the device clock).
   - `missed.js`: the phone-only "Not understood" log (last 50 say-agains, `bolkhata.missed`), Settings shows and copies it.
@@ -187,7 +201,9 @@ Landing and install rules:
 - Windows checkout uses CRLF: scripted edits must normalise `\r\n` before matching.
 
 ## Env
-Optional: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_TTS_MODEL` (default
+Optional: `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.5-flash`), `GEMINI_AUDIO_MODEL` (default `GEMINI_MODEL`),
+`STT_PROVIDER` (`gemini` default | `groq`), `GROQ_API_KEY`, `GROQ_STT_MODEL` (default `whisper-large-v3-turbo`),
+`GROQ_STT_LANGUAGE` (unset = auto), `GEMINI_TTS_MODEL` (default
 `gemini-3.8-flash-lite-tts`), `GEMINI_TTS_VOICE` (default `Kore`), `LLM_RATE_LIMIT` (default 600), `PORT` (default 3000).
 Pilot: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (server only, never sent to the browser) and
 `PIN_PEPPER` (never change it mid-pilot: every shop's password depends on it). The app must still start with none of

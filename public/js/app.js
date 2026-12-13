@@ -9,7 +9,7 @@ import { createEngine } from './engine.js';
 import { parseRules, replaceWord } from './parser.js';
 import { dueCustomers } from './whatsapp.js';
 import { copilotBrief } from './core/collections.js';
-import { createClipRecorder } from './clip.js';
+import { createClipRecorder, MAX_CLIP_MS } from './clip.js';
 import { createEarpieceTrigger } from './earpiece.js';
 import { createDictationWatcher } from './dictation.js';
 import { importContacts, loadStarterItems, starterListReady } from './onboarding.js';
@@ -24,6 +24,8 @@ import { applyTheme, watchSystemTheme } from './ui/theme.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
+import { createCloudVoice, wantsCloud } from './app/cloud-voice.js';
+import { voiceStats } from './metrics.js';
 import { createMissedLog } from './missed.js';
 import { queueIntent } from './app/queue-voice.js';
 import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
@@ -119,7 +121,8 @@ function paintSync() {
   b.onclick = expired ? () => document.querySelector('.tabs button[data-tab="settings"]')?.click() : null;
 }
 
-let llm = { on: false, model: null };
+/** @type {{ on: boolean, model: string|null, stt: 'gemini'|'groq'|'off' }} */
+let llm = { on: false, model: null, stt: 'off' };
 
 /** Parse with Gemini when the server has a key; otherwise (or on any failure) use the rules. */
 const parse = createHybridParser({
@@ -143,17 +146,40 @@ let dictationWatcher = null;
 let autoWindow = false; // true while the mic is open only for a short "sari / no" reply
 
 // ------------------------------------------------------------------ voice
-// A short audio clip is recorded with each new spoken command (when Gemini is on). If the browser's
-// transcript parses with low confidence, the clip goes to /api/transcribe-parse instead.
-// clipMode 'concurrent': record alongside recognition. 'retry': this phone cannot share the mic, so
-// a low-confidence command gets "say again" and the next press records a clip only.
+// Cloud voice (app/cloud-voice.js): when the server has a cloud ear (Gemini audio or Groq Whisper) and this phone
+// chose "Accurate", every press records a clip alongside Chrome's recogniser and the clip is what Munshi hears.
+// Chrome's words show live and answer when the cloud is slow (3 s budget), offline or fails; a clear "sari / no" in
+// a yes/no step stays on Chrome. Otherwise ("Phone first", no key, offline) Chrome hears first and a clip goes to
+// the cloud only when its transcript makes no sense, as before.
+// clipMode 'concurrent': record alongside recognition. 'retry': this phone cannot share the mic. With the cloud
+// ear on, such a phone records the clip only; with it off, a low-confidence command gets "say again" and the next
+// press records a clip only.
 const clip = typeof MediaRecorder !== 'undefined' && navigator.mediaDevices ? createClipRecorder() : null;
 let listenSource = 'earpiece';
 let retryClipNext = false;
-let clipOnly = false; // a retry-mode clip is recording without recognition
+let clipOnly = false; // a clip is recording without recognition
 let clipOnlyTimer = null;
+let cloudPress = false; // this recording's clip is the primary ear
+let clipReady = Promise.resolve(); // this recording's clip.start(), which may still be opening the mic
 const clipMode = () => store.state.settings.clipMode || 'concurrent';
 const uiLang = () => ({ 'ta-IN': 'ta', 'hi-IN': 'hi' }[store.state.settings.recogLang] || 'en');
+const sttOn = () => llm.stt !== 'off';
+
+const cloud = createCloudVoice({
+  api, getState: () => store.state,
+  enabled: () => Boolean(clip) && sttOn() && store.state.settings.voiceEngine !== 'phone' && navigator.onLine !== false,
+  connection: /** @type {any} */ (navigator).connection || null,
+  onSlow: () => { if (micState === 'processing') { micState = 'slow'; paintMic(); } },
+});
+
+/** Record a clip only (this phone cannot run the recogniser at the same time). */
+function startClipOnly(capMs) {
+  clipOnly = true;
+  micState = 'listening'; paintMic();
+  clipReady = clip.start();
+  clipReady.then(() => { if (clipOnly) clipOnlyTimer = setTimeout(stopListening, capMs); })
+    .catch(() => { clipOnly = false; micState = 'idle'; paintMic(); });
+}
 
 /** Start listening for a new command (mic button, space bar or earpiece). */
 function startListening(source = 'earpiece') {
@@ -162,16 +188,20 @@ function startListening(source = 'earpiece') {
   beep();
   autoWindow = false;
   listenSource = source;
-  if (retryClipNext && clip && llm.on) {
-    retryClipNext = false;
-    clipOnly = true;
-    micState = 'listening'; paintMic();
-    clip.start().then(() => { clipOnlyTimer = setTimeout(stopListening, 7000); })
-      .catch(() => { clipOnly = false; micState = 'idle'; paintMic(); });
+  cloudPress = cloud.available();
+  if (cloudPress) {
+    if (clipMode() === 'retry') return startClipOnly(MAX_CLIP_MS);
+    recognizer.start();
+    clipReady = clip.start();
+    clipReady.catch(() => { cloudPress = false; });
     return;
   }
+  if (retryClipNext && clip && sttOn()) {
+    retryClipNext = false;
+    return startClipOnly(7000);
+  }
   recognizer.start();
-  if (clip && llm.on && engine.mode === 'idle' && clipMode() === 'concurrent') clip.start().catch(() => {});
+  if (clip && sttOn() && engine.mode === 'idle' && clipMode() === 'concurrent') clip.start().catch(() => {});
 }
 
 function stopListening() {
@@ -179,9 +209,10 @@ function stopListening() {
     clearTimeout(clipOnlyTimer);
     clipOnly = false;
     micState = 'processing'; paintMic();
-    clip.stop().then(async (blob) => {
-      const r = blob ? await transcribeParse(blob) : null;
-      if (r && r.transcript) return runner.run(r.transcript, { fromMic: true, source: listenSource, parsed: r });
+    // Released before the mic opened: wait for it, so the recorder is never left running.
+    clipReady.then(() => clip.stop(), () => null).then(async (blob) => {
+      const heard = blob ? await cloud.resolve({ blob, chromeText: '', engineMode: engine.mode }) : null;
+      if (heard && heard.text) return runHeard(heard, []);
       micState = 'idle';
       showReply({ status: 'error', ...say('sorry', uiLang()) }, true);
     });
@@ -191,6 +222,17 @@ function stopListening() {
 }
 
 const isListening = () => clipOnly || Boolean(recognizer && recognizer.active);
+
+/**
+ * Run what was heard. A cloud transcript carries its own parse for a new command; Chrome's carries its alternatives.
+ * @param {{ text: string, parsed: any, engine: string, latencyMs: number, fellBack: boolean }} heard
+ * @param {string[]} alts Chrome's other guesses (used only when Chrome's text is the one run)
+ */
+function runHeard(heard, alts) {
+  const voice = { engine: heard.engine, latencyMs: heard.latencyMs, fellBack: heard.fellBack };
+  if (heard.engine === 'chrome') return runner.run(heard.text, { alts, fromMic: true, source: listenSource, voice });
+  return runner.run(heard.text, { fromMic: true, source: listenSource, voice, ...(heard.parsed ? { parsed: heard.parsed } : {}) });
+}
 
 // One earpiece press starts listening; a press while listening stops (and submits) it.
 const earpiece = createEarpieceTrigger({
@@ -213,26 +255,25 @@ async function toggleShopDay() {
   }
 }
 
-/** Send a clip to Gemini for transcript + parse. Resolves null on any failure (rules stay in charge). */
-async function transcribeParse(blob) {
-  const r = await api.transcribe(blob, catalogueFor(store.state));
-  if (r) r.lang = parseRules(r.transcript || '', store.state).lang;
-  return r;
-}
-
 const recognizer = createRecognizer({
   getLang: () => store.state.settings.recogLang || 'en-IN',
   onInterim: (t) => { transcript = t; const el = $('#transcript'); if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); } },
   onFinal: async (t, alts) => {
+    if (clipOnly) return; // the recogniser lost the mic to the clip: the clip is the ear now (stopListening runs it)
     const wasAuto = autoWindow;
     autoWindow = false;
+    if (cloudPress) await clipReady.catch(() => {}); // a very short press: let the clip open, then stop it
     const blob = clip && clip.active ? await clip.stop() : null;
     if (!t && wasAuto) { micState = 'idle'; paintMic(); return; } // reply window closed in silence
-    if (!wasAuto && engine.mode === 'idle' && llm.on && isLowConfidence([t, ...alts], store.state)) {
+    const mode = engine.mode;
+    if (cloudPress && blob && wantsCloud({ engineMode: mode, chromeText: t, alts, state: store.state })) {
+      micState = 'processing'; paintMic();
+      return runHeard(await cloud.resolve({ blob, chromeText: t, alts, engineMode: mode }), alts);
+    }
+    if (!cloudPress && !wasAuto && mode === 'idle' && sttOn() && isLowConfidence([t, ...alts], store.state)) {
       if (blob) {
         micState = 'processing'; paintMic();
-        const r = await transcribeParse(blob);
-        if (r && r.transcript) return runner.run(r.transcript, { fromMic: true, source: listenSource, parsed: r });
+        return runHeard(await cloud.resolve({ blob, chromeText: t, alts, engineMode: mode }), alts);
       } else if (clip && clipMode() === 'retry') {
         retryClipNext = true;
         micState = 'idle';
@@ -241,19 +282,41 @@ const recognizer = createRecognizer({
         return showReply({ status: 'error', heard: t, ...say('sorry', lang) }, true);
       }
     }
-    runner.run(t, { alts, fromMic: true, source: listenSource });
+    runHeard({ text: t, parsed: null, engine: 'chrome', latencyMs: 0, fellBack: false }, alts);
   },
-  onState: (st) => { micState = st; paintMic(); },
+  onState: (st) => {
+    if (clipOnly && st === 'idle') return; // the clip is still recording
+    micState = st; paintMic();
+  },
   onError: (err) => {
-    micState = 'idle'; paintMic();
-    if (autoWindow) { autoWindow = false; return; } // reply window lost the mic (e.g. Wispr Flow is recording): stay quiet
+    if (autoWindow) { // reply window lost the mic (e.g. Wispr Flow is recording): stay quiet
+      autoWindow = false;
+      if (clip && clip.active) clip.abort();
+      micState = 'idle'; paintMic();
+      return;
+    }
+    if (err === 'audio-capture' && clip && cloudPress) {
+      // This phone cannot record and recognise at once (retry mode from now on). The clip has the mic and the
+      // cloud is the ear anyway: keep recording, no "say again". The clip may still be opening the mic.
+      store.setSetting('clipMode', 'retry');
+      clipOnly = true;
+      micState = 'listening'; paintMic();
+      clipReady.then(() => { if (clipOnly) clipOnlyTimer = setTimeout(stopListening, MAX_CLIP_MS); }, () => {
+        clipOnly = false;
+        micState = 'idle'; paintMic();
+        showReply({ status: 'error', ...say('micBusy', uiLang()) }, true);
+      });
+      return;
+    }
     if (err === 'audio-capture' && clip && clip.active) {
       // This phone cannot record and recognise at once: switch to retry mode for good.
-      clip.abort();
       store.setSetting('clipMode', 'retry');
+      clip.abort();
+      micState = 'idle'; paintMic();
       showReply({ status: 'error', ...say('micBusy', uiLang()) }, true);
       return;
     }
+    micState = 'idle'; paintMic();
     const msg = err === 'not-allowed' ? 'Microphone permission was denied. Allow it in the browser, or type below.'
       : err === 'network' ? 'Speech recognition needs internet. Type below meanwhile.' : `Mic error: ${err}`;
     showReply({ status: 'error', text: msg, en: msg, lang: 'en' }, false);
@@ -284,7 +347,7 @@ const runner = createCommandRunner({
   intercept: (text) => queueVoice(text),
   before: ({ text, fromMic, source }) => {
     if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
-    if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; }
+    if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; clearTimeout(clipOnlyTimer); }
     transcript = text;
     micState = 'processing'; paintMic();
     lastSource = source;
@@ -310,7 +373,10 @@ async function showReply(reply, voice) {
     if (reply.status === 'pending' && store.state.settings.autoListen && recognizer && !recognizer.active && lastReply === reply) {
       beep(660);
       autoWindow = true;
+      // The clip records too, so an unclear reply can still go to the cloud ear (a clear "sari" stays on Chrome).
+      cloudPress = cloud.available() && clipMode() === 'concurrent';
       recognizer.start({ autoStopMs: 6000, continuous: false });
+      if (cloudPress) { clipReady = clip.start(); clipReady.catch(() => { cloudPress = false; }); }
     }
   }
 }
@@ -518,7 +584,7 @@ function renderPrices() {
 function renderSettings() {
   const root = $('#view');
   root.innerHTML = settingsView({
-    store, llm: { ...llm, skipping: llm.on && parse.skipping() }, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
+    store, llm: { ...llm, skipping: llm.on && parse.skipping(), voiceSkipping: sttOn() && cloud.skipping(), voice: voiceStats(store.state.events) }, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
     contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0, install: install.state(),
     missed: missed.list(),
   });
@@ -572,7 +638,7 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   if (!b) return;
   tab = b.dataset.tab; detailId = null; reminders = null;
   if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
-  if (clip && clip.active) { clip.abort(); clipOnly = false; micState = 'idle'; }
+  if (clip && clip.active) { clip.abort(); clipOnly = false; clearTimeout(clipOnlyTimer); micState = 'idle'; }
   // A short cross-fade between tabs where the browser supports View Transitions (never with reduced motion).
   const doc = /** @type {any} */ (document);
   if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(render);
@@ -600,7 +666,7 @@ document.getElementById('view').addEventListener('click', (e) => {
 
 api.health().then((h) => {
   if (!h) return; // server unreachable: keep the rules
-  llm = { on: h.llm, model: h.model };
+  llm = { on: h.llm, model: h.model, stt: h.stt };
   if (tab === 'settings') renderSettings();
 }).catch(() => {});
 

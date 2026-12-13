@@ -13,6 +13,32 @@ function rate(list) {
   return denom ? ft / denom : null;
 }
 
+/** Outcome rates for one group of (non-opening) entries; voided-by-staff entries count but are in no rate. */
+function parserStats(list) {
+  const scored = list.filter((e) => ['first_time', 'corrected', 'undone'].includes(e.outcome));
+  const share = (o) => (scored.length ? scored.filter((e) => e.outcome === o).length / scored.length : null);
+  return { count: list.length, firstTimeRate: share('first_time'), correctedRate: share('corrected'), undoneRate: share('undone') };
+}
+
+/**
+ * Cloud voice on this phone, from its command events (phone-only fields `engine`, `latencyMs`, `fellBack`):
+ * how many spoken commands the cloud heard, its median latency and how often the phone fell back to Chrome.
+ * @param {Array<{ type: string, engine?: string, latencyMs?: number, fellBack?: boolean }>} events
+ */
+export function voiceStats(events = []) {
+  const spoken = events.filter((e) => e.type === 'command' && e.engine);
+  const cloud = spoken.filter((e) => e.engine !== 'chrome');
+  const tried = spoken.filter((e) => e.engine !== 'chrome' || e.fellBack);
+  const ms = cloud.map((e) => Number(e.latencyMs)).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  const median = ms.length ? (ms.length % 2 ? ms[(ms.length - 1) / 2] : (ms[ms.length / 2 - 1] + ms[ms.length / 2]) / 2) : null;
+  return {
+    spoken: spoken.length,
+    cloud: cloud.length,
+    medianMs: median,
+    fallbackRate: tried.length ? tried.filter((e) => e.fellBack).length / tried.length : null,
+  };
+}
+
 /** Overdue > 30 days by FIFO: each customer's payments pay off their oldest debits first. */
 function overdue(live, now) {
   const byCustomer = new Map();
@@ -43,6 +69,14 @@ export function computeMetrics({ entries = [], events = [], checkins = [], now =
     bySource[s] = { count: liveCommands.filter((e) => e.source === s).length, firstTimeRate: rate(all) };
   }
 
+  // Which ear and parser produced each entry (entries.parser syncs): first-time / corrected / undone per engine.
+  const byParser = {};
+  for (const e of commands) {
+    const k = e.parser || 'unknown';
+    (byParser[k] = byParser[k] || []).push(e);
+  }
+  for (const k of Object.keys(byParser)) byParser[k] = parserStats(byParser[k]);
+
   const days = new Set();
   for (const ev of events) if (ev.type === 'command') days.add(istDate(ev.ts));
   for (const e of liveCommands) days.add(istDate(e.ts));
@@ -57,6 +91,7 @@ export function computeMetrics({ entries = [], events = [], checkins = [], now =
     entries: liveCommands.length,
     firstTimeRate: rate(commands),
     bySource,
+    byParser,
     activeDays,
     dailyActiveLast7: activeDays.filter((d) => last7.has(d)).length,
     overdue30: overdue(live, now),

@@ -32,6 +32,9 @@ Without Docker: `node server.js` (Node 18+, zero npm dependencies). Tests: `npm 
 |---|---|---|
 | `GEMINI_API_KEY` | *(empty)* | When set, transcripts are parsed by Gemini into JSON. When empty, the built-in rule parser is used (Settings → Voice understanding → For the Munshi team says which). |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model name. |
+| `STT_PROVIDER` | `gemini` | Cloud voice: `gemini` (Gemini audio hears and parses the clip) or `groq` (Groq Whisper transcribes, Gemini parses the text). |
+| `GEMINI_AUDIO_MODEL` | `GEMINI_MODEL` | The Gemini model that hears clips. Flash models run with no "thinking", for speed. |
+| `GROQ_API_KEY`, `GROQ_STT_MODEL`, `GROQ_STT_LANGUAGE` | *(empty)*, `whisper-large-v3-turbo`, *(auto)* | Groq Whisper, for `STT_PROVIDER=groq`. |
 | `PORT` | `3000` | HTTP port. |
 
 Copy `.env.example` to `.env`, or run `GEMINI_API_KEY=... docker compose up`. If Gemini is slow
@@ -173,7 +176,12 @@ public demo above.
   saves every entry locally first, and syncs to Supabase through an outbox (works offline; the badge shows `n waiting`).
 - **Hands-free start:** **Start shop day 🎧** arms the Bluetooth earpiece button (Media Session API). One press listens, the next finishes.
 - **Wispr Flow:** text dictated into the command box submits itself after 0.7 s of quiet. Typed text waits for Enter.
-- **Low-confidence speech:** the recorded clip goes to Gemini (`/api/transcribe-parse`) for transcript + parse in one call.
+- **Cloud voice:** with a key, every spoken command's audio clip goes to `/api/transcribe-parse` (Gemini audio, or Groq
+  Whisper with `STT_PROVIDER=groq`) and the cloud transcript is what Munshi hears. Chrome's words show live and answer
+  when the cloud takes more than 3 s, fails or the phone is offline; a clear "sari / no" in a yes/no step stays on Chrome.
+  Settings → Voice understanding → **Hearing: Phone first** goes back to Chrome first, with the clip sent only when its
+  transcript makes no sense. Each entry's `parser` says which ear heard it (`gemini-audio` / `groq-whisper` / `rules` /
+  `gemini-text`), and the admin page compares their correction rates.
 - **Reminders:** a one-customer-at-a-time queue: a text bill via wa.me, plus an optional TTS voice note shared via Web Share.
 - **Setup:** contacts import, an unpriced starter list of ~159 items, and old dues by voice ("Lakshmi akka old balance 1700" → "12 November").
 - **Admin** (`/admin`, staff only): create shops, import customers and old dues by CSV, fill prices, weekly check-ins,
@@ -187,7 +195,8 @@ Design: [`docs/superpowers/specs/2026-12-07-bolkhata-pilot-design.md`](docs/supe
 
 | Dependency | Cost | If it fails |
 |---|---|---|
-| Gemini (optional) | Estimate: about ₹0.01 (Flash-Lite) to ₹0.05 (Flash) per command (~1,000 input + 100 output tokens). Confirmations ("sari"), prices and phone numbers never call the LLM. About ₹10–45 per shop per month at 30 commands a day. | Automatic fallback to the built-in rule parser, which works with no key and no cost |
+| Gemini (optional) | Estimate: about ₹0.01 (Flash-Lite) to ₹0.05 (Flash) per command (~1,000 input + 100 output tokens). A clear "sari" / "no" never calls it. With cloud voice each spoken command adds one short audio call (a 5 s clip is about 160 audio tokens). About ₹10–45 per shop per month at 30 commands a day. | Automatic fallback to Chrome's speech recognition and the built-in rule parser, which work with no key and no cost |
+| Groq Whisper (optional, `STT_PROVIDER=groq`) | Estimate: about $0.04 per hour of audio (billed at 10 s minimum per clip), so roughly ₹0.01 per command | Gemini audio, or Chrome's own recognition |
 | Chrome Web Speech API | Free, in the browser | Type box, editable transcript and tap chips |
 | speechSynthesis | Free, on-device voices | Reply is always shown as large text; English voice if no Tamil/Hindi voice is installed |
 | WhatsApp wa.me links | Free | Bill text is also shown in the app; reminders are optional |

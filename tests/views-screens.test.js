@@ -261,3 +261,19 @@ test('settings: a skipped Gemini says "Slow network" in the team section only', 
   assert.match(settingsView({ ...base, llm: { on: true, model: 'm', skipping: true } }), /Slow network: offline understanding for now/);
   assert.doesNotMatch(settingsView({ ...base, llm: { on: true, model: 'm', skipping: false } }), /Slow network/);
 });
+
+test('settings: the Hearing choice shows only with a cloud ear, and the team note names it', () => {
+  const store = demo();
+  assert.doesNotMatch(settingsView(settingsVm(store, { llm: { on: true, model: 'm', stt: 'off' } })), /s-hearing/);
+  assert.doesNotMatch(settingsView(settingsVm(store)), /s-hearing|Cloud ear/);
+  const on = settingsView(settingsVm(store, { llm: { on: true, model: 'm', stt: 'gemini', voiceSkipping: true,
+    voice: { spoken: 10, cloud: 8, medianMs: 1700, fallbackRate: 0.2 } } }));
+  assert.match(on, /<option value="cloud" selected>Accurate \(online\)<\/option>/);
+  assert.match(on, /Cloud ear: Gemini audio \(every spoken command/);
+  assert.match(on, /Slow network: phone recognition for now/);
+  assert.match(on, /heard by the cloud: 8, median 1\.7 s, fell back to the phone: 20%/);
+  store.setSetting('voiceEngine', 'phone');
+  const phone = settingsView(settingsVm(store, { llm: { on: false, model: null, stt: 'groq' } }));
+  assert.match(phone, /<option value="phone" selected>Phone first/);
+  assert.match(phone, /Cloud ear: Groq Whisper \(only when the phone is unsure\)/);
+});

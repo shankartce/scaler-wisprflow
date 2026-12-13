@@ -37,10 +37,12 @@ export function isLowConfidence(texts, state) {
 
 /**
  * @typedef {{ alts?: string[], fromMic?: boolean, source?: string, parsed?: any,
- *   fixes?: Array<{ from: string, to: string }> }} RunOptions
+ *   fixes?: Array<{ from: string, to: string }>,
+ *   voice?: { engine: string, latencyMs: number, fellBack: boolean } | null }} RunOptions
+ *   voice: which ear heard a spoken command (app/cloud-voice.js); kept on the phone's command event.
  * @param {{ engine: { mode: string, handle(text: string, opts?: any): Promise<any> }, store: any,
  *   before?: (cmd: { text: string, fromMic: boolean, source: string }) => void, onReply?: (reply: any) => void,
- *   onMissed?: (m: { heard: string, top: string, alts: string[], mode: string, lang: string }) => void,
+ *   onMissed?: (m: { heard: string, top: string, alts: string[], mode: string, lang: string, engine?: string }) => void,
  *   intercept?: (text: string) => any }} deps  intercept: a screen's own voice commands (the reminder queue); a
  *   reply object handles the command there, null passes it to the engine.
  */
@@ -48,16 +50,16 @@ export function createCommandRunner({ engine, store, before = () => {}, onReply 
   const serial = createSerial();
 
   /** @param {string} text @param {RunOptions} [opts] */
-  async function runNow(text, { alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null, fixes = [] } = {}) {
+  async function runNow(text, { alts = [], fromMic = false, source = fromMic ? 'earpiece' : 'typed', parsed = null, fixes = [], voice = null } = {}) {
     before({ text, fromMic, source });
     const own = engine.mode === 'idle' ? intercept(text) : null;
     if (own) { own.heard = text; onReply(own); return own; }
     const mode = engine.mode;
     const input = chooseInput(text, alts, store.state, mode);
-    if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
+    if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source, ...(voice ? { voice } : {}) });
     const reply = await engine.handle(input, { source, ...(parsed ? { parsed } : {}), ...(fixes.length ? { fixes } : {}) });
     reply.heard = input;
-    if (reply.status === 'error' || reply.missed) onMissed({ heard: input, top: text, alts, mode, lang: reply.lang || 'en' });
+    if (reply.status === 'error' || reply.missed) onMissed({ heard: input, top: text, alts, mode, lang: reply.lang || 'en', ...(voice ? { engine: voice.engine } : {}) });
     onReply(reply);
     return reply;
   }

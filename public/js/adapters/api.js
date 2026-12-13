@@ -61,13 +61,15 @@ export function createApi({ fetch, storage, parseTimeoutMs = 7000, audioTimeoutM
     },
 
     /**
-     * Whether the server parses with Gemini. Null when the server can't be reached (the caller keeps its state).
-     * @returns {Promise<{ llm: boolean, model: string|null } | null>}
+     * Whether the server parses with Gemini, and which cloud ear hears clips (`stt`). Null when the server can't be
+     * reached (the caller keeps its state). A server from before `stt` existed hears clips with Gemini when it has a key.
+     * @returns {Promise<{ llm: boolean, model: string|null, stt: 'gemini'|'groq'|'off' } | null>}
      */
     async health() {
       try {
         const h = await (await fetch('/api/health')).json();
-        return { llm: h.llm === 'gemini', model: h.model ?? null };
+        const stt = ['gemini', 'groq', 'off'].includes(h.stt) ? h.stt : h.llm === 'gemini' ? 'gemini' : 'off';
+        return { llm: h.llm === 'gemini', model: h.model ?? null, stt };
       } catch {
         return null;
       }

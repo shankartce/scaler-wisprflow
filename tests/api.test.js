@@ -30,7 +30,11 @@ test('config caches on success and falls back to the cache offline', async () =>
 
 test('health reports whether the llm is on, and null when the server is unreachable', async () => {
   const on = createApi({ fetch: fakeFetch(() => json(200, { llm: 'gemini', model: 'm' })), storage: memStorage() });
-  assert.deepEqual(await on.health(), { llm: true, model: 'm' });
+  assert.deepEqual(await on.health(), { llm: true, model: 'm', stt: 'gemini' }, 'an older server without stt hears with Gemini');
+  const groq = createApi({ fetch: fakeFetch(() => json(200, { llm: 'off', model: null, stt: 'groq' })), storage: memStorage() });
+  assert.deepEqual(await groq.health(), { llm: false, model: null, stt: 'groq' });
+  const none = createApi({ fetch: fakeFetch(() => json(200, { llm: 'off', model: null })), storage: memStorage() });
+  assert.equal((await none.health()).stt, 'off');
   const off = createApi({ fetch: fakeFetch(() => { throw new Error('x'); }), storage: memStorage() });
   assert.equal(await off.health(), null);
 });

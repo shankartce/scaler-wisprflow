@@ -103,3 +103,20 @@ test('Undo runs the existing undo dialogue and restores the balance', async () =
   assert.ok(voided.voidedAt);
   assert.equal(voided.outcome, 'undone');
 });
+
+test('a spoken command keeps which ear heard it on the phone-only command event (never synced)', async () => {
+  const { toRow } = await import('../public/js/sync.js');
+  const store = createStore({ backend: mem(), mode: 'pilot', shopId: 'S1', deviceId: 'D1' });
+  store.addCustomer({ name: 'Ravi', honorific: 'anna' });
+  const missed = [];
+  const engine = createEngine({ store, parse: (t) => parseRules(t, store.state) });
+  const runner = createCommandRunner({ engine, store, onMissed: (m) => missed.push(m) });
+  await runner.run('Ravi anna 500 kuduthaan', { fromMic: true, voice: { engine: 'gemini-audio', latencyMs: 1800, fellBack: false } });
+  const ev = store.state.events.find((e) => e.type === 'command');
+  assert.deepEqual([ev.engine, ev.latencyMs, ev.fellBack], ['gemini-audio', 1800, false]);
+  const row = toRow('events', ev);
+  assert.equal('engine' in row || 'latency_ms' in row, false, 'the events table has no such columns');
+  await runner.run('cancel');
+  await runner.run('hmm mm', { fromMic: true, voice: { engine: 'chrome', latencyMs: 3000, fellBack: true } });
+  assert.equal(missed.at(-1).engine, 'chrome');
+});
