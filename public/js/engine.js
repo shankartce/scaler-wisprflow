@@ -362,6 +362,22 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     return proceed();
   }
 
+  /** "Tomato ₹40, Onion ₹35" */
+  const ratesList = (rates) => rates.map((r) => `${store.item(r.itemId).name} ${rupees(r.price)}`).join(', ');
+
+  /** "today rate tomato 40, onion 35": one read-back for every rate, saved only on a yes. */
+  function askRates(parsed, text) {
+    const rates = [];
+    for (const p of parsed.items) {
+      const it = resolveItem(p.name, store.state.items);
+      if (!it || !(Number(p.amount) > 0) || rates.some((r) => r.itemId === it.id)) return fail(text);
+      rates.push({ itemId: it.id, price: Number(p.amount) });
+    }
+    failures = 0;
+    s.mode = 'priceChange'; s.draft = { kind: 'price', rates };
+    return reply('pending', 'ratesAsk', { list: ratesList(rates) });
+  }
+
   // ---------------------------------------------------------------- answers
   function answerBalance(c) {
     return reply('info', 'balance', { name: name(c), total: store.balance(c.id) },
@@ -455,6 +471,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         s.draft = { kind: 'open', customerPhrase: parsed.customer };
         return proceed();
       case 'price': {
+        if ((parsed.items || []).length >= 2) return askRates(parsed, text);
         const it = resolveItem(parsed.items[0].name, store.state.items);
         if (!it || !(Number(parsed.amount) > 0)) return fail(text);
         failures = 0;
@@ -542,7 +559,19 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         return reply('pending', 'confirmPrompt', {}, { draft: preview() });
       }
       case 'priceChange': {
+        if (s.draft.rates) { // several rates at once: yes saves all, a bare number is unclear
+          if (quick.intent === 'confirm') {
+            const list = ratesList(s.draft.rates);
+            for (const r of s.draft.rates) { store.confirmPrice(r.itemId, r.price); store.addEvent({ type: 'price_set', itemId: r.itemId, ts: now() }); }
+            reset();
+            return reply('saved', 'ratesSaved', { list });
+          }
+          if (unclear || quick.intent === 'number') return reply('pending', 'yesOrNo', {});
+          reset();
+          return reply('info', 'cancelled', {});
+        }
         if (quick.intent === 'confirm') {
+          store.addEvent({ type: 'price_set', itemId: s.draft.itemId, ts: now() });
           const it = store.confirmPrice(s.draft.itemId, s.draft.price);
           reset();
           return reply('saved', 'priceSaved', { item: it.name, price: it.price, unit: it.unit === 'kg' ? 'kilo' : it.unit });

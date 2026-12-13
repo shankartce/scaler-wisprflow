@@ -166,6 +166,16 @@ const T = {
     ta: '{item}: {old} இருந்து ஒரு {unit} {price}. சரியா?',
     hi: '{item}: {old} से {price} प्रति {unit}. सही है?',
   },
+  ratesAsk: {
+    en: 'New rates: {list}. Correct?',
+    ta: 'புதிய விலை: {list}. சரியா?',
+    hi: 'नए रेट: {list}. सही है?',
+  },
+  ratesSaved: {
+    en: 'Saved new rates: {list}.',
+    ta: 'புதிய விலை சேமித்தேன்: {list}.',
+    hi: 'नए रेट सेव हो गए: {list}.',
+  },
   priceNewAsk: {
     en: '{item} {price} per {unit}. Correct?',
     ta: '{item} ஒரு {unit} {price}. சரியா?',

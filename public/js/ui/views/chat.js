@@ -8,7 +8,7 @@ import { say } from '../../replies.js';
 import { replyCard } from './reply.js';
 import { ART } from '../illustrations.js';
 import { ICONS, AVATAR } from '../icons.js';
-import { todayTotals } from '../../core/insights.js';
+import { todayTotals, movingRates, soldToday } from '../../core/insights.js';
 import { copilotBrief, reasonText, reminderEffect } from '../../core/collections.js';
 
 /** The thread shows this many recent messages; older ones of the day fold under "Earlier today". */
@@ -69,6 +69,16 @@ export function chaseCard(store, now = Date.now()) {
   </section>`;
 }
 
+/** "Today's rates" before the first sale: the prices that keep moving, each a tap away from a change. */
+export function ratesCard(store, now = Date.now()) {
+  if (soldToday(store, now)) return '';
+  const list = movingRates(store, now);
+  if (!list.length) return '';
+  return `<section class="rates" aria-label="Today's rates"><h2>Today's rates</h2>
+    <div class="chips">${list.map((i) => `<button class="chip" type="button" data-prefill="${esc(i.name.toLowerCase())} rate ">${esc(i.name)} ${rupees(i.price)}</button>`).join('')}</div>
+    <p class="note">Changed? Tap one, or say "${esc(list[0].name.toLowerCase())} rate ${list[0].price + 5}".</p></section>`;
+}
+
 /** Munshi's first message of the day: a greeting, today's three numbers and the brief (computed live). */
 export function dayCard({ store, now = Date.now(), contactsSupported = false }) {
   const g = say(greetingKey(now), chatLang(store));
@@ -82,6 +92,7 @@ export function dayCard({ store, now = Date.now(), contactsSupported = false }) 
         <div class="stat collected"><div class="k">Collected today</div><div class="v" id="today-collected">${rupees(today.collected)}</div></div>
         <div class="stat due"><div class="k">Total due</div><div class="v" id="total-due">${rupees(today.due)}</div></div>
       </div>
+      ${ratesCard(store, now)}
       ${chaseCard(store, now)}
     </section></div>`;
 }

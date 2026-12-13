@@ -76,7 +76,7 @@ const CREDIT_WORDS = set(`udhaar udhar udaar udhaari udhari udar credit kadan ka
   baakila took bought taken purchased`);
 const FILLER = set(`and aur um also plus for to ku kku ko ka ki ke the of please pls give gave
   kudu is has have did does send from by in on with me my mera enakku konjam kitta se ne what
-  at today innaiku inniki aaj now a an this that it its put write entry entries ah va la le
+  at today innaiku inniki inniku innaikku aaj now a an this that it its put write entry entries ah va la le
   um umm uh hmm then next one's sir munshi munshiji kaa kee kii much does i need should change make instead actually
   just`);
 const SEP_WORDS = set(`and aur um also plus comma`);
@@ -467,6 +467,21 @@ export function parseRules(text, ctx = {}) {
     const run = findCustomerRun(tagged);
     const amount = nums.length ? Math.max(...nums.map((n) => n.value)) : null;
     return { ...base, intent: 'opening', customer: run ? run.phrase : null, amount, confidence: run ? 0.9 : 0.75 };
+  }
+
+  // --- The day's rates in one go ("today rate tomato 40, onion 35") ---------------------------
+  if (has(PRICE_WORDS) && nums.length >= 2 && !has(PAY_WORDS) && !has(QUERY_WORDS) && !tagged.some((x) => x.tag === 'UNIT')) {
+    const pairs = [];
+    let words = [];
+    let ok = true;
+    for (const x of tagged) {
+      if (x.tag === 'NUM') {
+        if (!words.length || words.length > 3) { ok = false; break; }
+        pairs.push({ name: words.join(' '), qty: null, unit: null, amount: x.value });
+        words = [];
+      } else if ((x.tag === 'ITEM' || x.tag === 'WORD') && !isKeyword(x.t)) words.push(x.t);
+    }
+    if (ok && pairs.length >= 2 && !words.length) return { ...base, intent: 'price', items: pairs, amount: null, confidence: 0.9 };
   }
 
   // --- Change a price ("rice price 60") ------------------------------------------------

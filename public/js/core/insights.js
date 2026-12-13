@@ -99,3 +99,34 @@ export function recentCustomers(store, n = 4) {
   }
   return out;
 }
+
+/** Days of price history that count towards "Today's rates". */
+export const RATE_DAYS = 30;
+
+/**
+ * Items whose price the owner keeps changing (at least `min` rate changes in `days`): the loose vegetables and
+ * staples whose wholesale rate moves. Newest change first, at most `limit`. Reads this phone's `price_set` events.
+ * @returns {{ id: string, name: string, price: number, unit: string }[]}
+ */
+export function movingRates(store, now = Date.now(), { days = RATE_DAYS, min = 2, limit = 4 } = {}) {
+  const since = now - days * DAY;
+  /** @type {Map<string, { n: number, last: number }>} */
+  const seen = new Map();
+  for (const ev of store.state.events) {
+    if (ev.type !== 'price_set' || !ev.itemId || ev.ts < since || ev.ts > now) continue;
+    const s = seen.get(ev.itemId) || { n: 0, last: 0 };
+    s.n++; s.last = Math.max(s.last, ev.ts);
+    seen.set(ev.itemId, s);
+  }
+  return [...seen.entries()]
+    .filter(([id, s]) => s.n >= min && store.item(id) && store.item(id).price > 0)
+    .sort((a, b) => b[1].last - a[1].last)
+    .slice(0, limit)
+    .map(([id]) => { const it = store.item(id); return { id, name: it.name, price: it.price, unit: it.unit }; });
+}
+
+/** True once a live entry (credit or payment) has been saved since local midnight. */
+export function soldToday(store, now = Date.now()) {
+  const from = startOfDay(now);
+  return store.state.entries.some((e) => live(e) && e.ts >= from && e.ts <= now && e.type !== 'opening');
+}
