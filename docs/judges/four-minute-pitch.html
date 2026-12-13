@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Munshi: 4-minute jury pitch</title>
+<link rel="stylesheet" href="guide.css">
+<style>
+  body { font-size: 9.2pt; }
+  table.script td { vertical-align: top; }
+  table.script td:first-child { font-weight: 700; color: var(--green-d); }
+  table.script { table-layout: fixed; }
+  .mic { display: block; background: #e8e4da; border-radius: 6px; padding: 2px 7px; margin: 3px 0; font-weight: 700; }
+  .mic::before { content: "🎙 SAY: "; color: var(--amber-d); }
+  .hear { display: block; background: var(--tint); border-radius: 6px; padding: 2px 7px; margin: 3px 0; }
+  .hear::before { content: "🔊 MUNSHI: "; font-weight: 700; color: var(--green-d); }
+  .do { display: block; color: #34558c; font-weight: 700; }
+  .do::before { content: "▶ "; }
+  .script td.beat { background: var(--green) !important; color: #fff !important; font-family: 'Baloo 2'; font-weight: 700; padding: 3px 8px; }
+  .cut { color: var(--red); font-size: 8.4pt; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="kicker">Round 2 · solo · laptop Chrome on the projector · told as one shop's day</div>
+<h1>Munshi: the 4-minute pitch</h1>
+<p class="small">About 470 spoken words plus about 40 s of Munshi talking. Rehearse twice with a timer. Every Munshi reply below was checked against the app's engine on the demo data.</p>
+
+<table class="script">
+  <colgroup><col style="width:13%"><col style="width:48%"><col style="width:39%"></colgroup>
+  <tr><th>Time</th><th>What you say</th><th>What you do / what Munshi says</th></tr>
+
+  <tr><td colspan="3" class="beat">1 · THE PROBLEM (look at the jury, not the screen)</td></tr>
+  <tr><td>0:00–0:40</td><td>"It's 7 pm at a kirana in Tamil Nadu. Five customers at the counter. The owner is weighing rice with one hand and taking cash with the other. Lakshmi akka, a regular, says: 'Two kilo rice, one milk, put it in my account.' The owner nods… and the entry never gets written.<br><br>
+  At month-end the notebook says one thing and Lakshmi akka remembers another. So it's an argument with a fifteen-year customer, or the money is quietly written off.<br><br>
+  There are about 1.3 crore kiranas in India, nearly all running udhaar on paper. Khata apps exist, but they need typing, and typing is exactly what doesn't happen at a busy counter."</td>
+  <td><span class="do">App already open on Home, demo data reset</span></td></tr>
+
+  <tr><td colspan="3" class="beat">2 · THE SOLUTION</td></tr>
+  <tr><td>0:40–1:00</td><td>"So I built Munshi, a voice accountant for the counter. The owner says the entry in any mix of Tamil, Hindi and English. Munshi reads it back with the price and the new balance, and saves only when the owner says yes. Let me show you one day in that shop."</td>
+  <td><span class="do">Turn to the screen</span></td></tr>
+
+  <tr><td colspan="3" class="beat">3 · DEMO: ONE DAY IN THE SHOP (hold the space bar while you talk, release when done)</td></tr>
+  <tr><td>1:00–1:20<br><span class="small">Morning</span></td><td>"Morning, before the shutters open, the owner asks:"<br><br>
+  <i>(after the reply)</i> "Ranked by how much is owed and for how long. That's plain maths on the ledger, not an AI guess."</td>
+  <td><span class="mic">"Munshi, who should I chase today?"</span>
+  <span class="hear">"Chase 3 today: Selvi akka ₹2,450, 20 days; Fatima didi ₹2,100, 11 days; Lakshmi akka ₹1,718, 12 days."</span></td></tr>
+
+  <tr><td>1:20–2:05<br><span class="small">Evening rush</span></td><td>"7 pm. Lakshmi akka buys on credit. The owner's hands are full, so:"<br><br>
+  <i>(after the read-back, point at the yellow card)</i> "Itemised, priced from the shop's own price list, and not saved yet. She wants two milk instead:"<br><br>
+  <i>(after "Saved")</i> "The mic reopens for six seconds after every question, so the owner never touched the screen."</td>
+  <td><span class="mic">"Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar."</span>
+  <span class="hear">"Lakshmi akka, 2 kilo Ponni rice, 1 Aavin milk, ₹147. Total due ₹1,865. Correct?"</span>
+  <span class="mic">"No, milk two."</span>
+  <span class="hear">"… 2 Aavin milk, ₹174. Total due ₹1,892. Correct?"</span>
+  <span class="mic">"Yes."</span>
+  <span class="hear">"Saved. Lakshmi akka total due ₹1,892." (card turns green)</span></td></tr>
+
+  <tr><td>2:05–2:30<br><span class="small">A payment, in Tamil</span></td><td>"Ravi anna comes in to pay. The owner switches to Tamil:"<br><br>
+  <i>(after the reply)</i> "Tamil in, Tamil back. It says: Ravi paid ₹500, balance ₹740, correct?"</td>
+  <td><span class="mic">"Ravi anna 500 kuduthaan."</span>
+  <span class="hear"><span class="ta">"Ravi anna ₹500 கொடுத்தார். பாக்கி ₹740. சரியா?"</span></span>
+  <span class="mic">"Yes."</span>
+  <span class="hear">Saved, balance ₹740</span></td></tr>
+
+  <tr><td>2:30–2:50<br><span class="small">Closing time</span></td><td>"At closing, one tap opens tonight's reminders: an itemised WhatsApp bill in each customer's language. Selvi akka usually pays late, so her bill asks her to clear it this week. Good payers get a gentler line. And nothing is sent without the owner's tap."</td>
+  <td><span class="do">Click the Home tab → Munshi's brief → "Remind these 3"</span>
+  <span class="do">Point at "tone: This week" and the bill's closing line. Do NOT tap Send bill.</span></td></tr>
+
+  <tr><td colspan="3" class="beat">4 · HOW IT RUNS (back to the jury)</td></tr>
+  <tr><td>2:50–3:35</td><td colspan="2">"Operationally, three things matter to a shop owner.<br>
+  <b>It never stops.</b> The ledger lives on the phone, works offline, and syncs to the cloud when there's signal. The AI is optional: if it's slow or down, my own rule parser takes over and the owner never notices.<br>
+  <b>It never gets money wrong silently.</b> The AI only turns speech into structured data. Every rupee is calculated in code from the shop's prices, read back, and saved only on a yes, and twice above ₹3,000.<br>
+  <b>It's almost free to run.</b> Speech and understanding run on the phone. My parser gets 99% of 215 test commands right with no AI, and 95.7% on a held-out set I never tuned on."</td></tr>
+
+  <tr><td colspan="3" class="beat">5 · THE PLAN AND CLOSE</td></tr>
+  <tr><td>3:35–4:00</td><td colspan="2">"It's built and pilot-ready: shop sign-in, cloud sync, and an admin page for field staff. Next is an 8-week pilot with 50 shops in Tamil Nadu, reached through the distributor salesmen who already visit every shop each week. Success means 80% of credit sales recorded, and 95% of entries right without editing.<br><br>
+  <b>The owner speaks; Munshi keeps the accounts.</b> Thank you."</td></tr>
+</table>
+<p class="cut">Running long? Cut in this order: (1) the Tamil payment scene, 25 s; (2) the third "how it runs" point, 15 s; (3) the "khata apps need typing" sentence, 8 s.</p>
+
+<section class="page">
+<h1>Before you go on stage</h1>
+<div class="grid2">
+<div>
+<h2>Set up the laptop (15 minutes before)</h2>
+<ul class="check">
+  <li>Open <code>https://bolkhata-u3w6.onrender.com/app</code> in Chrome at least 10 minutes early: the free server takes ~50 s to wake. Plan B: <code>node server.js</code> → <code>http://localhost:3000/app</code>.</li>
+  <li><b>Settings → Speech recognition → en-IN.</b> The app's default is <b>ta-IN</b> (Tamil). On ta-IN your English commands come back in Tamil script.</li>
+  <li>Settings → Voice: read-back <b>on</b>; "Listen for sari / no after a question" <b>on</b>.</li>
+  <li>Settings → "Open WhatsApp automatically for reminders" <b>off</b> (the default).</li>
+  <li>Allow Chrome's microphone. Plug in headphones with a mic. Turn the laptop volume up so the jury hears Munshi.</li>
+  <li>Zoom Chrome to 125–150% and turn on Settings → Large text so the back row can read the card.</li>
+  <li>Do one full practice run, then <b>Settings → Reset demo data</b> again. Practice entries change the balances, and the script needs Lakshmi akka at ₹1,718.</li>
+  <li>Check whether the laptop reads Tamil aloud. If it has no Tamil voice, the Tamil reply still shows on screen: say "it shows the reply in Tamil".</li>
+  <li>Keep a note open with the four commands, ready to type if speech fails.</li>
+</ul>
+</div>
+<div>
+<h2>Speaking tips for the demo</h2>
+<ul>
+  <li>Hold the <b>space bar</b> for the whole sentence; release only after the last word.</li>
+  <li>Say <b>"akka"</b> with a clear double k. Chrome sometimes writes "aka", and the app then picks <b>Lakshmi Murugan</b> instead of Lakshmi akka.</li>
+  <li>Confirm with <b>"yes"</b>, not "sari": on en-IN Chrome can hear "sari" as "sorry", and Munshi then asks again.</li>
+  <li>Let Munshi finish speaking before you talk. Its voice is part of the demo.</li>
+  <li>Never tap <b>Send bill</b> or <b>Open WhatsApp bill</b>: the demo phone numbers could belong to real people.</li>
+</ul>
+<h2>If something goes wrong (say this, calmly)</h2>
+<table>
+  <tr><th>What happens</th><th>Say / do</th></tr>
+  <tr><td>"Sorry, say again?"</td><td>"That's the safety net: below 70% confidence it asks instead of guessing." Repeat once; if it fails again, type it. "Same engine, typed."</td></tr>
+  <tr><td>Read-back says <b>Lakshmi Murugan</b></td><td>"And that's exactly why it reads back before saving." Say <b>"cancel"</b> (reply: "Cancelled. Nothing saved."), then repeat with a clear "akka".</td></tr>
+  <tr><td>"Say yes to save, or say the change."</td><td>Your yes wasn't clear. Say "yes" again. "An unclear reply never saves and never cancels."</td></tr>
+  <tr><td>A wrong item is read back</td><td>Correct it by voice: "no, milk two". This shows the correction flow.</td></tr>
+  <tr><td>Page doesn't load</td><td>"The free server is waking up." Switch to the localhost tab.</td></tr>
+  <tr><td>Mic doesn't open</td><td>Type the same sentence in the command box and press Enter.</td></tr>
+</table>
+</div>
+</div>
+<h2>The four numbers to know cold</h2>
+<p><b>1.3 crore</b> kiranas · <b>99%</b> of 215 commands right with no AI (<b>95.7%</b> held-out) · <b>₹0</b> per command on rules · <b>50 shops, 8 weeks</b> pilot. And one line, if they remember only one: <b>"The AI understands the shopkeeper's language; code does the money."</b></p>
+</section>
+</body>
+</html>
