@@ -244,6 +244,40 @@ try {
       __q('#typein').blur();
       return [...fits, ...typing];`));
   }
+  // ---- A 360 px phone keeps "Yes / Sari" on one line (Yes gets the whole row). A sample row, so no entry is made.
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
+  step('chat: Yes / Sari fits one line at 360 px', await evaluate(`
+    const box = document.createElement('div'); box.className = 'reply pending';
+    box.innerHTML = '<div class="actions confirm"><button class="btn">✓ Yes / Sari</button><button class="btn">No</button><button class="btn">Cancel</button></div>';
+    __q('#thread').append(box); const yes = box.querySelector('.btn').getBoundingClientRect();
+    const one = yes.height < 60 && box.querySelector('.btn').scrollWidth <= yes.width; box.remove(); return one;`));
+
+  // ---- Laptops (app/layout.js, >= 1024 px): the tabs are a sidebar that stays while typing, today's numbers sit
+  // beside the chat (once), a customer opens beside the list, and no screen scrolls sideways.
+  for (const [w, h] of [[1440, 900], [1280, 720]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    step(`laptop: layout at ${w}×${h}`, await evaluate(`
+      const fits = () => document.documentElement.scrollWidth <= innerWidth && innerWidth === ${w};
+      await __tab('home'); await new Promise((r) => setTimeout(r, 200));
+      const nav = __q('.tabs').getBoundingClientRect(); const main = __q('#view').getBoundingClientRect();
+      const home = [nav.left === 0 && nav.right <= main.left && nav.height > innerHeight / 2,
+        document.querySelectorAll('#total-due').length === 1 && Boolean(__q('#today-panel #total-due')) && !__q('#thread .day-card'),
+        __q('#composer').getBoundingClientRect().bottom <= innerHeight + 1, fits()];
+      __q('#typein').focus(); await new Promise((r) => setTimeout(r, 100));
+      const typing = getComputedStyle(__q('.tabs')).display !== 'none';
+      __q('#typein').blur();
+      await __tab('customers'); __q('#cust-list [data-open="c1"]').click(); await new Promise((r) => setTimeout(r, 100));
+      const beside = [__q('#detail-pane .detail-head .t')?.textContent || null, Boolean(__q('.list-pane #cust-list')),
+        __q('#cust-list [aria-current="true"]')?.dataset.id || null, fits()];
+      __q('#back').click(); await new Promise((r) => setTimeout(r, 50));
+      const closed = Boolean(__q('#detail-pane #addcust'));
+      await __tab('prices'); const prices = [Boolean(__q('.col-side #additem')), fits()];
+      await __tab('settings'); const settings = fits();
+      await __tab('home');
+      return [...home, typing, ...beside, closed, ...prices, settings];`));
+  }
+
   if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
   else await send('Emulation.clearDeviceMetricsOverride');
 
@@ -291,10 +325,13 @@ try {
   await send('Page.navigate', { url: `http://localhost:${port}/` }); await sleep(1200);
   const landing = (expr) => evaluate(`await document.fonts.ready; ${expr}`);
   const hero = `return [document.documentElement.lang, document.querySelector('#hero-title').textContent,
-    document.documentElement.scrollWidth <= innerWidth, document.querySelector('#session-banner').hidden];`;
+    document.documentElement.scrollWidth <= innerWidth && innerWidth === 360, document.querySelector('#session-banner').hidden];`;
   step('landing: English by default, no overflow at 360 px', await landing(hero));
   await evaluate(`document.querySelector('[data-lang="ta"]').click(); return true;`);
   step('landing: Tamil switch, no overflow at 360 px', await landing(hero));
+  await evaluate(`document.querySelector('[data-lang="hi"]').click(); return true;`);
+  step('landing: Hindi, no overflow at 360 px', await landing(hero));
+  await evaluate(`document.querySelector('[data-lang="ta"]').click(); return true;`);
   await send('Page.reload'); await sleep(1200);
   step('landing: the language choice survives a reload', await landing(`return document.documentElement.lang;`));
   await evaluate(`document.querySelector('[data-lang="en"]').click(); return document.querySelector('.cta a').getAttribute('href');`);

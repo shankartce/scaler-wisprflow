@@ -29,7 +29,9 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   [shot.png] [--width 412 --height 915]` drives the README script and every screen in headless Chrome. Run it on two
   checkouts and diff the JSON to prove a UI change kept every reply and balance. It also drives the landing page
   (en/ta at 360 px, the sign-up form, the first-visit budget of 250 KB per language, the installed-copy redirect),
-  offline reloads of `/app` and `/`, and Chrome's installability check. `--manifest-shots public/screenshots`
+  offline reloads of `/app` and `/`, Chrome's installability check, the laptop layout at 1440×900 and 1280×720, and
+  "Yes / Sari" on one line at 360 px. Running as root (Linux containers) needs a `CHROME_PATH` wrapper that adds
+  `--no-sandbox`. `--manifest-shots public/screenshots`
   regenerates the manifest screenshots; `node scripts/make-icons.mjs` regenerates the PNG icons and iOS splash
   images from `public/icon.svg`.
 - Run one test: `node --test --test-name-pattern="correction" tests/engine.test.js`
@@ -123,9 +125,17 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
       and `#chiprow` on a turn (`renderThread`), so the composer, its focus and the Wispr watcher stay put. "Last 5
       entries" lives on Customers. `ui/views/voice.js` is voice mode (`#voice` dialog, `#orb`, `orbState`): opening it is
       one press of the mic, the orb is push-to-talk, and its Yes / No run as taps.
+    - **Laptop layout** (`docs/superpowers/specs/2026-12-13-responsive-layout-design.md`): `app/layout.js`
+      (`createLayout({ matchMedia })` → `wide()`, `onChange`; `WIDE_QUERY` = 1024 px, the same width as the
+      `@media` rules in `styles.css`, a test checks). From 1024 px `body.app` is a grid: tabs as a sticky sidebar, Home
+      as chat + `todayPanel` (`homeView`/`threadView` take `wide`; the day card is then not in the thread, so ids stay
+      unique), Customers as list + `#detail-pane` (`customersSplitView`; a row click redraws only the pane), Prices
+      beside a sticky Add item (`pricesView({ wide })`). `#view[data-screen]` names the screen for CSS. Below 1024 px
+      every view renders exactly the HTML it did before; keep it that way (the smoke diff proves it).
     - **To add a screen:** create `ui/screens/<name>.js` exporting `<name>View(vm) → html` (pure, every user value
       through `esc`) and `bind<Name>(root, deps)` (listeners only; state and navigation arrive as `deps`). Add a view
-      test, and add the module to `SHELL` in `sw.js` and to `tsconfig.json`.
+      test, and add the module to `SHELL` in `sw.js` and to `tsconfig.json`. On a laptop a screen can put a side
+      column beside its list with `<div class="screen-grid"><div class="col-main">…</div><aside class="col-side">…`.
   - `engine.js`: a first miss that opens with exactly one known customer's full name (or an unshared first name)
     asks only for the rest (`heardName`, mode `heardCustomer`; logged as a miss, saves count as `corrected`).
     `ui/views/reply.js` shows Yes / No only in yes/no modes (`YES_NO_MODES`); any other pending reply is a

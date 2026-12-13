@@ -38,6 +38,7 @@
     "public/js/install.js",
     "public/js/adapters/api.js",
     "public/js/app/parse.js",
+    "public/js/app/layout.js",
     "public/js/app/record-command.js",
     "public/js/app/cloud-voice.js",
     "public/js/app/barge-in.js",

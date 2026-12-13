@@ -212,6 +212,9 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
 
 /* ---------- safety: slips pinned to the board ---------- */
 .safety { background: var(--dusk); color: var(--paper); }
+/* The tilted slips overhang their column by a few pixels (more with taller Tamil text), which widened a 360 px
+   phone's page. clip, not hidden, so the slips' view() animations keep their timeline. */
+.safety { overflow-x: clip; }
 .safety h2 { color: var(--brass); }
 .slips { margin-top: 40px; display: grid; gap: 22px; perspective: 1200px; }
 @media (min-width: 720px) { .slips { grid-template-columns: repeat(2, 1fr); } }
@@ -280,8 +283,14 @@ section > h2 { font-size: clamp(1.9rem, 5.2vw, 3.1rem); font-weight: 800; max-wi
 /* The field only bots fill in: off screen, out of the tab order, hidden from screen readers. */
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
+/* ---------- very wide screens ----------
+   From 1600 px the content keeps to a 1440 px band (backgrounds stay full width), so lines and grids do not stretch. */
+@media (min-width: 1600px) {
+  section, .masthead, .session-banner { padding-inline: calc((100% - 1440px) / 2); }
+}
+
 /* ---------- footer ---------- */
-.foot { padding: 36px clamp(20px, 6vw, 72px) 48px; background: var(--dusk); color: rgba(247, 245, 239, .8); display: grid; gap: 8px; font-size: .9375rem; }
+.foot { padding: 36px max(clamp(20px, 6vw, 72px), calc((100% - 1440px) / 2)) 48px; background: var(--dusk); color: rgba(247, 245, 239, .8); display: grid; gap: 8px; font-size: .9375rem; }
 
 /* ---------- Motion ----------
    Only with scroll-driven animation support and no reduced-motion request. Everything above is the finished state,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../public/js/data.js';
-import { threadView, dayCard, ownerBubble, munshiBubble, typingBubble, heardBubble, greetingKey, chatLang, SHOWN } from '../public/js/ui/views/chat.js';
+import { threadView, dayCard, todayPanel, ownerBubble, munshiBubble, typingBubble, heardBubble, greetingKey, chatLang, SHOWN } from '../public/js/ui/views/chat.js';
 import { say } from '../public/js/replies.js';
 
 const mem = () => ({ load: () => null, save: () => {} });
@@ -133,4 +133,25 @@ test(`a long day folds all but the newest ${SHOWN} messages under "Earlier today
   const html = threadView({ store: demo(), messages });
   assert.match(html, /<details class="earlier"><summary>Earlier today \(6\)<\/summary>[\s\S]*?m0[\s\S]*?m5<\/p>[\s\S]*?<\/details>/);
   assert.equal((html.match(/id="reply"/g) || []).length, 1);
+});
+
+test('wide (laptop) layout: the day card moves out of the thread into the Today panel, once', () => {
+  const store = demo();
+  const messages = [owner('hi'), munshi(SAVED)];
+  const narrow = threadView({ store, messages, now: at(9) });
+  const wide = threadView({ store, messages, now: at(9), wide: true });
+  assert.match(narrow, /class="bubble day-card"/);
+  assert.doesNotMatch(wide, /day-card|id="total-due"/);
+  assert.equal(wide, narrow.replace(dayCard({ store, now: at(9) }), ''), 'only the day card goes; the rest is the same thread');
+  const panel = todayPanel({ store, now: at(9) });
+  assert.match(panel, /^<aside class="today-panel" id="today-panel" aria-label="Today">/);
+  assert.match(panel, /id="total-due">₹8,458</);
+  assert.match(panel, /Munshi's brief[\s\S]*id="brief-remind"/);
+  assert.doesNotMatch(panel, /class="avatar"/);
+});
+
+test('the Today panel carries the setup card for an unfinished pilot shop, as the day card does', () => {
+  const store = createStore({ backend: mem(), mode: 'pilot' });
+  assert.match(dayCard({ store, now: at(9) }), /id="setup"/);
+  assert.match(todayPanel({ store, now: at(9) }), /id="setup"/);
 });

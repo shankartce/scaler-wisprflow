@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../public/js/data.js';
 import { dueCustomers } from '../public/js/whatsapp.js';
-import { customersView, detailView, remindersView } from '../public/js/ui/screens/customers.js';
+import { customersView, customerListView, customerExtrasView, customersSplitView, detailView, remindersView } from '../public/js/ui/screens/customers.js';
 import { pricesView } from '../public/js/ui/screens/prices.js';
 import { settingsView, shopCard, LOGIN_ERRORS, bindSettings } from '../public/js/ui/screens/settings.js';
 
@@ -292,4 +292,27 @@ test("Settings offers to clear today's chat, which leaves the ledger alone", () 
   const html = settingsView(settingsVm(demo()));
   assert.match(html, /<button class="btn secondary" id="s-chat-clear">Clear today's chat<\/button>/);
   assert.match(html, /stays on this phone only/);
+});
+
+test('customers on a laptop: the list on the left, the chosen customer on the right', () => {
+  const store = demo();
+  const due = dueCustomers(store);
+  assert.equal(customersView({ store, due }), customerListView({ store, due }) + customerExtrasView({ store }));
+  const list = customerListView({ store, due, selected: 'c1' });
+  assert.match(list, /<a class="row click" href="#" data-open="c1" data-id="c1" aria-current="true">/);
+  assert.equal((list.match(/aria-current/g) || []).length, 1);
+  assert.doesNotMatch(customerListView({ store, due }), /aria-current/);
+  assert.doesNotMatch(customerExtrasView({ store }), /cust-list/);
+  assert.match(customerExtrasView({ store }), /Last 5 entries[\s\S]*id="addcust"/);
+  const split = customersSplitView({ list, pane: '<p>pane</p>' });
+  assert.match(split, /^<div class="split"><section class="pane list-pane" aria-label="Customers">[\s\S]*id="cust-list"[\s\S]*<\/section><section class="pane detail-pane" id="detail-pane" aria-label="Customer"><p>pane<\/p><\/section><\/div>$/);
+});
+
+test('prices on a laptop: the list beside the Add item form; the phone layout is unchanged', () => {
+  const store = demo();
+  const narrow = pricesView({ store });
+  assert.doesNotMatch(narrow, /screen-grid/);
+  const wide = pricesView({ store, wide: true });
+  assert.match(wide, /^<div class="screen-grid"><div class="col-main">[\s\S]*id="prices"[\s\S]*<\/div><aside class="col-side" aria-label="Add item">[\s\S]*id="additem"[\s\S]*<\/aside><\/div>$/);
+  assert.equal(wide.replace(/<[^>]*(screen-grid|col-main|col-side)[^>]*>|<\/div><aside[^>]*>|<\/aside><\/div>$/g, '').replace(/\s+/g, ' '), narrow.replace(/\s+/g, ' '));
 });

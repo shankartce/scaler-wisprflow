@@ -17,10 +17,11 @@ import { say } from './replies.js';
 import { $, tabFromHash } from './ui/dom.js';
 import { createInstall } from './install.js';
 import { homeView, micLabel, chipRow } from './ui/views/home.js';
-import { threadView } from './ui/views/chat.js';
+import { threadView, todayPanel } from './ui/views/chat.js';
 import { voiceView, orbState } from './ui/views/voice.js';
 import { createChatLog } from './app/chat-log.js';
-import { customersView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
+import { createLayout } from './app/layout.js';
+import { customersView, customerListView, customerExtrasView, customersSplitView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
 import { pricesView, bindPrices } from './ui/screens/prices.js';
 import { settingsView, bindSettings } from './ui/screens/settings.js';
 import { applyTheme, watchSystemTheme } from './ui/theme.js';
@@ -143,6 +144,8 @@ const engine = createEngine({ store, parse });
 // ------------------------------------------------------------------ screen state
 let tab = tabFromHash(location.hash) || 'home'; // a home-screen shortcut opens /app#customers
 let detailId = null;
+/** Phone (one column, tabs at the bottom) or laptop (sidebar, two panes): app/layout.js. */
+const layout = createLayout({ matchMedia: typeof matchMedia === 'function' ? (q) => matchMedia(q) : undefined });
 /** Tap-to-fix chips applied to the editable transcript, sent with its Run (core/learn.js). */
 let editFixes = [];
 let lastReply = null;
@@ -575,7 +578,7 @@ function bindSetup(rerender) {
 let lastSource = null;
 const homeVm = () => ({
   store, messages: chat.list(), engineMode: engine.mode, transcript, micState, contactsSupported: contactsSupported(),
-  speechSupported, ttsSupported, earpiece,
+  speechSupported, ttsSupported, earpiece, wide: layout.wide(),
 });
 
 /** The newest Munshi reply in the thread (also after a reload, when lastReply is empty). */
@@ -588,6 +591,9 @@ function renderThread() {
   const vm = homeVm();
   thread.innerHTML = threadView(vm);
   $('#chiprow').innerHTML = chipRow(vm);
+  // The laptop layout keeps today's numbers and the brief beside the chat: refresh them with the thread.
+  const panel = $('#today-panel');
+  if (panel) panel.outerHTML = todayPanel(vm);
   bindThread();
   paintMic();
   scrollThread();
@@ -735,32 +741,37 @@ function queueVoice(text) {
   return { status: 'info', mode: 'idle', ...say('queueAt', lng, { name: store.displayName(cur.customer), amount: cur.balance }) };
 }
 
-function renderReminders() {
-  const root = $('#view');
-  root.innerHTML = remindersView({ store, reminders, voiceOk: llm.on && canShareFiles() });
+function bindRemindersIn(root, rerender) {
   bindReminders(root, {
     store, reminders, track,
     back: () => { reminders = null; renderCustomers(); },
-    next: () => { reminders.i++; renderReminders(); },
+    next: () => { reminders.i++; rerender(); },
     addNumber: (c) => { reminders = null; detailId = c.id; renderDetail(); },
     tts: (req) => api.tts(req),
     share: (data) => navigator.share(data),
-    rerender: renderReminders,
+    rerender,
   });
 }
 
+function renderReminders() {
+  if (layout.wide()) return renderCustomersWide({ listToo: false });
+  const root = $('#view');
+  root.innerHTML = remindersView({ store, reminders, voiceOk: llm.on && canShareFiles() });
+  bindRemindersIn(root, renderReminders);
+}
+
+const startDueReminders = () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); };
+
 function renderCustomers() {
+  if (layout.wide()) return renderCustomersWide();
   if (reminders) return renderReminders();
   const root = $('#view');
   root.innerHTML = customersView({ store, due: dueCustomers(store), now: Date.now() });
-  bindCustomers(root, {
-    store,
-    startReminders: () => { reminders = { list: dueCustomers(store), i: 0, voice: {} }; renderReminders(); },
-    rerender: renderCustomers,
-  });
+  bindCustomers(root, { store, startReminders: startDueReminders, rerender: renderCustomers });
 }
 
 function renderDetail() {
+  if (layout.wide()) return renderCustomersWide();
   const c = store.customer(detailId);
   if (!c) { detailId = null; return renderCustomers(); }
   const root = $('#view');
@@ -768,9 +779,41 @@ function renderDetail() {
   bindDetail(root, { store, customer: c, track, back: () => { detailId = null; renderCustomers(); }, rerender: renderDetail });
 }
 
+/**
+ * Customers on a laptop (app/layout.js): the list on the left; on the right the reminder queue, the open customer,
+ * or the last entries and "Add customer". `listToo` false redraws only the right pane, so the search box keeps
+ * its text and the list its scroll (moving through the queue, opening another customer).
+ */
+function renderCustomersWide({ listToo = true } = {}) {
+  if (detailId && !store.customer(detailId)) detailId = null;
+  const root = $('#view');
+  if (listToo || !$('#detail-pane')) {
+    root.innerHTML = customersSplitView({ list: customerListView({ store, due: dueCustomers(store), now: Date.now(), selected: detailId }), pane: '' });
+    bindCustomers(root.querySelector('.list-pane'), { store, startReminders: startDueReminders, rerender: renderCustomers });
+  } else {
+    root.querySelectorAll('#cust-list .row').forEach((r) => {
+      if (r.dataset.id === detailId) r.setAttribute('aria-current', 'true'); else r.removeAttribute('aria-current');
+    });
+  }
+  const pane = $('#detail-pane');
+  pane.scrollTop = 0;
+  // As on the phone, an open customer comes before the queue, and closing them goes back to it.
+  if (detailId) {
+    const c = store.customer(detailId);
+    pane.innerHTML = detailView({ store, customer: c });
+    bindDetail(pane, { store, customer: c, track, back: () => { detailId = null; renderCustomersWide({ listToo: false }); }, rerender: renderCustomers });
+  } else if (reminders) {
+    pane.innerHTML = remindersView({ store, reminders, voiceOk: llm.on && canShareFiles() });
+    bindRemindersIn(pane, () => renderCustomersWide({ listToo: false }));
+  } else {
+    pane.innerHTML = customerExtrasView({ store });
+    bindCustomers(pane, { store, startReminders: startDueReminders, rerender: renderCustomers });
+  }
+}
+
 function renderPrices() {
   const root = $('#view');
-  root.innerHTML = pricesView({ store });
+  root.innerHTML = pricesView({ store, wide: layout.wide() });
   bindPrices(root, { store, rerender: renderPrices, confirm: (m) => confirm(m) });
 }
 
@@ -820,6 +863,7 @@ function applyLook() {
 watchSystemTheme(darkQuery, applyLook); // "Same as phone" follows the phone's own switch
 
 function render() {
+  $('#view').dataset.screen = tab; // per-screen layout in styles.css (wide screens)
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
   if (tab !== 'home' && dictationWatcher) { dictationWatcher.dispose(); dictationWatcher = null; }
   if (tab === 'home') return renderHome();
@@ -839,6 +883,9 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   else render();
 });
 
+// Crossing 1024 px (a window resized, a tablet turned) moves the day card and the customer detail: draw again.
+layout.onChange(() => render());
+
 // Delegated clicks: spoken-command chips, yes/no buttons, customer links.
 document.getElementById('view').addEventListener('click', (e) => {
   const say = e.target.closest('[data-say]');
@@ -855,7 +902,13 @@ document.getElementById('view').addEventListener('click', (e) => {
     return;
   }
   const open = e.target.closest('[data-open]');
-  if (open) { e.preventDefault(); detailId = open.dataset.open; tab = 'customers'; render(); }
+  if (open) {
+    e.preventDefault();
+    // On a laptop, a customer picked from the list opens beside it, and the list keeps its search and scroll.
+    const beside = layout.wide() && tab === 'customers' && open.closest('#cust-list') && $('#detail-pane');
+    detailId = open.dataset.open; tab = 'customers';
+    if (beside) renderCustomersWide({ listToo: false }); else render();
+  }
 });
 
 api.health().then((h) => {
