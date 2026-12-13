@@ -73,6 +73,9 @@ An installed copy always opens the ledger, even one installed before the landing
 | 9 | "Lakshmi akka account kaatu" / "open Ravi anna" / "Fatima didi ka khata dikhao" | "Lakshmi akka owes ₹1,718." and the customer's page opens |
 | 10 | "rice price 65" / "arisi vilai 62" / "chawal ka rate 70" | "Ponni rice: ₹60 to ₹65 per kilo. Correct?" Saved to the price list only on a yes |
 | 11 | In the reminder queue (earpiece): "next" / "adutha" / "agla", "back", "send" | Moves through the queue and says who is next; "send" lights up **Send bill**. WhatsApp still opens only on a tap |
+| 12 | "Lakshmi akka 20 rupees jeera" / "bees rupaye ka tamatar" / "20 rupaikku thakkali" | "Lakshmi akka, Jeera ₹20, ₹20. Total due ₹1,738. Correct?" No price question, even for an item not on the list |
+| 13 | "today rate tomato 40, onion 35" / "inniku vilai thakkali 40 vengayam 35" / "aaj ka bhav tamatar 40 pyaaz 35" | "New rates: Tomato ₹40, Onion ₹35. Correct?" All saved on one yes |
+| 14 | "today's slips" / "inniku bill anuppu" / "aaj ke bill bhejo" (or **Send today's slips** on Home after 6 PM) | Opens a queue of everyone served today, each with an itemised slip; **Send slip** opens WhatsApp on a tap |
 
 Edge cases that are handled:
 
@@ -103,6 +106,14 @@ Edge cases that are handled:
 - **Learns the shop's words**: when a misheard word is fixed with a tap-to-fix chip and the entry is confirmed, Munshi
   says "I will remember "lukku" means Lakshmi akka." and matches it from then on, offline (at most 10 per customer or
   item, never a word that already means someone else; shown with a forget button on the customer's page).
+- **Bought by value**: "₹20 jeera", "jeera 20 rupees", "30 rupees ka karuveppilai" record a line at the amount said
+  (no quantity, no price list maths). An item not on the list joins it, unpriced, only after the yes. "rice 2 kilo
+  120 rupees" still prices the rice from the list.
+- **Private read-back**: on the phone's speaker Munshi says the items and the amount but never the running balance
+  ("…₹147. Correct?", then "Saved."), so the people behind the customer don't hear it. The screen shows the balance,
+  and with the earpiece the full reply is spoken. A balance the owner asks for is still said aloud.
+- **Answer while Munshi speaks (barge-in)**: with the earpiece (or Settings → Voice → Answer while Munshi is speaking),
+  "sari" during the read-back stops it and saves. Munshi ignores its own words: its "Correct?" never saves an entry.
 - **Not understood log**: every "Sorry, say again" is kept on the phone (Settings → Not understood) and copies out as
   eval rows, so a new phrasing becomes a test in minutes.
 
@@ -111,6 +122,10 @@ On screen:
 - **Undo**: a saved entry's card has an Undo button. It reads the entry back first ("Delete Lakshmi akka ₹147 credit? Correct?"), so it still needs a Yes.
 - **Recent customers**: chips under the mic put "Lakshmi akka " in the command box; type or dictate the rest.
 - **Today**: credit given, money collected and the total due.
+- **Today's rates**: before the first sale, items whose price the owner changed at least twice in 30 days show as chips
+  (Tomato ₹30, Onion ₹40); a tap puts "tomato rate " in the box.
+- **Today's slips** (from 6 PM, and when the shop day ends): one itemised WhatsApp per customer who bought or paid today,
+  ending "If anything is wrong, please tell us today", so a line is checked the same day, not argued at month end.
 - **Munshi's brief** (Collections Copilot, `core/collections.js`): up to three customers with a balance and no payment
   for 7 days, ranked by balance × how overdue they are. Anyone reminded in the last 3 days is left out. Each row says
   why ("20 days · never paid", "40 days since last payment · usually pays in 20 days") and picks a tone: **Gentle**
@@ -123,14 +138,14 @@ On screen:
 
 ## Measured accuracy (no AI key, offline)
 
-`npm run eval` scores the rule parser against 224 golden commands (`eval/golden/*.jsonl`): the README script, mixed
+`npm run eval` scores the rule parser against 238 golden commands (`eval/golden/*.jsonl`): the README script, mixed
 Tamil/Hindi in Latin script, native Tamil and Devanagari script, off-script English paraphrases, yes/no replies, the
-new commands, and a held-out set written before any tuning. A row counts only if intent, customer, items and amount
+new commands, purchases said by rupee value, and a held-out set written before any tuning. A row counts only if intent, customer, items and amount
 are all right.
 
 | Slice | Exact |
 |---|---|
-| All 224 | 99.6% |
+| All 238 | 99.6% |
 | Held-out (46, never tuned on) | 97.8% |
 | Native script (before this work: 38.5%) | 100% |
 | Yes / no replies | 100% |

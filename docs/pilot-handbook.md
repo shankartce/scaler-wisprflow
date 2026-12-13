@@ -44,6 +44,12 @@ form are listed there under **Pilot sign-ups**, newest first: call them from tha
   The owner can also ask "Munshi, who should I chase today?" ("yaar kitta baaki kekkanum", "aaj kisse paise maangne hain").
   Tap **Remind these 3**, then **Send bill** (and optionally **+ Voice note**) one customer at a time. Nothing is sent
   automatically. Whoever was reminded drops off the brief for 3 days.
+- Loose items by value: "Lakshmi akka 20 rupees jeera" is fine; Munshi records ₹20 and never asks a price mid-rush.
+- Morning rates: "today rate tomato 40, onion 35", then "sari". Old entries keep the price they were sold at.
+- Privacy: on the speaker Munshi does not say the balance. Teach the earpiece for owners who want to hear it.
+- In a rush, with the earpiece, the owner can say "sari" while Munshi is still reading back.
+- At closing: **Send today's slips** (or "inniku bill anuppu"), then **Send slip** for each customer. Ask customers to
+  reply the same day if a line is wrong.
 - At night: "Who owes more than two thousand?" → Customers → **Send reminders** for everyone else who owes.
 
 ## 3. Pilot targets and how they are measured
@@ -60,6 +66,20 @@ All of these appear in `/admin` → shop → **Metrics**, and for every shop at 
 
 Voided entries never count as recorded udhaar. Opening balances are not counted as "entries" for accuracy.
 
+### Week-1 field questions (counter friction, 2026-12-13 design)
+
+Ask at the first two check-ins and note the answers in the check-in form's notes:
+
+1. **Speaker or earpiece?** Does the owner use the earpiece at the counter? Did a customer react to hearing an amount?
+2. **Barge-in:** with the earpiece, does the owner say "sari" before the read-back ends? On the speaker (only if the
+   owner turned it on), did Munshi ever save or cancel without the owner speaking? Report that at once.
+3. **Loose items:** how many entries a day are "₹20 jeera"-style lines? Were any read back wrong?
+4. **Rates:** which items' rates change daily? Did the owner set them in the morning?
+5. **Slips:** how many slips go out a day? Did a customer reply to correct a line? Disputes since the last check-in.
+
+Barge-ins and sent slips sync as `barge_in` and `slip_text` events (the type only; who was sent a slip stays on the
+phone), so the team can count them per shop in the `events` table. The admin page does not show them yet.
+
 ## 4. Known limits
 
 - **Wispr Flow:** one language per dictation (choose Tamil; there is no Tanglish mode). It needs internet and Android 13+.
@@ -73,6 +93,9 @@ Voided entries never count as recorded udhaar. Opening balances are not counted 
   5 minutes after two failures in a row or on 2G. "For the Munshi team" there shows how many commands the cloud heard,
   its median time and how often the phone fell back. The admin page's **By ear** table compares correction rates.
 - **Earpiece button:** it works only after **Start shop day** has been tapped that session. If Android kills Chrome in the background, tap it again.
+- **Barge-in on the speaker** is off by default until a field test shows the phone's mic does not hear Munshi's
+  own voice as an answer. Munshi already ignores words that came from its own read-back.
+- **"Today's rates"** learns which items move from this phone's rate changes; a new phone starts with none.
 - One phone per shop in the pilot.
 
 ## 5. Support
