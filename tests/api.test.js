@@ -147,3 +147,45 @@ test('hybrid parser: a fast Gemini answer inside the budget is still compared as
   const text = 'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar';
   assert.equal((await parse(text)).customer, 'Ravi', 'more confident Gemini parse wins, as pickParse says');
 });
+
+test('hybrid parser: two Gemini failures in a row skip it for 5 minutes; then it is tried again', async () => {
+  const store = demo();
+  let clock = 1_000_000; let calls = 0; let answer = null;
+  const api = { parse: async () => { calls++; return answer; } };
+  const parse = createHybridParser({ parseRules, api, getState: () => store.state, llmOn: () => true, now: () => clock });
+  const text = 'mumble mumble';
+  await parse(text); await parse(text);
+  assert.equal(calls, 2);
+  assert.equal(parse.skipping(), true);
+  assert.deepEqual(await parse(text), parseRules(text, store.state), 'rules answer at once');
+  assert.equal(calls, 2, 'Gemini not asked while skipping');
+  clock += 5 * 60 * 1000 + 1;
+  assert.equal(parse.skipping(), false);
+  answer = { intent: 'credit', customer: 'Ravi', items: [], amount: 50, confidence: 0.99 };
+  assert.equal((await parse(text)).customer, 'Ravi');
+  assert.equal(calls, 3);
+});
+
+test('hybrid parser: one success resets the failure count', async () => {
+  const store = demo();
+  const answers = [null, { intent: 'credit', customer: 'Ravi', items: [], amount: 50, confidence: 0.99 }, null];
+  let calls = 0;
+  const api = { parse: async () => answers[calls++] ?? null };
+  const parse = createHybridParser({ parseRules, api, getState: () => store.state, llmOn: () => true, now: () => 0 });
+  for (let i = 0; i < 3; i++) await parse('mumble mumble');
+  assert.equal(parse.skipping(), false, 'fail, success, fail is not two in a row');
+});
+
+test('hybrid parser: on a 2G connection the rules answer without asking Gemini', async () => {
+  const store = demo();
+  let calls = 0;
+  const connection = { effectiveType: '2g' };
+  const api = { parse: async () => { calls++; return null; } };
+  const parse = createHybridParser({ parseRules, api, getState: () => store.state, llmOn: () => true, connection });
+  await parse('mumble mumble');
+  assert.equal(calls, 0);
+  assert.equal(parse.skipping(), true);
+  connection.effectiveType = '4g';
+  await parse('mumble mumble');
+  assert.equal(calls, 1);
+});

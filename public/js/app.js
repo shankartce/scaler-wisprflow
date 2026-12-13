@@ -124,6 +124,7 @@ let llm = { on: false, model: null };
 /** Parse with Gemini when the server has a key; otherwise (or on any failure) use the rules. */
 const parse = createHybridParser({
   parseRules, api, getState: () => store.state, llmOn: () => llm.on,
+  connection: /** @type {any} */ (navigator).connection || null, // 2G: rules straight away
   // Gemini is slow and the rules were unsure: say so instead of a silent wait.
   onSlow: () => { if (micState === 'processing') { micState = 'slow'; paintMic(); } },
 });
@@ -517,7 +518,7 @@ function renderPrices() {
 function renderSettings() {
   const root = $('#view');
   root.innerHTML = settingsView({
-    store, llm, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
+    store, llm: { ...llm, skipping: llm.on && parse.skipping() }, voices: { ta: hasVoice('ta'), hi: hasVoice('hi') }, speechSupported,
     contactsSupported: contactsSupported(), pendingSync: sync ? sync.status.pending : 0, install: install.state(),
     missed: missed.list(),
   });

@@ -4,9 +4,10 @@
 import { esc } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { ICONS } from '../icons.js';
+import { YES_NO_MODES } from '../../core/policy.js';
 
 // Engine modes that wait for a yes or no; any other pending reply is a question (no Yes / No buttons).
-export const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange']);
+export { YES_NO_MODES };
 
 /** @param {any} r */
 export function replyCard(r) {

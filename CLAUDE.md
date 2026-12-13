@@ -63,7 +63,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 - `public/js/`: native ES modules loaded directly by the browser (`"type": "module"`), with no transpiling.
   - `app.js`: the composition root. It builds the store, sync, API adapter, parser, engine and command runner, owns
     the voice controls (mic, earpiece, Wispr Flow, read-back) and routes between screens. The layers (ADR 008):
-    - `core/policy.js`: `MIN_CONFIDENCE`, `LARGE_AMOUNT` (re-exported by `engine.js`) and `pickParse`, which keeps
+    - `core/policy.js`: `MIN_CONFIDENCE`, `LARGE_AMOUNT` (re-exported by `engine.js`), `YES_NO_MODES` (the one list of
+      yes/no steps, used by the engine, the reply view, the command runner and the eval), `DUPLICATE_WINDOW_MS` and `pickParse`, which keeps
       the more confident of the rules and Gemini parses. Note: an exact tie at or above 0.7 currently goes to
       Gemini, although this file used to say "rules win ties".
     - `core/insights.js`: read-only numbers for the screens: `todayTotals` (credit, collected, due since local
@@ -86,7 +87,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
       injected `fetch`. Voice-pipeline calls resolve to null on any failure. `catalogueFor(state)` is what the LLM sees.
     - `app/parse.js` (`createHybridParser`: when the rules understood a command, Gemini gets `budgetMs` = 2.5 s to
       beat them, then the rules answer; unsure rules (unknown or a bare name) wait for Gemini and fire `onSlow`, which
-      sets the mic to "Still checking… slow internet") and `app/record-command.js` (`createCommandRunner`: the serial queue,
+      sets the mic to "Still checking… slow internet"; after 2 Gemini failures in a row or on 2G it skips Gemini for 5 min,
+      `parse.skipping()` tells Settings) and `app/record-command.js` (`createCommandRunner`: the serial queue,
       recogniser alternatives and pilot command events): use cases with no DOM.
     - `ui/dom.js` (`$`, `esc`, `fmtTime`, `langLabel`), `ui/views/{reply,home}.js` (pure views) and
       `ui/screens/{customers,prices,settings}.js`.
@@ -97,6 +99,10 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     asks only for the rest (`heardName`, mode `heardCustomer`; logged as a miss, saves count as `corrected`).
     `ui/views/reply.js` shows Yes / No only in yes/no modes (`YES_NO_MODES`); any other pending reply is a
     "Question" with Cancel only. `ui/views/home.js` `micLabel` names the mic state, including the 6 s reply window.
+  - `engine.js`: the duplicate guard (same customer, kind, items and amount as a live entry from the last 2 min →
+    mode `duplicate`, a yes/no step, before the large check) and `askQty` (grams/ml said for an item sold per packet or
+    piece: "How many packets?"; items carry no pack size). The parser counts "yes do it" / "haan kar do" as a yes only
+    while `expectYesNo` (`YES_ACTIONS`).
   - `engine.js`: the dialogue state machine (`createEngine({ store, parse })` → `engine.handle(text)`
     returns `{ status: 'saved'|'pending'|'info'|'error', text, en, lang, mode, ... }`). **All money
     maths lives here.**
@@ -144,7 +150,7 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   falls back to the rules silently.
 - Entries above `LARGE_AMOUNT` (₹3000) need a second confirmation. Confidence below `MIN_CONFIDENCE`
   (0.7) gets "say again".
-- In a yes/no step (confirm, large, undo, new customer, price change) an unclear reply re-asks (`yesOrNo`); only an
+- In a yes/no step (confirm, large, undo, new customer, price change, duplicate) an unclear reply re-asks (`yesOrNo`); only an
   explicit no / cancel cancels. A price change by voice is saved only on a yes, like an entry.
 - The mic is never always-listening: it is push-to-talk plus one optional 6 s reply window.
 - Any user-facing reply needs en, ta and hi variants in `replies.js`.

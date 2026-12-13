@@ -20,6 +20,10 @@ export const DENY_WORDS = set(`no nope illa illai ille venam vendam vendaam vend
 // "sari thaan", "go ahead". They never make a reply on their own.
 const REPLY_PARTICLES = set(`hai haina hain da pa ma nga ngka boss bro thaan dhaan than ji jee go am maam
   ah aa re yaar`);
+// Words that only say "go on and do it" after a yes ("yes do it", "haan kar do", "sari pannunga"). Counted only
+// while a yes/no question is open, because "do" is also Hindi for two ("do packet milk").
+const YES_ACTIONS = set(`do it kar karo kardo kariye karna karde kar_do go ahead save chalo rakho rakh likho likh
+  add pannunga pannidu panidunga pannu seiyungal seiyunga podunga podu`);
 // Tamil polite endings: "saringka" -> "sari", "illanga" -> "illa", "podunga" -> "podu".
 const POLITE_SUFFIX = /(ngka|ngga|nga|nge|ngo|ngal)$/;
 
@@ -394,6 +398,12 @@ export function parseRules(text, ctx = {}) {
     }
     if (core.every((t) => DENY_WORDS.has(t))) {
       return { ...base, intent: 'deny', confidence: 0.95 };
+    }
+    // Only while Munshi is waiting for a yes or no: a yes word plus "do it" / "kar do" / "go ahead".
+    if (ctx.expectYesNo && core.some((t) => CONFIRM_WORDS.has(t)) &&
+        core.every((t) => CONFIRM_WORDS.has(t) || YES_ACTIONS.has(t)) &&
+        nums.every((n) => n.t === 'do')) {
+      return { ...base, intent: 'confirm', confidence: 0.9 };
     }
     // Only while Munshi is waiting for a yes or no: one word that is a slip away from a yes word.
     if (ctx.expectYesNo && core.length === 1 && !nums.length && fuzzyConfirm(core[0])) {

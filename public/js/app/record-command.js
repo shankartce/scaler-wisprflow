@@ -3,9 +3,8 @@
 
 import { createSerial } from '../serial.js';
 import { parseRules } from '../parser.js';
-import { isConfident } from '../core/policy.js';
+import { isConfident, YES_NO_MODES } from '../core/policy.js';
 
-const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange']);
 const SHORT_REPLY = new Set(['confirm', 'deny', 'cancel']);
 
 /**

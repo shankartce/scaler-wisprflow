@@ -72,6 +72,14 @@ Edge cases that are handled:
 - **Unknown customer**: "Selvam two kilo atta udhaar" → "New customer Selvam. Add?" → the phone number is taken by voice.
 - **Unknown item**: "… half kilo kadalai paruppu" → "Price for Kadalai Paruppu, per kilo?" → "120" saves it to the price list.
 - **Large entry**: anything above ₹3,000 needs a second "That is large. Confirm?"
+- **Same entry twice**: the same customer, items and amount confirmed again within 2 minutes asks "Lakshmi akka already
+  has this same entry from a moment ago. Save it again?" (owners repeat themselves when unsure the first save worked).
+- **Grams of a packet item**: "200 grams butter" for an item sold per packet asks "Amul butter is sold per packet. How
+  many packets?" instead of pricing 200 packets (items carry no pack size, so Munshi never guesses).
+- **Yes, do it**: at "Correct?", "yes do it" / "haan kar do" / "ok go ahead" / "sari pannunga" is a yes ("do" is also
+  Hindi for two, so this applies only while Munshi waits for a yes or no).
+- **Slow network**: after two Gemini failures in a row, or on 2G, Munshi skips Gemini for 5 minutes and answers from the
+  rules at once.
 - **Not understood**: an empty transcript or confidence below 0.7 gets "Sorry, say again?". On the second failure the transcript is shown as editable text with tap-to-fix suggestion chips.
 - **Units**: a quantity without a unit uses the item's default unit, and grams, ml and dozens are converted.
 - **Numbers in three languages**: rendu / do / two, arai / aadha / half, dedh, saade teen, ainooru, hazaar…
@@ -106,15 +114,15 @@ On screen:
 
 ## Measured accuracy (no AI key, offline)
 
-`npm run eval` scores the rule parser against 215 golden commands (`eval/golden/*.jsonl`): the README script, mixed
+`npm run eval` scores the rule parser against 224 golden commands (`eval/golden/*.jsonl`): the README script, mixed
 Tamil/Hindi in Latin script, native Tamil and Devanagari script, off-script English paraphrases, yes/no replies, the
 new commands, and a held-out set written before any tuning. A row counts only if intent, customer, items and amount
 are all right.
 
 | Slice | Exact |
 |---|---|
-| All 215 | 99.1% |
-| Held-out (46, never tuned on) | 95.7% |
+| All 224 | 99.6% |
+| Held-out (46, never tuned on) | 97.8% |
 | Native script (before this work: 38.5%) | 100% |
 | Yes / no replies | 100% |
 

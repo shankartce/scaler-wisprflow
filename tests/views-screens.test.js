@@ -252,3 +252,12 @@ test('app shell: no developer badge in the header', async () => {
   assert.doesNotMatch(html, /engine-badge|Transcript parser/);
   assert.match(html, /id="sync-badge"/);
 });
+
+test('settings: a skipped Gemini says "Slow network" in the team section only', async () => {
+  const { settingsView } = await import('../public/js/ui/screens/settings.js');
+  const { createStore } = await import('../public/js/data.js');
+  const store = createStore({ backend: { load: () => null, save: () => {} } });
+  const base = { store, voices: { ta: true, hi: true }, speechSupported: true, contactsSupported: false, pendingSync: 0, install: 'unsupported' };
+  assert.match(settingsView({ ...base, llm: { on: true, model: 'm', skipping: true } }), /Slow network: offline understanding for now/);
+  assert.doesNotMatch(settingsView({ ...base, llm: { on: true, model: 'm', skipping: false } }), /Slow network/);
+});

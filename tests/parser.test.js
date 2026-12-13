@@ -228,3 +228,12 @@ test('off-script English: took / bought / cleared, "\'s" and a customer named af
   assert.equal(p("that's right").intent, 'confirm');
   assert.equal(p("that's wrong").intent, 'deny');
 });
+
+test('yes plus an action word is a yes only while a yes/no question is open', () => {
+  const ctx = { expectYesNo: true };
+  for (const t of ['yes do it', 'haan kar do', 'ok go ahead', 'sari pannunga', 'haan save karo', 'yes please do it'])
+    assert.equal(parseRules(t, ctx).intent, 'confirm', t);
+  for (const t of ['no do it', 'haan do packet milk', 'yes two'])
+    assert.notEqual(parseRules(t, ctx).intent, 'confirm', t);
+  assert.notEqual(parseRules('yes do it').intent, 'confirm', 'outside a yes/no step nothing changes');
+});
