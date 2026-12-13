@@ -80,6 +80,15 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
       reminder). Deterministic, read-only; the home card "Munshi's brief" and the `chase` voice intent use it. Tones
       change only the bill's closing line (`whatsapp.js` `closingLine`); reminders still go only on the owner's tap.
       Reminder events keep `customerId`/`tone` on the phone only (the events table has no such columns).
+    - `core/slips.js` (end-of-day slips): `slipCustomers` (live credit/payment entries since local midnight, no
+      `slip_text` event today, first served first), `todaysEntries`, `SLIP_HOUR` (18). `whatsapp.js` `buildSlip` writes
+      the slip (today's lines, payments, balance, "tell us today if anything is wrong") in the customer's language.
+      The reminder queue runs it as `kind: 'slips'`; the day card offers it from 6 PM, ending the shop day nudges, and
+      the `slips` voice intent opens it (`navigate: { screen: 'slips' }`). Sent only on a tap.
+    - `core/insights.js` also has `movingRates` (items with ≥ 2 `price_set` events in 30 days, "Today's rates" on the
+      day card before the first sale; `itemId` on the event is phone-only) and `soldToday`.
+    - `app/barge-in.js`: `isEcho`, `dropEcho`, `acceptBargeIn` (pure). `app.js` opens the barge-in window, stops the
+      speech on an accepted answer and logs a `barge_in` event (`voiceStats().bargeIns`).
     - `core/search.js`: `searchCustomers` by name, phone digits or a misheard spelling (the voice matcher);
       never builds a RegExp from what was typed.
     - `core/learn.js` (`learnAliases`): a word fixed with a tap-to-fix chip becomes an alias of the confirmed customer or
@@ -121,6 +130,10 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
     asks only for the rest (`heardName`, mode `heardCustomer`; logged as a miss, saves count as `corrected`).
     `ui/views/reply.js` shows Yes / No only in yes/no modes (`YES_NO_MODES`); any other pending reply is a
     "Question" with Cancel only. `ui/views/home.js` `micLabel` names the mic state, including the 6 s reply window.
+  - `engine.js`: **amount lines**: an item with a spoken `amount` and no qty ("20 rupees tomato") is saved at that
+    amount (`qty: null, price: null`), never goes to `askPrice`/`askQty`, and an unknown name joins the price list
+    unconfirmed only in `commit`. `numbers.js` `lineLabel` renders every line ("2 kilo Ponni rice", "Jeera"). Several
+    rates in one command ("today rate tomato 40, onion 35") are one `priceChange` draft with `rates` (`ratesAsk`).
   - `engine.js`: the duplicate guard (same customer, kind, items and amount as a live entry from the last 2 min →
     mode `duplicate`, a yes/no step, before the large check) and `askQty` (grams/ml said for an item sold per packet or
     piece: "How many packets?"; items carry no pack size). The parser counts "yes do it" / "haan kar do" as a yes only
@@ -168,16 +181,22 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
 
 ## Invariants (don't break)
 - Nothing is written to the ledger until the owner confirms ("sari" / "haan" / "ok").
-- The LLM never does price maths. It only returns `{intent, customer, items:[{name,qty,unit}], amount,
-  confidence}`. Totals come from the shop's price list in `engine.js`.
+- The LLM never does price maths. It only returns `{intent, customer, items:[{name,qty,unit,amount?}], amount,
+  confidence}`. Totals come from the shop's price list in `engine.js`. An item's `amount` is only the rupees the owner
+  *said* for an item bought by value ("₹20 jeera"), never computed; `sanitize` drops it when a quantity is present.
 - The rule parser must keep working with no key and no network. Gemini is optional and every failure
   falls back to the rules silently.
 - Entries above `LARGE_AMOUNT` (₹3000) need a second confirmation. Confidence below `MIN_CONFIDENCE`
   (0.7) gets "say again".
 - In a yes/no step (confirm, large, undo, new customer, price change, duplicate) an unclear reply re-asks (`yesOrNo`); only an
   explicit no / cancel cancels. A price change by voice is saved only on a yes, like an entry.
-- The mic is never always-listening: it is push-to-talk plus one optional 6 s reply window. Voice mode follows the
-  same rule: opening it is one press, and the orb is a push-to-talk button.
+- The mic is never always-listening: it is push-to-talk plus one optional reply window, which closes 6 s after a
+  question's read-back ends. With barge-in (earpiece armed, or the phone-only `bargeIn` setting) a yes/no read-back's
+  window opens as the speech starts, and while Munshi speaks only a clear yes / no / cancel that is not an echo of its
+  own words counts (`app/barge-in.js`). Voice mode follows the same rule: opening it is one press, and the orb is a
+  push-to-talk button.
+- The speaker never says a customer's running balance on a read-back or a save: replies with a `<key>Say` variant
+  carry `say` (no balance), which `speak` uses unless the earpiece is armed. Screen text keeps the balance.
 - Any user-facing reply needs en, ta and hi variants in `replies.js`.
 
 Pilot invariants (from the design; apply to all new code):

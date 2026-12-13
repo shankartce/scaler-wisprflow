@@ -13,7 +13,7 @@ export const thinkingFor = (model) => (/flash/i.test(model) ? { thinkingConfig: 
 export const LLM_TIMEOUT_MS = 6000;
 export const LLM_ON = GEMINI_API_KEY.length > 0 && !/your-gemini-api-key/i.test(GEMINI_API_KEY);
 
-export const INTENTS = ['credit', 'payment', 'opening', 'query', 'undo', 'reminder', 'chase', 'confirm', 'deny', 'cancel', 'correction', 'name', 'number', 'unknown'];
+export const INTENTS = ['credit', 'payment', 'opening', 'query', 'undo', 'reminder', 'chase', 'slips', 'confirm', 'deny', 'cancel', 'correction', 'name', 'number', 'unknown'];
 export const UNITS = ['kg', 'g', 'litre', 'ml', 'packet', 'piece', 'dozen'];
 
 export function buildPrompt(transcript, customers, items) {
@@ -33,7 +33,7 @@ Saved items (name [aliases] per unit): ${its || 'none'}
 Return ONLY a JSON object with these keys:
 {"intent": one of ${INTENTS.join('|')},
  "customer": the customer's name as spoken, corrected to the saved spelling if clearly the same person, keep the honorific if spoken, else null,
- "items": [{"name": saved item name if it matches an alias, otherwise the spoken item name, "qty": number or null, "unit": one of ${UNITS.join('|')} or null}],
+ "items": [{"name": saved item name if it matches an alias, otherwise the spoken item name, "qty": number or null, "unit": one of ${UNITS.join('|')} or null, "amount": the rupees the owner SAID for this item when it is bought by value ("20 rupees jeera", "bees rupaye ka tamatar"), else null; never computed}],
  "amount": number or null (payment amount; the threshold for "who owes more than N"; a rupee amount for credit given without items),
  "method": "cash" | "UPI" | "card" | null,
  "all": true if a reminder is for everyone, else false,
@@ -45,6 +45,7 @@ opening = an old balance from before Munshi ("old balance", "pazhaya baaki", "pu
 payment = customer paid ("paid", "kuduthaan", "diya", "jama"); query = balances ("evvalavu baaki", "kitna baaki",
 "who owes more than 2000"); undo = cancel/delete the last entry ("last entry delete pannu");
 reminder = send WhatsApp reminder/bill to a named customer or to all;
+slips = send today's slips/bills to everyone served today, no customer named ("today's slips", "inniku bill anuppu", "aaj ke bill bhejo");
 chase = who to collect money from today ("who should I chase today", "yaar kitta baaki kekkanum", "aaj kisse paise maangne hain"); confirm = yes/sari/haan/ok; deny = no/illa/nahi;
 cancel = abandon; correction = changes to the pending entry without a customer ("milk two", "no, rice 3 kilo");
 name = only a customer name; number = only a number. Never calculate prices or totals.
@@ -63,6 +64,8 @@ export function sanitize(out) {
       name: String((i && i.name) || '').trim(),
       qty: num(i && i.qty),
       unit: i && UNITS.includes(i.unit) ? i.unit : null,
+      // The rupees said for an item bought by value; kept only with no quantity, so it is never a computed total.
+      ...(num(i && i.amount) > 0 && num(i && i.qty) == null ? { amount: num(i.amount) } : {}),
     })).filter((i) => i.name) : [],
     amount: num(o.amount),
     method: ['cash', 'UPI', 'card'].includes(o.method) ? o.method : null,

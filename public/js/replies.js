@@ -26,6 +26,33 @@ const T = {
     ta: '{name}, {items}, {amount}. மொத்த பாக்கி {total}. சரியா?',
     hi: '{name}, {items}, {amount}. कुल बाकी {total}. ठीक है?',
   },
+  // Spoken on the phone's speaker (`<key>Say`): no running balance, so customers at the counter don't hear
+  // each other's dues. The screen keeps the full reply; an earpiece hears the full reply too.
+  readbackSay: {
+    en: '{name}, {items}, {amount}. Correct?',
+    ta: '{name}, {items}, {amount}. சரியா?',
+    hi: '{name}, {items}, {amount}. ठीक है?',
+  },
+  paymentReadbackSay: {
+    en: '{name} paid {amount}. Correct?',
+    ta: '{name} {amount} கொடுத்தார். சரியா?',
+    hi: '{name} ने {amount} दिए. ठीक है?',
+  },
+  openingReadbackSay: {
+    en: '{name}, old balance {amount} from {date}. Correct?',
+    ta: '{name}, பழைய பாக்கி {amount}, {date} முதல். சரியா?',
+    hi: '{name}, पुराना बाकी {amount}, {date} से. ठीक है?',
+  },
+  savedSay: {
+    en: 'Saved.',
+    ta: 'சேமித்தேன்.',
+    hi: 'सेव हो गया.',
+  },
+  paymentSavedSay: {
+    en: 'Saved. {name} paid {amount}.',
+    ta: 'சேமித்தேன். {name} {amount} கொடுத்தார்.',
+    hi: 'सेव हो गया. {name} ने {amount} दिए.',
+  },
   paymentReadback: {
     en: '{name} paid {amount}. Balance {total}. Correct?',
     ta: '{name} {amount} கொடுத்தார். பாக்கி {total}. சரியா?',
@@ -165,6 +192,31 @@ const T = {
     en: '{item}: {old} to {price} per {unit}. Correct?',
     ta: '{item}: {old} இருந்து ஒரு {unit} {price}. சரியா?',
     hi: '{item}: {old} से {price} प्रति {unit}. सही है?',
+  },
+  slipsNone: {
+    en: 'Nobody bought on credit or paid today.',
+    ta: 'இன்று யாரும் கடன் வாங்கவில்லை, பணமும் கொடுக்கவில்லை.',
+    hi: 'आज किसी ने उधार नहीं लिया, न पैसे दिए.',
+  },
+  slipsOpen: {
+    en: '{count} {people} today. Opening their slips: tap Send for each.',
+    ta: 'இன்று {count} வாடிக்கையாளர்கள். ரசீதுகளைத் திறக்கிறேன்: ஒவ்வொருவருக்கும் Send தட்டுங்கள்.',
+    hi: 'आज {count} ग्राहक. उनकी पर्चियाँ खोल रहा हूँ: हर एक के लिए Send दबाएं.',
+  },
+  slipsOffer: {
+    en: 'Shop day ended. {count} {people} today: say "today\'s slips" to send their slips.',
+    ta: 'கடை நாள் முடிந்தது. இன்று {count} வாடிக்கையாளர்கள்: ரசீது அனுப்ப "inniku bill anuppu" சொல்லுங்கள்.',
+    hi: 'दुकान का दिन खत्म. आज {count} ग्राहक: पर्चियाँ भेजने के लिए "aaj ke bill bhejo" बोलें.',
+  },
+  ratesAsk: {
+    en: 'New rates: {list}. Correct?',
+    ta: 'புதிய விலை: {list}. சரியா?',
+    hi: 'नए रेट: {list}. सही है?',
+  },
+  ratesSaved: {
+    en: 'Saved new rates: {list}.',
+    ta: 'புதிய விலை சேமித்தேன்: {list}.',
+    hi: 'नए रेट सेव हो गए: {list}.',
   },
   priceNewAsk: {
     en: '{item} {price} per {unit}. Correct?',
@@ -311,10 +363,16 @@ export function say(key, lang, vars = {}) {
   };
 }
 
+/** The speaker version of a reply (`<key>Say`, without the balance), or null when the reply has none. */
+export function spoken(key, lang, vars = {}) {
+  return T[`${key}Say`] ? say(`${key}Say`, lang, vars) : null;
+}
+
 /** "2 kilo ponni rice, 1 Aavin milk" (or "4 items" when long, to keep speech short). */
 export function describeLines(lines) {
   if (lines.length > 3) return `${lines.length} items`;
   return lines.map((l) => {
+    if (l.qty == null && l.amount != null) return `${l.name} ${rupees(l.amount)}`; // bought by rupee value
     const q = formatQty(l.qty);
     const u = unitLabel(l.unit, l.qty);
     const showUnit = u && !(l.unit === 'packet' || l.unit === 'piece');

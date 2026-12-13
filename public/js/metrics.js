@@ -36,6 +36,8 @@ export function voiceStats(events = []) {
     cloud: cloud.length,
     medianMs: median,
     fallbackRate: tried.length ? tried.filter((e) => e.fellBack).length / tried.length : null,
+    // Answers ("sari") given while Munshi was still reading the entry back (app/barge-in.js).
+    bargeIns: events.filter((e) => e.type === 'barge_in').length,
   };
 }
 

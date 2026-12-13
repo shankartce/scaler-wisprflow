@@ -52,6 +52,10 @@ const REMIND_WORDS = set(`remind reminder reminders whatsapp watsapp whatsup mes
 // Collections Copilot: "who should I chase today", "yaar kitta baaki kekkanum", "aaj kisse paise maangne hain".
 const CHASE_WORDS = set(`chase chasing collect collection collections recover recovery vasool vasooli vasuli
   kekkanum kekkanam ketkanum kekka ketka maangne maangna mangna maangu maango brief`);
+// End-of-day slips: "today's slips", "inniku bill anuppu", "aaj ke bill bhejo".
+const SLIP_WORDS = set(`slip slips parchi parchiyan rasheedu raseedu`);
+const BILL_WORDS = set(`bill bills`);
+const TODAY_WORDS = set(`today todays innaiku inniki inniku innaikku aaj`);
 const WHO_WORDS = set(`who whom yaar yaaru yaarukku kaun kisse kisko kis kiska kiske`);
 // Money asked about in general ("who should I call for money", "kisse paise maangne"): not a payment.
 const MONEY_WORDS = set(`money paise paisa paisaa panam kaasu`);
@@ -76,14 +80,15 @@ const CREDIT_WORDS = set(`udhaar udhar udaar udhaari udhari udar credit kadan ka
   baakila took bought taken purchased`);
 const FILLER = set(`and aur um also plus for to ku kku ko ka ki ke the of please pls give gave
   kudu is has have did does send from by in on with me my mera enakku konjam kitta se ne what
-  at today innaiku inniki aaj now a an this that it its put write entry entries ah va la le
+  at today innaiku inniki inniku innaikku aaj now a an this that it its put write entry entries ah va la le
   um umm uh hmm then next one's sir munshi munshiji kaa kee kii much does i need should change make instead actually
   just`);
 const SEP_WORDS = set(`and aur um also plus comma`);
 // "old balance" / "pazhaya baaki" / "purana baki": an opening balance during shop setup.
 const OPENING_WORDS = set(`old pazhaya pazhaiya palaya pazaya pazhaya purana purani puraana opening`);
 const OPENING_DUE = set(`balance baaki baki bakhi due dues udhaar udhar kadan khata`);
-const RUPEE_WORDS = set(`rs rupees rupee rupay rupaye rupiya rubai roobai rubaai rupai ruppees`);
+const RUPEE_WORDS = set(`rs rupees rupee rupay rupaye rupiya rubai roobai rubaai rupai ruppees
+  rupaikku rupaykku rupayku rubaikku roobaaykku`);
 
 const TA_MARKERS = set(`sari seri rendu moonu onnu naalu arai kuduthaan kuduthanga evvalavu evlo
   baaki pannu anuppu paal arisi illa illai venam vendaam kadaisi podu thakkali vengayam
@@ -169,7 +174,21 @@ function isKeyword(t) {
   return OPEN_WORDS.has(t) || PRICE_WORDS.has(t) || WHO_WORDS.has(t) || MONEY_WORDS.has(t) || CALL_WORDS.has(t) || CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
     LAST_WORDS.has(t) || REMIND_WORDS.has(t) || QUERY_WORDS.has(t) || THRESHOLD_WORDS.has(t) ||
     PAY_WORDS.has(t) || CREDIT_WORDS.has(t) || FILLER.has(t) || t in METHOD_WORDS ||
-    OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
+    OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || SLIP_WORDS.has(t) || BILL_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
+}
+
+/**
+ * End a customer run at its last honorific when the words after it belong to no saved customer's name
+ * ("selvi akka jeera" -> "selvi akka"); null when there is nothing to split off.
+ */
+function splitAtHonorific(tagged, run, customers) {
+  let h = -1;
+  for (let i = run.start; i < run.end - 1; i++) if (tagged[i].tag === 'HON') h = i;
+  if (h < 0) return null;
+  const names = customers.flatMap((c) => [c.name, ...(c.aliases || [])].flatMap((n) => nameTokens(n)));
+  const tail = tagged.slice(h + 1, run.end);
+  if (tail.some((x) => names.some((n) => similarity(x.t, n) >= 0.75))) return null;
+  return { start: run.start, end: h + 1, phrase: tagged.slice(run.start, h + 1).map((x) => x.t).join(' ') };
 }
 
 /** First contiguous run of name-like tokens (WORD/HON that aren't keywords). */
@@ -211,10 +230,13 @@ function extractItems(tagged) {
   const first = tagged.find((x) => x.tag === 'NUM' || isItemWord(x));
   const prefix = !first || first.tag === 'NUM';
 
-  let cur = null; // { words:[], qty, unit }
+  let cur = null; // { words:[], qty, unit, amount? }
   const flush = () => {
-    if (cur && cur.words.length) out.push({ name: cur.words.join(' '), qty: cur.qty, unit: cur.unit });
-    else if (cur && cur.qty != null && out.length && out[out.length - 1].qty == null) {
+    if (cur && cur.words.length) {
+      out.push({ name: cur.words.join(' '), qty: cur.qty, unit: cur.unit, ...(cur.amount != null ? { amount: cur.amount } : {}) });
+    } else if (cur && cur.amount != null) {
+      amount = cur.amount; // a bare rupee amount: the whole entry ("Lakshmi akka 200 rupees")
+    } else if (cur && cur.qty != null && out.length && out[out.length - 1].qty == null) {
       // trailing quantity: "paal onnu" in prefix mode
       out[out.length - 1].qty = cur.qty; out[out.length - 1].unit = cur.unit;
     } else if (cur && cur.qty != null && cur.isAmount) {
@@ -230,7 +252,16 @@ function extractItems(tagged) {
       const nextRs = tagged[i + 1] && tagged[i + 1].tag === 'RS';
       let unit = null;
       if (tagged[i + 1] && tagged[i + 1].tag === 'UNIT') { unit = tagged[i + 1].unit; i++; }
-      if (prevRs || nextRs) { amount = x.value; if (nextRs) i++; continue; }
+      if (prevRs || nextRs) {
+        // A rupee amount next to an item with no quantity is what that item cost: "20 rupees tomato",
+        // "tomato 20 rupees", "bees rupaye ka jeera". Otherwise it is the entry's amount.
+        if (nextRs) i++;
+        const last = out[out.length - 1];
+        if (cur && cur.words.length && cur.qty == null && cur.amount == null) { cur.amount = x.value; flush(); }
+        else if (!prefix && !cur && last && last.qty == null && last.amount == null) last.amount = x.value;
+        else { flush(); cur = { words: [], qty: null, unit: null, amount: x.value }; }
+        continue;
+      }
       if (prefix) {
         flush();
         cur = { words: [], qty: x.value, unit };
@@ -424,6 +455,11 @@ export function parseRules(text, ctx = {}) {
     return { ...base, intent: 'chase', confidence: 0.85 };
   }
 
+  // --- Today's slips (one per customer served today) ------------------------------------
+  if ((has(SLIP_WORDS) || (has(BILL_WORDS) && has(TODAY_WORDS))) && !has(PAY_WORDS) && !amounts.length && !findCustomerRun(tagged)) {
+    return { ...base, intent: 'slips', confidence: 0.9 };
+  }
+
   // --- Reminder ---------------------------------------------------------------
   if (has(REMIND_WORDS)) {
     const run = findCustomerRun(tagged);
@@ -440,6 +476,21 @@ export function parseRules(text, ctx = {}) {
     const run = findCustomerRun(tagged);
     const amount = nums.length ? Math.max(...nums.map((n) => n.value)) : null;
     return { ...base, intent: 'opening', customer: run ? run.phrase : null, amount, confidence: run ? 0.9 : 0.75 };
+  }
+
+  // --- The day's rates in one go ("today rate tomato 40, onion 35") ---------------------------
+  if (has(PRICE_WORDS) && nums.length >= 2 && !has(PAY_WORDS) && !has(QUERY_WORDS) && !tagged.some((x) => x.tag === 'UNIT')) {
+    const pairs = [];
+    let words = [];
+    let ok = true;
+    for (const x of tagged) {
+      if (x.tag === 'NUM') {
+        if (!words.length || words.length > 3) { ok = false; break; }
+        pairs.push({ name: words.join(' '), qty: null, unit: null, amount: x.value });
+        words = [];
+      } else if ((x.tag === 'ITEM' || x.tag === 'WORD') && !isKeyword(x.t)) words.push(x.t);
+    }
+    if (ok && pairs.length >= 2 && !words.length) return { ...base, intent: 'price', items: pairs, amount: null, confidence: 0.9 };
   }
 
   // --- Change a price ("rice price 60") ------------------------------------------------
@@ -479,13 +530,23 @@ export function parseRules(text, ctx = {}) {
   }
 
   // --- Credit / correction ----------------------------------------------------------
-  const run = findCustomerRun(tagged, { beforeFirstQty: true });
-  const rest = run ? [...tagged.slice(0, run.start), ...tagged.slice(run.end)] : tagged;
-  const { items, amount } = extractItems(rest);
+  let run = findCustomerRun(tagged, { beforeFirstQty: true });
+  let rest = run ? [...tagged.slice(0, run.start), ...tagged.slice(run.end)] : tagged;
+  let { items, amount } = extractItems(rest);
+  // "Selvi akka jeera 30 rupees": an unknown item right after the honorific ran into the name. When nothing else
+  // was bought and the words after the honorific are no known customer's, they are the item.
+  if (run && !items.length && amount != null) {
+    const split = splitAtHonorific(tagged, run, ctx.customers || []);
+    if (split) {
+      run = split;
+      rest = [...tagged.slice(0, run.start), ...tagged.slice(run.end)];
+      ({ items, amount } = extractItems(rest));
+    }
+  }
   const negated = has(DENY_WORDS) || toks.some((t) => ['remove', 'hatao', 'without', 'minus'].includes(t));
 
   if (negated && items.length && !run) {
-    return { ...base, intent: 'correction', items, remove: items.every((it) => it.qty == null), confidence: 0.85 };
+    return { ...base, intent: 'correction', items, remove: items.every((it) => it.qty == null && it.amount == null), confidence: 0.85 };
   }
   if (items.length || amount != null || has(CREDIT_WORDS)) {
     let confidence = 0.9;

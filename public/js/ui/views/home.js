@@ -2,7 +2,7 @@
 // Pure views: the voice, dictation and focus wiring stays in app.js.
 
 import { esc, fmtTime, langLabel } from '../dom.js';
-import { rupees, formatQty, unitLabel } from '../../numbers.js';
+import { rupees, lineLabel } from '../../numbers.js';
 import { YES_NO_MODES } from './reply.js';
 import { ICONS } from '../icons.js';
 import { recentCustomers } from '../../core/insights.js';
@@ -50,7 +50,7 @@ export function entryRow(store, e) {
   const nm = c ? store.displayName(c) : 'Unknown';
   const what = e.type === 'payment' ? `Paid${e.method ? ' · ' + e.method : ''}`
     : e.type === 'opening' ? 'Opening balance'
-      : (e.items || []).map((i) => `${formatQty(i.qty)} ${unitLabel(i.unit, i.qty)} ${i.name}`).join(', ');
+      : (e.items || []).map(lineLabel).join(', ');
   const sign = e.type === 'payment' ? '-' : '+';
   return `<a class="row click" href="#" data-open="${esc(e.customerId)}"><div><div class="t">${esc(nm)}</div>
     <div class="s">${esc(what)} · ${esc(fmtTime(e.ts))}</div></div>

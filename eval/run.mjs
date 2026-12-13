@@ -9,7 +9,7 @@
 //
 // Golden rows (eval/golden/*.jsonl, the file name is the slice):
 //   { utterance, lang, mode?, expected: { intent, customer?, items?, amount? } }
-// customer: a seed id ("c1"), "ambiguous", "new:<name>" or null. items: [[itemId | "new:<name>", qty in the item's
+// customer: a seed id ("c1"), "ambiguous", "new:<name>" or null. items ([id, null, ₹] for a line bought by value): [[itemId | "new:<name>", qty in the item's
 // own unit]]. Only the fields present in `expected` are scored. Seed data comes from public/js/data.js, so the eval
 // runs with no key and no network, like the rule parser itself. Zero dependencies (ADR 003 note: Node, not Python,
 // so CI needs nothing extra).
@@ -68,7 +68,10 @@ function qtyIn(line, item) {
 function itemsOf(lines, items) {
   return (lines || []).map((l) => {
     const it = resolveItem(l.name, items);
-    return [it ? it.id : `new:${String(l.name).toLowerCase()}`, qtyIn(l, it)];
+    const id = it ? it.id : `new:${String(l.name).toLowerCase()}`;
+    // Bought by rupee value ("20 rupees jeera"): [id, null, rupees said].
+    if (l.qty == null && l.amount != null) return [id, null, l.amount];
+    return [id, qtyIn(l, it)];
   }).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
 }
 

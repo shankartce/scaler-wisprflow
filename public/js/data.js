@@ -91,7 +91,7 @@ export function normaliseState(raw) {
 }
 
 /** Settings that belong to one phone (its mic, language, voice), not the shop: kept local, never synced. */
-export const DEVICE_SETTINGS = ['recogLang', 'autoListen', 'speak', 'clipMode', 'voiceEngine', 'autoOpenWa', 'largeText', 'theme'];
+export const DEVICE_SETTINGS = ['recogLang', 'autoListen', 'bargeIn', 'speak', 'clipMode', 'voiceEngine', 'autoOpenWa', 'largeText', 'theme'];
 const isDeviceSetting = (k) => DEVICE_SETTINGS.includes(k);
 const sharedSettings = (all) => Object.fromEntries(Object.entries(all).filter(([k]) => !isDeviceSetting(k)));
 
@@ -360,11 +360,12 @@ export function createStore(opts = {}) {
     },
 
     /** `customerId` and `tone` (reminder events) stay on this phone: sync pushes only the events table's columns. */
-    addEvent({ type, source = null, ts, customerId, tone, voice }) {
+    addEvent({ type, source = null, ts, customerId, tone, voice, itemId }) {
       /** @type {Record<string, any>} */
       const ev = { id: uuid(), type, source, ts: ts || Date.now(), deviceId, ...meta() };
       if (customerId) ev.customerId = customerId;
       if (tone) ev.tone = tone;
+      if (itemId) ev.itemId = itemId; // price_set events: phone-only, like customerId
       // Which ear heard a spoken command (cloud voice): phone-only, the events table has no such columns.
       if (voice) { ev.engine = voice.engine; ev.latencyMs = voice.latencyMs; ev.fellBack = voice.fellBack; }
       state.events.push(ev);

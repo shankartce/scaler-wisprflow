@@ -4,6 +4,7 @@
     "commands": 100,
     "demo": 100,
     "holdout": 97.8,
+    "loose": 100,
     "mixed": 100,
     "native": 100,
     "offscript": 100,
