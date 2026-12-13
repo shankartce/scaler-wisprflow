@@ -102,8 +102,18 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
       sets the mic to "Still checking… slow internet"; after 2 Gemini failures in a row or on 2G it skips Gemini for 5 min,
       `parse.skipping()` tells Settings) and `app/record-command.js` (`createCommandRunner`: the serial queue,
       recogniser alternatives and pilot command events): use cases with no DOM.
-    - `ui/dom.js` (`$`, `esc`, `fmtTime`, `langLabel`), `ui/views/{reply,home}.js` (pure views) and
+    - `ui/dom.js` (`$`, `esc`, `fmtTime`, `langLabel`), `ui/views/{reply,home,chat,voice}.js` (pure views) and
       `ui/screens/{customers,prices,settings}.js`.
+    - **Home is a chat** (`docs/superpowers/specs/2026-12-13-chat-ux-design.md`): `app/chat-log.js`
+      (`createChatLog`) keeps today's thread on the phone only (`bolkhata.chat`, 200 messages, a new local day starts
+      fresh; never synced). The runner's `before` adds the owner's words and `showReply` adds Munshi's reply.
+      `ui/views/chat.js` `threadView` renders the day card (greeting `greet_*`, the tiles, `chaseCard`; `setupCard` in an
+      unfinished pilot shop), the bubbles, the heard bubble (`#transcript`) and the typing dots. Only the newest Munshi
+      reply is live: it alone has `#reply`, `#reply-text`, Undo, Yes / No and the edit box (`replyCard(r, { live,
+      stale })`); a question whose dialogue is gone after a reload shows "Expired". `app.js` re-renders only `#thread`
+      and `#chiprow` on a turn (`renderThread`), so the composer, its focus and the Wispr watcher stay put. "Last 5
+      entries" lives on Customers. `ui/views/voice.js` is voice mode (`#voice` dialog, `#orb`, `orbState`): opening it is
+      one press of the mic, the orb is push-to-talk, and its Yes / No run as taps.
     - **To add a screen:** create `ui/screens/<name>.js` exporting `<name>View(vm) → html` (pure, every user value
       through `esc`) and `bind<Name>(root, deps)` (listeners only; state and navigation arrive as `deps`). Add a view
       test, and add the module to `SHELL` in `sw.js` and to `tsconfig.json`.
@@ -166,7 +176,8 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
   (0.7) gets "say again".
 - In a yes/no step (confirm, large, undo, new customer, price change, duplicate) an unclear reply re-asks (`yesOrNo`); only an
   explicit no / cancel cancels. A price change by voice is saved only on a yes, like an entry.
-- The mic is never always-listening: it is push-to-talk plus one optional 6 s reply window.
+- The mic is never always-listening: it is push-to-talk plus one optional 6 s reply window. Voice mode follows the
+  same rule: opening it is one press, and the orb is a push-to-talk button.
 - Any user-facing reply needs en, ta and hi variants in `replies.js`.
 
 Pilot invariants (from the design; apply to all new code):
@@ -186,7 +197,9 @@ Landing and install rules:
 - All landing motion is CSS (scroll-driven animations) inside `prefers-reduced-motion: no-preference` and
   `@supports (animation-timeline: view())`; without them the page is the finished still layout. No scroll handlers.
   Don't put `overflow: hidden` on an ancestor of a `view()` animation (use `clip`): it freezes the timeline.
-- The app gets polish only: no 3D and no new runtime JavaScript beyond icon and illustration strings.
+- The app gets no 3D. New app modules are fine as plain ES modules with no dependency (the chat UX round,
+  2026-12-13, lifted the earlier "no new runtime JavaScript" rule). App motion is CSS inside
+  `prefers-reduced-motion: no-preference`.
 - An installed copy (`display-mode: standalone` or `navigator.standalone`) that opens `/` goes straight to `/app`.
 - Landing copy states plan facts only (50 shops, Tamil Nadu, 8 weeks, ₹3,000) and quotes the app's real replies.
 

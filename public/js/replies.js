@@ -5,6 +5,22 @@
 import { rupees, formatQty, unitLabel } from './numbers.js';
 
 const T = {
+  // The chat's first message of the day (on screen only, never spoken on load).
+  greet_morning: {
+    en: "Good morning! Here's today so far.",
+    ta: 'காலை வணக்கம்! இன்று இதுவரை:',
+    hi: 'सुप्रभात! आज अब तक का हिसाब:',
+  },
+  greet_afternoon: {
+    en: "Good afternoon! Here's today so far.",
+    ta: 'மதிய வணக்கம்! இன்று இதுவரை:',
+    hi: 'नमस्ते! आज अब तक का हिसाब:',
+  },
+  greet_evening: {
+    en: "Good evening! Here's today so far.",
+    ta: 'மாலை வணக்கம்! இன்று இதுவரை:',
+    hi: 'शुभ संध्या! आज अब तक का हिसाब:',
+  },
   readback: {
     en: '{name}, {items}, {amount}. Total due {total}. Correct?',
     ta: '{name}, {items}, {amount}. மொத்த பாக்கி {total}. சரியா?',

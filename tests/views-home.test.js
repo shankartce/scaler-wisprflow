@@ -105,16 +105,17 @@ test('home shows recent-customer chips only after an entry, newest first', () =>
   assert.deepEqual(chips, ['Lakshmi akka ', 'Ravi anna ']);
 });
 
-test('examples are open in the demo and folded for a pilot shop with 10 entries', () => {
-  assert.match(homeView(homeVm(demo())), /<details class="try" open>/);
+test('example chips show in the demo, and in a pilot shop until 10 entries or an empty thread', () => {
+  const count = (html) => (html.match(/class="chip" data-say=/g) || []).length;
+  const talked = [{ id: '1', role: 'owner', ts: 1, text: 'x', source: 'typed' }];
+  assert.equal(count(homeView(homeVm(demo(), { messages: talked }))), TRY.length);
   const pilot = createStore({ backend: mem(), mode: 'pilot' });
   const c = pilot.addCustomer({ name: 'Selvam' });
   for (let i = 0; i < 9; i++) pilot.addEntry({ customerId: c.id, type: 'credit', amount: 10 });
-  assert.match(homeView(homeVm(pilot)), /<details class="try" open>/);
+  assert.equal(count(homeView(homeVm(pilot, { messages: talked }))), TRY.length);
   pilot.addEntry({ customerId: c.id, type: 'credit', amount: 10 });
-  const folded = homeView(homeVm(pilot));
-  assert.match(folded, /<details class="try">/);
-  assert.equal((folded.match(/class="chip" data-say=/g) || []).length, TRY.length);
+  assert.equal(count(homeView(homeVm(pilot, { messages: talked }))), 0, 'folded away once the shop is busy and talking');
+  assert.equal(count(homeView(homeVm(pilot))), TRY.length, 'a fresh thread still offers them');
 });
 
 test('recent-customer chips escape the name', () => {

@@ -23,8 +23,14 @@ and 15 priced items.
 Without Docker: `node server.js` (Node 18+, zero npm dependencies). Tests: `npm test`.
 
 > The microphone needs **Chrome** (Android or desktop) and a page served from `localhost` or HTTPS.
-> Every command can also be typed in the "Or type a command…" box or tapped from the
-> "Try saying" chips, so the full flow can be judged without a mic.
+> Every command can also be typed in the "Message Munshi…" box at the bottom of the chat or tapped from the
+> "Try saying" chips above it, so the full flow can be judged without a mic.
+
+Home is a chat with Munshi. Each day opens with Munshi's message: a greeting, today's numbers and who to collect from.
+What you say shows on the right, and Munshi's read-back, with the bill and the Yes / No buttons, shows on the left.
+Today's thread stays on the phone (never synced) and starts fresh the next morning. The round button beside the mic
+opens **voice mode**: a full-screen orb with live captions and big Yes / No buttons. Like the mic, it is
+push-to-talk: it listens once when opened, and again only for the 6 s reply window after a question.
 
 ### Optional: Gemini parsing
 

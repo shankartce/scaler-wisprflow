@@ -48,6 +48,9 @@
     "public/js/ui/theme.js",
     "public/js/ui/views/reply.js",
     "public/js/ui/views/home.js",
+    "public/js/ui/views/chat.js",
+    "public/js/ui/views/voice.js",
+    "public/js/app/chat-log.js",
     "public/js/ui/screens/customers.js",
     "public/js/ui/screens/prices.js",
     "public/js/ui/screens/settings.js"

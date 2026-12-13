@@ -36,8 +36,8 @@ test('tabs use SVG icons, not emoji, and the header shows the ledger mark', () =
 
 test('empty screens show an illustration with their words', () => {
   const store = pilot();
-  const home = homeView(homeVm(store));
-  assert.match(home, /<div class="empty-note">\s*<svg class="art"[\s\S]*?No entries yet today\. Speak your first udhaar\./);
+  // "Last 5 entries" lives on the Customers screen now that Home is the chat.
+  assert.match(customersView({ store, due: [] }), /<div class="empty-note">\s*<svg class="art"[\s\S]*?No entries yet today\. Speak your first udhaar\./);
   assert.match(setupCard({ store, contactsSupported: true }), /<svg class="art"/);
   const list = customersView({ store, due: [] });
   assert.match(list, /<div class="empty-note" id="no-customers">\s*<svg class="art"[\s\S]*?No customers yet/);
@@ -62,7 +62,7 @@ test('the earpiece button uses the headset icon, not an emoji', () => {
   const store = createStore({ backend: mem() });
   for (const armed of [false, true]) {
     const html = homeView({ ...homeVm(store), earpiece: { supported: true, armed } });
-    const btn = /<button class="btn earpiece-btn[^"]*" id="shopday">[\s\S]*?<\/button>/.exec(html)[0];
+    const btn = /<button class="chip shopday[^"]*" id="shopday" type="button">[\s\S]*?<\/button>/.exec(html)[0];
     assert.doesNotMatch(btn, EMOJI);
     assert.match(btn, /<svg [^>]*aria-hidden="true"/);
   }
