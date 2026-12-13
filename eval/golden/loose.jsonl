@@ -1,0 +1,14 @@
+{"utterance":"Lakshmi akka 20 rupees tomato","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i11",null,20]],"amount":null}}
+{"utterance":"Selvi akka jeera 30 rupees","lang":"en","expected":{"intent":"credit","customer":"c4","items":[["new:jeera",null,30]],"amount":null}}
+{"utterance":"Ravi anna ₹10 karuveppilai","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["new:karuveppilai",null,10]]}}
+{"utterance":"Ravi anna rice 2 kilo and 20 rupees tomato","lang":"en","expected":{"intent":"credit","customer":"c3","items":[["i1",2],["i11",null,20]]}}
+{"utterance":"Fatima didi 2 kilo onion, 15 rupees dhaniya","lang":"en","expected":{"intent":"credit","customer":"c5","items":[["i10",2],["new:dhaniya",null,15]]}}
+{"utterance":"Selvi akka 30 rupees ka jeera","lang":"hi","expected":{"intent":"credit","customer":"c4","items":[["new:jeera",null,30]]}}
+{"utterance":"Fatima didi bees rupaye ka tamatar","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i11",null,20]]}}
+{"utterance":"Fatima didi pachas rupaye ka pyaaz","lang":"hi","expected":{"intent":"credit","customer":"c5","items":[["i10",null,50]]}}
+{"utterance":"Lakshmi akka 20 rupaikku jeeragam","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["new:jeeragam",null,20]]}}
+{"utterance":"Selvi akka irupathu rupai thakkali","lang":"ta","expected":{"intent":"credit","customer":"c4","items":[["i11",null,20]]}}
+{"utterance":"லக்ஷ்மி அக்கா 20 ரூபாய்க்கு தக்காளி","lang":"ta","expected":{"intent":"credit","customer":"c1","items":[["i11",null,20]]}}
+{"utterance":"Lakshmi akka rice 2 kilo 120 rupees","lang":"en","expected":{"intent":"credit","customer":"c1","items":[["i1",2]],"amount":120}}
+{"utterance":"Lakshmi akka 200 rupees udhaar","lang":"en","expected":{"intent":"credit","customer":"c1","items":[],"amount":200}}
+{"utterance":"no, tomato 30 rupees","lang":"en","mode":"confirm","expected":{"intent":"correction","items":[["i11",null,30]]}}

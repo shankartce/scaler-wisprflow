@@ -315,6 +315,7 @@ export function say(key, lang, vars = {}) {
 export function describeLines(lines) {
   if (lines.length > 3) return `${lines.length} items`;
   return lines.map((l) => {
+    if (l.qty == null && l.amount != null) return `${l.name} ${rupees(l.amount)}`; // bought by rupee value
     const q = formatQty(l.qty);
     const u = unitLabel(l.unit, l.qty);
     const showUnit = u && !(l.unit === 'packet' || l.unit === 'piece');

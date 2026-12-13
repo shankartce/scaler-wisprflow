@@ -25,6 +25,11 @@ const ORDINALS = [
 const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
   .map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
 
+/** A parsed item as a draft line. `amount` is the rupees the owner said for it ("20 rupees tomato"), if any. */
+const toLine = (i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null, amount: i.amount ?? null });
+/** A line bought by rupee value: no quantity, the spoken amount is the price (no price list needed). */
+const isAmountLine = (l) => l.qty == null && l.amount != null && Number(l.amount) > 0;
+
 export function createEngine({ store, parse, now = Date.now } = {}) {
   // While a yes/no question is open, the parser may accept a yes one slip away ("yse").
   const rules = (text, yesNo = false) => parseRules(text,
@@ -155,7 +160,11 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
 
   function computeDraft(d) {
     if (d.kind === 'payment' || d.kind === 'opening') return { lines: [], total: Number(d.amount) };
-    const lines = d.lines.map((l) => priceLine(l, store.item(l.itemId)));
+    const lines = d.lines.map((l) => {
+      if (!isAmountLine(l)) return priceLine(l, store.item(l.itemId));
+      const it = l.itemId ? store.item(l.itemId) : null;
+      return { itemId: it ? it.id : null, name: it ? it.name : titleCase(l.name), qty: null, unit: it ? it.unit : '', price: null, amount: Math.round(Number(l.amount)) };
+    });
     if (!lines.length && d.amount != null) {
       lines.push({ itemId: null, name: 'Items', qty: 1, unit: '', price: Number(d.amount), amount: Math.round(Number(d.amount)) });
     }
@@ -196,6 +205,12 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     if (d.kind === 'credit') {
       for (const line of d.lines) {
         const it = line.itemId ? store.item(line.itemId) : resolveItem(line.name, store.state.items);
+        if (isAmountLine(line)) {
+          // "₹20 jeera": the owner said what it cost, so no price or pack size is needed. An unknown name stays
+          // a plain line now and joins the price list (unconfirmed) only after the yes.
+          line.itemId = it ? it.id : null;
+          continue;
+        }
         if (it && it.priceStatus !== 'unconfirmed' && it.price > 0) {
           line.itemId = it.id;
           if (!convertible(normUnit(line.unit), it.unit)) {
@@ -266,7 +281,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
   }
 
   /** Item lines as a comparable key: "i1:2|i2:1". */
-  const linesKey = (lines) => lines.map((l) => `${l.itemId}:${l.qty}`).sort().join('|');
+  const linesKey = (lines) => lines.map((l) => (l.qty == null ? `${l.itemId || l.name}:₹${l.amount}` : `${l.itemId}:${l.qty}`)).sort().join('|');
 
   /**
    * True when a live entry with the same customer, kind, amount and items was recorded in the last
@@ -283,6 +298,13 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
   function commit() {
     const d = s.draft;
     const { lines, total } = d.computed;
+    // Confirmed: an unknown item bought by rupee value joins the price list, with no price until the owner sets one.
+    for (const l of lines) {
+      if (l.itemId || l.qty != null) continue;
+      const known = resolveItem(l.name, store.state.items);
+      const it = known || store.addItem({ name: l.name, aliases: [l.name.toLowerCase()], unit: 'kg', priceStatus: 'unconfirmed' });
+      l.itemId = it.id; l.unit = it.unit;
+    }
     const t = d.track || {};
     const entry = store.addEntry({
       customerId: d.customer.id, type: d.kind, items: lines, amount: total, method: d.method,
@@ -328,10 +350,12 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         continue;
       }
       if (idx >= 0) {
-        d.lines[idx].qty = p.qty ?? d.lines[idx].qty;
-        if (p.unit) d.lines[idx].unit = p.unit;
+        const l = d.lines[idx];
+        if (p.amount != null && p.qty == null) { l.amount = p.amount; l.qty = null; } // "no, tomato 30 rupees"
+        else if (p.qty != null) { l.qty = p.qty; l.amount = null; }
+        if (p.unit) l.unit = p.unit;
       } else {
-        d.lines.push({ name: p.name, qty: p.qty, unit: p.unit, itemId: it ? it.id : null });
+        d.lines.push({ ...toLine(p), itemId: it ? it.id : null });
       }
     }
     if (parsed.amount != null && !(parsed.items || []).length) d.amount = parsed.amount;
@@ -399,7 +423,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       case 'credit':
       case 'correction': {
         if (parsed.remove) return fail(text);
-        const lines = (parsed.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
+        const lines = (parsed.items || []).map(toLine);
         s.draft = { kind: 'credit', customerPhrase: parsed.customer, lines, amount: parsed.amount ?? null, track: track(parsed, text) };
         failures = 0;
         return proceed();
@@ -631,7 +655,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         if (ok && p.intent === 'payment' && p.amount != null) {
           s.draft = { kind: 'payment', customer: c, amount: p.amount, method: p.method || 'cash', track: track(p, text) };
         } else if (ok && (p.intent === 'credit' || p.intent === 'correction') && !p.remove && ((p.items || []).length || p.amount != null)) {
-          const lines = (p.items || []).map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
+          const lines = (p.items || []).map(toLine);
           s.draft = { kind: 'credit', customer: c, lines, amount: p.amount ?? null, track: track(p, text) };
         } else {
           return fail(text);
@@ -655,7 +679,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         const p = await parseFn(text);
         const items = p.items || [];
         if (!items.length && p.amount == null) return reply('pending', 'askItems', { name: name(s.draft.customer) });
-        s.draft.lines = items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, itemId: null }));
+        s.draft.lines = items.map(toLine);
         s.draft.amount = p.amount ?? null;
         return proceed();
       }

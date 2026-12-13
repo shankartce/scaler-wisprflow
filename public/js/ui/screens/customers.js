@@ -3,7 +3,7 @@
 // screen state and navigation stay in app.js and arrive as `deps` callbacks.
 
 import { esc, fmtTime, LANG_NAME } from '../dom.js';
-import { rupees, formatQty, unitLabel } from '../../numbers.js';
+import { rupees, lineLabel } from '../../numbers.js';
 import { buildBill, buildBillSpeech, waLink, closingLine } from '../../whatsapp.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
@@ -94,7 +94,7 @@ export function detailView({ store, customer: c }) {
     <div class="list">${entries.map((e) => `
       <div class="row"><div><div class="t">${e.type === 'payment' ? 'Payment' + (e.method ? ' · ' + esc(e.method) : '') : e.type === 'opening' ? 'Opening balance' : 'Credit'}</div>
         <div class="s">${esc(fmtTime(e.ts))}</div>
-        ${(e.items || []).map((i) => `<div class="s">• ${esc(formatQty(i.qty))} ${esc(unitLabel(i.unit, i.qty))} ${esc(i.name)} × ${rupees(i.price)} = ${rupees(i.amount)}</div>`).join('')}
+        ${(e.items || []).map((i) => `<div class="s">• ${esc(lineLabel(i))}${i.price != null ? ` × ${rupees(i.price)}` : ''} = ${rupees(i.amount)}</div>`).join('')}
         <div class="s bal">balance ${rupees(e.balanceAfter)}</div>
       </div><div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${e.type === 'payment' ? '-' : '+'}${rupees(e.amount)}</div></div>`).join('') || '<div class="empty-note">No entries</div>'}</div>
     <h2>Edit</h2>

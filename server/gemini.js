@@ -33,7 +33,7 @@ Saved items (name [aliases] per unit): ${its || 'none'}
 Return ONLY a JSON object with these keys:
 {"intent": one of ${INTENTS.join('|')},
  "customer": the customer's name as spoken, corrected to the saved spelling if clearly the same person, keep the honorific if spoken, else null,
- "items": [{"name": saved item name if it matches an alias, otherwise the spoken item name, "qty": number or null, "unit": one of ${UNITS.join('|')} or null}],
+ "items": [{"name": saved item name if it matches an alias, otherwise the spoken item name, "qty": number or null, "unit": one of ${UNITS.join('|')} or null, "amount": the rupees the owner SAID for this item when it is bought by value ("20 rupees jeera", "bees rupaye ka tamatar"), else null; never computed}],
  "amount": number or null (payment amount; the threshold for "who owes more than N"; a rupee amount for credit given without items),
  "method": "cash" | "UPI" | "card" | null,
  "all": true if a reminder is for everyone, else false,
@@ -63,6 +63,8 @@ export function sanitize(out) {
       name: String((i && i.name) || '').trim(),
       qty: num(i && i.qty),
       unit: i && UNITS.includes(i.unit) ? i.unit : null,
+      // The rupees said for an item bought by value; kept only with no quantity, so it is never a computed total.
+      ...(num(i && i.amount) > 0 && num(i && i.qty) == null ? { amount: num(i.amount) } : {}),
     })).filter((i) => i.name) : [],
     amount: num(o.amount),
     method: ['cash', 'UPI', 'card'].includes(o.method) ? o.method : null,

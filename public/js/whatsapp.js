@@ -1,7 +1,7 @@
 // Itemised WhatsApp bill in the customer's preferred language, sent through a wa.me link.
 // No WhatsApp API or key is needed: the owner's own WhatsApp opens with the text prefilled.
 
-import { rupees, formatQty, unitLabel } from './numbers.js';
+import { rupees, lineLabel } from './numbers.js';
 
 const L = {
   en: {
@@ -68,8 +68,7 @@ export function buildBill(store, customer, { maxEntries = 12, tone = null, days 
     lines.push(`${fmtDate(e.ts)}  ${rupees(e.amount)}`);
     for (const it of e.items || []) {
       if (!Number.isFinite(it.amount)) continue; // never print an unpriced line
-      const u = unitLabel(it.unit, it.qty);
-      lines.push(`   • ${formatQty(it.qty)} ${u} ${it.name} = ${rupees(it.amount)}`);
+      lines.push(`   • ${lineLabel(it)} = ${rupees(it.amount)}`);
     }
   }
   lines.push('', `*${t.total}: ${rupees(store.balance(customer.id))}*`, '', closingLine(lang, tone, days, t.thanks));

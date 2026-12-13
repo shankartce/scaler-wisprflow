@@ -2,7 +2,7 @@
 // buttons, lists and links. Pure: (reply) → html.
 
 import { esc } from '../dom.js';
-import { rupees, formatQty, unitLabel } from '../../numbers.js';
+import { rupees, lineLabel } from '../../numbers.js';
 import { ICONS } from '../icons.js';
 import { YES_NO_MODES } from '../../core/policy.js';
 
@@ -41,7 +41,7 @@ export function replyCard(r, { live = true, stale = false } = {}) {
       html += `<tr><td>Payment received</td><td class="r">-${rupees(d.total)}</td></tr>`;
     } else {
       for (const l of d.lines) {
-        html += `<tr><td>${esc(formatQty(l.qty))} ${esc(unitLabel(l.unit, l.qty))} ${esc(l.name)} <small>@ ${rupees(l.price)}</small></td><td class="r">${rupees(l.amount)}</td></tr>`;
+        html += `<tr><td>${esc(lineLabel(l))}${l.price != null ? ` <small>@ ${rupees(l.price)}</small>` : ''}</td><td class="r">${rupees(l.amount)}</td></tr>`;
       }
       html += `<tr class="total"><td>This entry</td><td class="r">${rupees(d.total)}</td></tr>`;
     }

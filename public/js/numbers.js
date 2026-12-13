@@ -199,6 +199,12 @@ export function unitLabel(unit, qty = 1) {
   return label;
 }
 
+/** "2 kilo Ponni rice"; a line bought by rupee value has no quantity and shows only its name ("Jeera"). */
+export function lineLabel(l) {
+  if (l.qty == null) return String(l.name);
+  return `${formatQty(l.qty)} ${unitLabel(l.unit, l.qty)} ${l.name}`.replace(/\s+/g, ' ');
+}
+
 /** Indian-format rupees: 186500 -> "₹1,86,500". */
 export function rupees(n) {
   const v = Math.round(Number(n) || 0);
