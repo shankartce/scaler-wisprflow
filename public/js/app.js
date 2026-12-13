@@ -20,6 +20,7 @@ import { homeView } from './ui/views/home.js';
 import { customersView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
 import { pricesView, bindPrices } from './ui/screens/prices.js';
 import { settingsView, bindSettings } from './ui/screens/settings.js';
+import { applyTheme, watchSystemTheme } from './ui/theme.js';
 import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
@@ -540,10 +541,13 @@ function renderSettings() {
 }
 
 // ------------------------------------------------------------------ routing
-/** Phone-only look settings (Large text) live on <html>, so every screen picks them up. */
+/** Phone-only look settings (Large text, Theme) live on <html>, so every screen picks them up. */
+const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
 function applyLook() {
   document.documentElement.classList.toggle('large-text', Boolean(store.state.settings.largeText));
+  applyTheme(document, store.state.settings.theme, darkQuery);
 }
+watchSystemTheme(darkQuery, applyLook); // "Same as phone" follows the phone's own switch
 
 function render() {
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));

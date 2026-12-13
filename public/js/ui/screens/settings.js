@@ -3,6 +3,9 @@
 // same listeners as before, scoped to `root`, with sign-in, sync and reset supplied by app.js.
 
 import { esc, langLabel, fmtTime } from '../dom.js';
+import { THEMES } from '../theme.js';
+
+const THEME_LABELS = { system: 'Same as phone', light: 'Light', dark: 'Dark' };
 
 export const LOGIN_ERRORS = {
   'wrong-pin': 'Wrong shop code or PIN.',
@@ -70,6 +73,12 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
       <label class="toggle">Open WhatsApp automatically for reminders <input type="checkbox" id="s-wa" ${st.autoOpenWa ? 'checked' : ''}></label>
       <label class="toggle">Large text (this phone only) <input type="checkbox" id="s-large" ${st.largeText ? 'checked' : ''}></label>
     </div>
+    <h2>Look</h2>
+    <div class="list" style="padding:14px">
+      <div class="field"><label for="s-theme">Theme (this phone only)</label>
+        <select id="s-theme">${THEMES.map((t) => `<option value="${t}" ${(st.theme || 'system') === t ? 'selected' : ''}>${THEME_LABELS[t]}</option>`).join('')}</select></div>
+      <p class="note">Dark is easier on the eyes at night and saves battery on many phones.</p>
+    </div>
     <p class="note">Voices on this device: Tamil ${voices.ta ? '✓' : '✗ (English fallback)'} · Hindi ${voices.hi ? '✓' : '✗ (English fallback)'} · Mic ${speechSupported ? '✓' : '✗'}</p>
     ${missedCard(missed)}
     <h2>Shop</h2>
@@ -134,6 +143,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
   $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
   $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
   $('#s-large').addEventListener('change', (e) => { store.setSetting('largeText', e.target.checked); applyLook(); });
+  $('#s-theme')?.addEventListener('change', (e) => { store.setSetting('theme', e.target.value); applyLook(); });
   $('#s-shop').addEventListener('change', (e) => store.setSetting('shopName', e.target.value.trim()));
   $('#s-export').addEventListener('click', () => {
     const blob = new Blob([store.exportJSON()], { type: 'application/json' });
@@ -149,7 +159,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
   $('#s-reset')?.addEventListener('click', () => {
     if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
     resetDemo();
-    applyLook(); // the reset clears phone-only look settings such as Large text
+    applyLook(); // the reset clears phone-only look settings such as Large text and Theme
     rerender();
   });
 }
