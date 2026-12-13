@@ -13,7 +13,7 @@ import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 import { copilotBrief } from './core/collections.js';
 import { learnAliases } from './core/learn.js';
 
-import { LARGE_AMOUNT, MIN_CONFIDENCE } from './core/policy.js';
+import { LARGE_AMOUNT, MIN_CONFIDENCE, YES_NO_MODES, DUPLICATE_WINDOW_MS } from './core/policy.js';
 
 export { LARGE_AMOUNT, MIN_CONFIDENCE };
 
@@ -27,7 +27,6 @@ const titleCase = (s) => String(s).split(/\s+/).filter(Boolean)
 
 export function createEngine({ store, parse, now = Date.now } = {}) {
   // While a yes/no question is open, the parser may accept a yes one slip away ("yse").
-  const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange']);
   const rules = (text, yesNo = false) => parseRules(text,
     yesNo ? { customers: store.state.customers, items: store.state.items, expectYesNo: true } : store.state);
   const parseFn = parse || (async (text) => rules(text));
@@ -137,6 +136,23 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     return { itemId: item.id, name: item.name, qty, unit: item.unit, price: item.price, amount };
   }
 
+  /** A spoken weight or volume can be priced only for an item sold by weight or volume. */
+  function convertible(spoken, unit) {
+    if (spoken === 'g') return unit === 'kg' || unit === 'g';
+    if (spoken === 'ml') return unit === 'litre' || unit === 'ml';
+    return true;
+  }
+
+  const UNIT_SAID = {
+    packet: { ta: 'பாக்கெட்', hi: 'पैकेट' }, piece: { ta: 'எண்ணிக்கை', hi: 'पीस' },
+    litre: { ta: 'லிட்டர்', hi: 'लीटर' }, kg: { ta: 'கிலோ', hi: 'किलो' },
+  };
+  function askQty(it) {
+    const en = it.unit === 'kg' ? 'kilo' : it.unit;
+    const said = UNIT_SAID[it.unit] || { ta: en, hi: en };
+    return reply('pending', 'askQty', { item: it.name, unit: { en, ...said }, units: { en: `${en}s`, ...said } });
+  }
+
   function computeDraft(d) {
     if (d.kind === 'payment' || d.kind === 'opening') return { lines: [], total: Number(d.amount) };
     const lines = d.lines.map((l) => priceLine(l, store.item(l.itemId)));
@@ -180,7 +196,15 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     if (d.kind === 'credit') {
       for (const line of d.lines) {
         const it = line.itemId ? store.item(line.itemId) : resolveItem(line.name, store.state.items);
-        if (it && it.priceStatus !== 'unconfirmed' && it.price > 0) { line.itemId = it.id; continue; }
+        if (it && it.priceStatus !== 'unconfirmed' && it.price > 0) {
+          line.itemId = it.id;
+          if (!convertible(normUnit(line.unit), it.unit)) {
+            // "200 grams butter" for an item sold per packet: the pack size is unknown, so ask, never guess.
+            s.mode = 'askQty'; s.priceLine = line; markCorrected();
+            return withPrefix(prefix, askQty(it));
+          }
+          continue;
+        }
         if (it) {
           // Known item without a confirmed price: ask for it and confirm it in place.
           line.itemId = null; line.confirmItemId = it.id; line.newUnit = it.unit;
@@ -239,6 +263,21 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       kind: d.kind, customer: name(d.customer), lines: d.computed.lines, total: d.computed.total,
       balanceAfter: store.balance(d.customer.id) + (d.kind === 'payment' ? -1 : 1) * d.computed.total,
     };
+  }
+
+  /** Item lines as a comparable key: "i1:2|i2:1". */
+  const linesKey = (lines) => lines.map((l) => `${l.itemId}:${l.qty}`).sort().join('|');
+
+  /**
+   * True when a live entry with the same customer, kind, amount and items was recorded in the last
+   * DUPLICATE_WINDOW_MS (owners repeat an entry when unsure the first one saved). Opening balances never ask.
+   */
+  function isDuplicate(d) {
+    if (d.duplicateOk || d.kind === 'opening') return false;
+    const key = linesKey(d.computed.lines);
+    return store.entriesFor(d.customer.id).some((e) => !e.voidedAt && e.type === d.kind &&
+      e.amount === d.computed.total && Math.abs(now() - e.ts) <= DUPLICATE_WINDOW_MS &&
+      linesKey(e.items || []) === key);
   }
 
   function commit() {
@@ -452,6 +491,10 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     switch (s.mode) {
       case 'confirm': {
         if (quick.intent === 'confirm') {
+          if (isDuplicate(s.draft)) {
+            s.mode = 'duplicate';
+            return reply('pending', 'duplicate', { name: name(s.draft.customer) }, { draft: preview() });
+          }
           if (s.draft.computed.total > LARGE_AMOUNT && !s.draft.largeOk) {
             s.mode = 'large';
             return reply('pending', 'large', { amount: s.draft.computed.total }, { draft: preview() });
@@ -485,6 +528,19 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         reset();
         return reply('info', 'cancelled', {});
       }
+      case 'duplicate':
+        if (quick.intent === 'confirm') {
+          s.draft.duplicateOk = true;
+          if (s.draft.computed.total > LARGE_AMOUNT && !s.draft.largeOk) {
+            s.mode = 'large';
+            return reply('pending', 'large', { amount: s.draft.computed.total }, { draft: preview() });
+          }
+          return commit();
+        }
+        if (unclear) return reply('pending', 'yesOrNo', {}, { draft: preview() });
+        reset();
+        return reply('info', 'cancelled', {});
+
       case 'large':
         if (quick.intent === 'confirm') { s.draft.largeOk = true; return commit(); }
         if (unclear) return reply('pending', 'yesOrNo', {}, { draft: preview() });
@@ -541,6 +597,15 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
         line.itemId = it.id;
         s.priceLine = null;
         return proceed(say('priceSaved', lang, { item: it.name, price: it.price, unit: unit === 'kg' ? 'kilo' : unit }));
+      }
+      case 'askQty': {
+        const line = s.priceLine;
+        const it = store.item(line.itemId);
+        const qty = quick.amount ?? (quick.items && quick.items[0] && quick.items[0].qty);
+        if (qty == null || !(qty > 0)) return askQty(it);
+        line.qty = qty; line.unit = it.unit;
+        s.priceLine = null;
+        return proceed();
       }
       case 'askOpeningDate': {
         let ts = parseSpokenDate(text, now());

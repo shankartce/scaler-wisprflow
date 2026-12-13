@@ -6,6 +6,11 @@ export const MIN_CONFIDENCE = 0.7;
 /** Entries above this (₹) need a second confirmation. */
 export const LARGE_AMOUNT = 3000;
 
+/** Yes/no steps: an unclear reply re-asks, only an explicit no cancels, and the screen shows Yes / No buttons. */
+export const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer', 'priceChange', 'duplicate']);
+/** The same entry confirmed again within this window (ms) asks "Save it again?" first. */
+export const DUPLICATE_WINDOW_MS = 2 * 60 * 1000;
+
 /** @param {{ confidence?: number } | null | undefined} parse */
 export const isConfident = (parse) => (parse?.confidence ?? 0) >= MIN_CONFIDENCE;
 

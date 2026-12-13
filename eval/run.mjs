@@ -22,14 +22,14 @@ import { seedData } from '../public/js/data.js';
 import { resolveCustomer, resolveItem } from '../public/js/match.js';
 import { scriptOf } from '../public/js/translit.js';
 import { UNIT_WORDS } from '../public/js/numbers.js';
-import { pickParse } from '../public/js/core/policy.js';
+import { pickParse, YES_NO_MODES } from '../public/js/core/policy.js';
 import { catalogueFor } from '../public/js/adapters/api.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const llmBase = args.includes('--llm') ? args[args.indexOf('--llm') + 1] : null;
-const YES_NO_MODES = new Set(['confirm', 'large', 'undo', 'newCustomer']);
+
 
 export function loadGolden(dir = join(here, 'golden')) {
   const rows = [];

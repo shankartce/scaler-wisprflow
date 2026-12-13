@@ -52,7 +52,7 @@ export function installCard(install) {
 }
 
 /**
- * @param {{ store: any, llm: { on: boolean, model: string|null }, voices: { ta: boolean, hi: boolean },
+ * @param {{ store: any, llm: { on: boolean, model: string|null, skipping?: boolean }, voices: { ta: boolean, hi: boolean },
  *   speechSupported: boolean, contactsSupported: boolean, pendingSync: number,
  *   install?: 'prompt'|'ios'|'installed'|'unsupported', missed?: Array<{ ts: number, heard: string, mode: string }> }} vm
  */
@@ -87,7 +87,7 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     <div class="list" style="padding:14px">
       <p class="note" id="llm-status">${llm.on ? 'Smart understanding is on. If the internet is slow, Munshi still understands you on this phone.' : 'Munshi understands you on this phone, even without internet.'}</p>
       <details class="team"><summary>For the Munshi team</summary>
-        <p class="note">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.` : 'Gemini key not set: using the built-in rule-based parser (no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
+        <p class="note">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.${llm.skipping ? ' <strong>Slow network: offline understanding for now</strong> (Gemini is skipped for 5 minutes after two failures in a row, or on 2G).' : ''}` : 'Gemini key not set: using the built-in rule-based parser (no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
       </details>
     </div>
     ${shopCard({ store, pendingSync, contactsSupported })}

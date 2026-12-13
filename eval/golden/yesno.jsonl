@@ -43,3 +43,8 @@
 {"utterance":"cancel it","lang":"en","mode":"undo","expected":{"intent":"cancel"}}
 {"utterance":"chodo","lang":"hi","mode":"confirm","expected":{"intent":"cancel"}}
 {"utterance":"vidu","lang":"ta","mode":"confirm","expected":{"intent":"cancel"}}
+{"utterance":"yes do it","lang":"en","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"haan kar do","lang":"hi","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"ok go ahead","lang":"en","mode":"large","expected":{"intent":"confirm"}}
+{"utterance":"sari pannunga","lang":"ta","mode":"confirm","expected":{"intent":"confirm"}}
+{"utterance":"haan save karo","lang":"hi","mode":"duplicate","expected":{"intent":"confirm"}}

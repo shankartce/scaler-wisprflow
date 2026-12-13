@@ -641,3 +641,91 @@ test('name heard: a full new command, cancel, or a second miss', async () => {
   assert.equal(bal('c1'), 1718);
   assert.equal(bal('c3'), 1240);
 });
+
+// ---------------------------------------------------------------- finale edge cases (2026-12-13)
+
+test('duplicate guard: the same credit confirmed again within 2 min asks first; yes saves it twice', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo ponni rice');
+  assert.equal((await engine.handle('sari')).status, 'saved');
+  assert.equal(bal('c1'), 1838);
+  await engine.handle('Lakshmi akka two kilo ponni rice');
+  const d = await engine.handle('sari');
+  assert.equal(d.status, 'pending');
+  assert.equal(d.mode, 'duplicate');
+  assert.equal(d.en, 'Lakshmi akka already has this same entry from a moment ago. Save it again?');
+  assert.equal(bal('c1'), 1838, 'nothing saved on the duplicate question');
+  assert.equal((await engine.handle('mm')).en, 'Say yes to go ahead, or no to cancel.', 'unclear re-asks');
+  assert.equal((await engine.handle('haan')).status, 'saved');
+  assert.equal(bal('c1'), 1958);
+});
+
+test('duplicate guard: "no" cancels the repeat and keeps one entry (ta and hi replies)', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Ravi 500 kuduthaan');
+  await engine.handle('sari');
+  assert.equal(bal('c3'), 740);
+  await engine.handle('Ravi 500 kuduthaan');
+  const d = await engine.handle('sari');
+  assert.equal(d.mode, 'duplicate');
+  assert.equal(d.lang, 'ta');
+  assert.match(d.text, /மீண்டும் சேமிக்கவா\?/);
+  assert.equal((await engine.handle('venam')).status, 'info');
+  assert.equal(bal('c3'), 740);
+  await engine.handle('Ravi ne 500 diye');
+  const h = await engine.handle('haan');
+  assert.equal(h.lang, 'hi');
+  assert.match(h.text, /फिर से सेव करूँ\?/);
+});
+
+test('duplicate guard: different items, an undone entry or an old entry do not ask', async () => {
+  const { store, engine, bal } = setup();
+  await engine.handle('Lakshmi akka two kilo ponni rice'); await engine.handle('sari');
+  await engine.handle('Lakshmi akka one kilo ponni rice');
+  assert.equal((await engine.handle('sari')).status, 'saved', 'different quantity');
+  await engine.handle('cancel last entry'); await engine.handle('sari');
+  await engine.handle('Lakshmi akka one kilo ponni rice');
+  assert.equal((await engine.handle('sari')).status, 'saved', 'the matching entry was undone');
+  store.state.entries.forEach((e) => { e.ts -= 3 * 60 * 1000; });
+  await engine.handle('Lakshmi akka one kilo ponni rice');
+  assert.equal((await engine.handle('sari')).status, 'saved', 'older than 2 minutes');
+  assert.equal(bal('c1'), 1718 + 120 + 60 + 60);
+});
+
+test('grams said for an item sold per packet asks how many packets instead of guessing', async () => {
+  const { engine, bal } = setup();
+  const q = await engine.handle('Lakshmi akka 200 grams butter');
+  assert.equal(q.status, 'pending');
+  assert.equal(q.mode, 'askQty');
+  assert.equal(q.en, 'Amul butter is sold per packet. How many packets?');
+  assert.equal((await engine.handle('hmm')).mode, 'askQty', 're-asks on no number');
+  const r = await engine.handle('two');
+  assert.match(r.en, /2 Amul butter, ₹116\. Total due ₹1,834\. Correct\?/);
+  await engine.handle('sari');
+  assert.equal(bal('c1'), 1834);
+});
+
+test('grams on a per-kilo item still convert, and ml on a packet item asks (ta, hi)', async () => {
+  const { engine, bal } = setup();
+  const r = await engine.handle('Lakshmi akka 500 grams sugar');
+  assert.match(r.en, /₹23\./);
+  await engine.handle('cancel');
+  const ta = await engine.handle('Lakshmi akka paal 500 ml kudu');
+  assert.equal(ta.mode, 'askQty');
+  assert.match(ta.text, /எத்தனை/);
+  await engine.handle('cancel');
+  const hi = await engine.handle('Fatima didi ko 200 gram makhan udhaar');
+  assert.equal(hi.mode, 'askQty');
+  assert.match(hi.text, /कितने/);
+  assert.equal(bal('c1'), 1718);
+});
+
+test('"yes do it" / "haan kar do" at Correct? is a yes, not the number two', async () => {
+  for (const yes of ['yes do it', 'haan kar do', 'ok go ahead', 'sari pannunga', 'haan save karo']) {
+    const { engine, bal } = setup();
+    await engine.handle('Lakshmi akka two kilo ponni rice');
+    const r = await engine.handle(yes);
+    assert.equal(r.status, 'saved', yes);
+    assert.equal(bal('c1'), 1838, yes);
+  }
+});

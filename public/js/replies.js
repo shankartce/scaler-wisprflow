@@ -175,6 +175,16 @@ const T = {
     ta: '"{from}" என்றால் {to} என்று நினைவில் வைக்கிறேன்.',
     hi: 'याद रखूँगा, "{from}" मतलब {to}.',
   },
+  duplicate: {
+    en: '{name} already has this same entry from a moment ago. Save it again?',
+    ta: '{name}-க்கு இதே பதிவு இப்போதுதான் சேமிக்கப்பட்டது. மீண்டும் சேமிக்கவா?',
+    hi: '{name} की यही एंट्री अभी-अभी सेव हुई है. फिर से सेव करूँ?',
+  },
+  askQty: {
+    en: '{item} is sold per {unit}. How many {units}?',
+    ta: '{item} {unit} கணக்கில் விற்கப்படுகிறது. எத்தனை {unit}?',
+    hi: '{item} {unit} के हिसाब से बिकता है. कितने {unit}?',
+  },
   yesOrNo: {
     en: 'Say yes to go ahead, or no to cancel.',
     ta: 'தொடர சரி சொல்லுங்கள், வேண்டாம் என்றால் வேண்டாம் சொல்லுங்கள்.',
