@@ -10,7 +10,7 @@
 5. Headphones with a mic help in a noisy hall. The mic is push-to-talk: hold the big button (space bar on a laptop).
 
 **If Render or the Wi-Fi is down:** on the laptop, run `node server.js` and open http://localhost:3000/app. The phone can
-reach the laptop over a hotspot. With no Gemini key everything still works on the rule parser (badge: `rules · no key`).
+reach the laptop over a hotspot. With no Gemini key everything still works on the rule parser (Settings → Voice understanding → For the Munshi team shows which parser is on).
 
 ## Between mentors
 - Settings → **Reset demo data** (Lakshmi akka back to ₹1,718).

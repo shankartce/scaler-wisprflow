@@ -3,7 +3,7 @@
 
 import { esc, fmtTime, langLabel } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
-import { replyCard } from './reply.js';
+import { replyCard, YES_NO_MODES } from './reply.js';
 import { ART, emptyNote } from '../illustrations.js';
 import { ICONS } from '../icons.js';
 import { recentCustomers, todayTotals } from '../../core/insights.js';
@@ -15,6 +15,21 @@ export const EXAMPLES_FOLD_AT = 10;
 export const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
 /** Example phrases shown as chips under "Try saying". */
+/**
+ * What the big mic button says. `replyWindow`: the mic opened by itself for a short answer after a question
+ * (app.js, 6 s); `pending`: a question is waiting and the mic is off, so the owner taps to answer.
+ * @param {{ state: string, replyWindow?: boolean, mode?: string, pending?: boolean }} m
+ */
+export function micLabel({ state, replyWindow = false, mode = '', pending = false }) {
+  if (state === 'processing') return 'Thinking…';
+  if (state === 'slow') return 'Still checking… slow internet';
+  if (state === 'listening') {
+    if (!replyWindow) return 'Listening… tap to finish';
+    return YES_NO_MODES.has(mode) ? 'Listening for yes / no…' : 'Listening for your answer…';
+  }
+  return pending ? 'Tap to answer' : 'Tap to speak';
+}
+
 export const TRY = [
   'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar',
   'sari',

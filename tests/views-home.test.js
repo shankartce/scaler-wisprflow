@@ -183,3 +183,35 @@ test('tabFromHash opens the tab a shortcut names and ignores anything else', asy
   assert.equal(tabFromHash('#admin'), null);
   assert.equal(tabFromHash('#<img>'), null);
 });
+
+test('a pending question (not yes/no) offers only Cancel, and is labelled a question', () => {
+  for (const mode of ['askCustomer', 'choose', 'askItems', 'askAmount', 'askPrice', 'askPhone', 'askOpeningDate', 'heardCustomer']) {
+    const html = replyCard({ status: 'pending', mode, text: 'Which customer?', lang: 'en' });
+    assert.doesNotMatch(html, /data-say="yes"|data-say="no"/, mode);
+    assert.match(html, /data-say="cancel"/, mode);
+    assert.match(html, /<span class="state">Question<\/span>/, mode);
+  }
+  for (const mode of ['confirm', 'large', 'undo', 'newCustomer', 'priceChange']) {
+    const html = replyCard({ status: 'pending', mode, text: 'Correct?', lang: 'en' });
+    assert.match(html, /data-say="yes"/, mode);
+    assert.match(html, /Waiting for confirmation/, mode);
+  }
+});
+
+test('mic label says what the mic is doing, including the short reply window', async () => {
+  const { micLabel } = await import('../public/js/ui/views/home.js');
+  assert.equal(micLabel({ state: 'idle' }), 'Tap to speak');
+  assert.equal(micLabel({ state: 'listening' }), 'Listening… tap to finish');
+  assert.equal(micLabel({ state: 'processing' }), 'Thinking…');
+  assert.equal(micLabel({ state: 'slow' }), 'Still checking… slow internet');
+  assert.equal(micLabel({ state: 'listening', replyWindow: true, mode: 'confirm' }), 'Listening for yes / no…');
+  assert.equal(micLabel({ state: 'listening', replyWindow: true, mode: 'askItems' }), 'Listening for your answer…');
+  assert.equal(micLabel({ state: 'idle', pending: true }), 'Tap to answer');
+});
+
+test('saved card: Undo sits in the top row beside the stamp, not on a row of its own', () => {
+  const entry = { id: 'x', customerId: 'c1', type: 'credit', amount: 147 };
+  const html = replyCard({ status: 'saved', text: 'Saved. Lakshmi akka total due ₹1,865.', lang: 'en', entry });
+  assert.match(html, /<div class="reply-head"><span class="state">Saved<\/span><button class="btn secondary undo" data-say="Cancel last entry">/);
+  assert.doesNotMatch(html, /<div class="actions"><button class="btn secondary undo"/);
+});

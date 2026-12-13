@@ -58,7 +58,7 @@ export function createCommandRunner({ engine, store, before = () => {}, onReply 
     if (engine.mode === 'idle' && store.mode === 'pilot') store.addEvent({ type: 'command', source });
     const reply = await engine.handle(input, { source, ...(parsed ? { parsed } : {}), ...(fixes.length ? { fixes } : {}) });
     reply.heard = input;
-    if (reply.status === 'error') onMissed({ heard: input, top: text, alts, mode, lang: reply.lang || 'en' });
+    if (reply.status === 'error' || reply.missed) onMissed({ heard: input, top: text, alts, mode, lang: reply.lang || 'en' });
     onReply(reply);
     return reply;
   }

@@ -53,3 +53,13 @@ test('missedCard escapes what was heard and hides itself when empty', () => {
   assert.ok(!html.includes('<img'));
   assert.match(html, /&lt;img/);
 });
+
+test('a miss that only caught the name is logged too, so the parser can learn the rest', async () => {
+  const store = createStore({ backend: { load: () => null, save: () => {} } });
+  const engine = createEngine({ store });
+  const got = [];
+  const runner = createCommandRunner({ engine, store, onMissed: (m) => got.push(m) });
+  const r = await runner.run('Lakshmi akka blorp zzz');
+  assert.equal(r.status, 'pending');
+  assert.deepEqual(got.map((m) => [m.heard, m.mode]), [['Lakshmi akka blorp zzz', 'idle']]);
+});

@@ -84,13 +84,19 @@ Two modes: **demo** (no sign-in: seeded data in localStorage) and **pilot** (sho
       `intercept` hook in `app.js` (only when no dialogue is open). "send" lights up the button; it never opens WhatsApp.
     - `adapters/api.js`: every call to the server (`config`, `health`, `parse`, `transcribe`, `tts`) behind an
       injected `fetch`. Voice-pipeline calls resolve to null on any failure. `catalogueFor(state)` is what the LLM sees.
-    - `app/parse.js` (`createHybridParser`) and `app/record-command.js` (`createCommandRunner`: the serial queue,
+    - `app/parse.js` (`createHybridParser`: when the rules understood a command, Gemini gets `budgetMs` = 2.5 s to
+      beat them, then the rules answer; unsure rules (unknown or a bare name) wait for Gemini and fire `onSlow`, which
+      sets the mic to "Still checking… slow internet") and `app/record-command.js` (`createCommandRunner`: the serial queue,
       recogniser alternatives and pilot command events): use cases with no DOM.
     - `ui/dom.js` (`$`, `esc`, `fmtTime`, `langLabel`), `ui/views/{reply,home}.js` (pure views) and
       `ui/screens/{customers,prices,settings}.js`.
     - **To add a screen:** create `ui/screens/<name>.js` exporting `<name>View(vm) → html` (pure, every user value
       through `esc`) and `bind<Name>(root, deps)` (listeners only; state and navigation arrive as `deps`). Add a view
       test, and add the module to `SHELL` in `sw.js` and to `tsconfig.json`.
+  - `engine.js`: a first miss that opens with exactly one known customer's full name (or an unshared first name)
+    asks only for the rest (`heardName`, mode `heardCustomer`; logged as a miss, saves count as `corrected`).
+    `ui/views/reply.js` shows Yes / No only in yes/no modes (`YES_NO_MODES`); any other pending reply is a
+    "Question" with Cancel only. `ui/views/home.js` `micLabel` names the mic state, including the 6 s reply window.
   - `engine.js`: the dialogue state machine (`createEngine({ store, parse })` → `engine.handle(text)`
     returns `{ status: 'saved'|'pending'|'info'|'error', text, en, lang, mode, ... }`). **All money
     maths lives here.**

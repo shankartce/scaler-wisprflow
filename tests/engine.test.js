@@ -571,3 +571,73 @@ test('a price for an item not on the list asks again instead of guessing', async
   assert.equal(r.status, 'error');
   assert.equal(store.state.items.length, 15);
 });
+
+// A miss that still caught a known name keeps the name and asks only for the rest (docs/superpowers/specs/2026-12-13-ux-polish-list.md #2).
+test('name heard, rest missed: ask for the rest, then save a credit with that customer', async () => {
+  const { engine, bal, store } = setup();
+  const a = await engine.handle('Lakshmi akka blah blah');
+  assert.equal(a.status, 'pending');
+  assert.equal(a.en, 'I heard Lakshmi akka. What was taken, or how much was paid?');
+  assert.equal(engine.mode, 'heardCustomer');
+  const b = await engine.handle('two kilo ponni rice');
+  assert.equal(b.en, 'Lakshmi akka, 2 kilo Ponni rice, ₹120. Total due ₹1,838. Correct?');
+  assert.equal(bal('c1'), 1718, 'nothing saved before confirmation');
+  const c = await engine.handle('sari');
+  assert.equal(c.status, 'saved');
+  assert.equal(bal('c1'), 1838);
+  assert.equal(store.lastEntry().outcome, 'corrected', 'a say-again before the save counts as corrected');
+});
+
+test('name heard, rest missed: a payment follow-up in Tamil script', async () => {
+  const { engine, bal } = setup();
+  const a = await engine.handle('லட்சுமி அக்கா ஏதோ ஏதோ');
+  assert.equal(a.text, 'Lakshmi akka என்று கேட்டேன். என்ன வாங்கினார், அல்லது எவ்வளவு கொடுத்தார்?');
+  const b = await engine.handle('500 கொடுத்தாங்க');
+  assert.equal(b.status, 'pending');
+  assert.match(b.en, /Lakshmi akka paid ₹500/);
+  await engine.handle('சரி');
+  assert.equal(bal('c1'), 1218);
+});
+
+test('name heard, rest missed: Hindi reply, and a Ravi payment', async () => {
+  const { engine, bal } = setup();
+  const a = await engine.handle('लक्ष्मी अक्का कुछ कुछ');
+  assert.equal(a.text, 'मैंने Lakshmi akka सुना. क्या लिया, या कितने दिए?');
+  const r = await setup().engine.handle('Ravi anna something something');
+  assert.equal(r.en, 'I heard Ravi anna. What was taken, or how much was paid?');
+  const { engine: e2, bal: bal2 } = setup();
+  await e2.handle('Ravi anna something something');
+  const p = await e2.handle('paid 500');
+  assert.match(p.en, /Ravi anna paid ₹500\. Balance ₹740/);
+  await e2.handle('haan');
+  assert.equal(bal2('c3'), 740);
+  assert.equal(bal('c1'), 1718);
+});
+
+test('name heard: a shared first name is not guessed, and no name keeps the plain say-again', async () => {
+  const { engine } = setup();
+  assert.equal((await engine.handle('Lakshmi blah blah')).en, 'Sorry, say again?');
+  engine.reset();
+  assert.equal((await engine.handle('blah blah xyz')).en, 'Sorry, say again?');
+  engine.reset();
+  assert.equal((await engine.handle('Raju anna blah')).en, 'Sorry, say again?');
+});
+
+test('name heard: a full new command, cancel, or a second miss', async () => {
+  const { engine, bal } = setup();
+  await engine.handle('Lakshmi akka blah blah');
+  const other = await engine.handle('Ravi 500 kuduthaan');
+  assert.match(other.en, /Ravi anna paid ₹500/, 'another customer named: that command wins');
+  engine.reset();
+  await engine.handle('Lakshmi akka blah blah');
+  assert.equal((await engine.handle('cancel')).status, 'info');
+  assert.equal(engine.mode, 'idle');
+  engine.reset();
+  await engine.handle('Lakshmi akka blah blah');
+  const miss = await engine.handle('hmm hmm');
+  assert.equal(miss.status, 'error');
+  assert.equal(miss.editable, 'hmm hmm', 'the second miss opens the editable text, as before');
+  assert.equal(engine.mode, 'idle');
+  assert.equal(bal('c1'), 1718);
+  assert.equal(bal('c3'), 1240);
+});

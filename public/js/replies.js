@@ -80,6 +80,11 @@ const T = {
     ta: '{a}-ஆ, {b}-ஆ?',
     hi: '{a} या {b}?',
   },
+  heardName: {
+    en: 'I heard {name}. What was taken, or how much was paid?',
+    ta: '{name} என்று கேட்டேன். என்ன வாங்கினார், அல்லது எவ்வளவு கொடுத்தார்?',
+    hi: 'मैंने {name} सुना. क्या लिया, या कितने दिए?',
+  },
   whichCustomer: {
     en: 'Which customer?',
     ta: 'எந்த வாடிக்கையாளர்?',
