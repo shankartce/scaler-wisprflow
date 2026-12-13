@@ -5,7 +5,7 @@ const KEY = 'bolkhata.missed';
 export const MISSED_KEPT = 50;
 
 /**
- * @typedef {{ ts: number, heard: string, top: string, alts: string[], mode: string, lang: string }} Missed
+ * @typedef {{ ts: number, heard: string, top: string, alts: string[], mode: string, lang: string, engine?: string }} Missed
  * @param {{ storage?: { getItem(k: string): string | null, setItem(k: string, v: string): void } | null,
  *   now?: () => number }} [deps]
  */
@@ -16,9 +16,12 @@ export function createMissedLog({ storage = null, now = Date.now } = {}) {
   if (!Array.isArray(list)) list = [];
   const save = () => { try { storage && storage.setItem(KEY, JSON.stringify(list)); } catch { /* memory only */ } };
   return {
-    /** @param {{ heard: string, top?: string, alts?: string[], mode?: string, lang?: string }} m */
+    /** @param {{ heard: string, top?: string, alts?: string[], mode?: string, lang?: string, engine?: string }} m */
     add(m) {
-      list.push({ ts: now(), heard: m.heard || '', top: m.top ?? m.heard ?? '', alts: m.alts || [], mode: m.mode || 'idle', lang: m.lang || 'en' });
+      /** @type {Missed} */
+      const row = { ts: now(), heard: m.heard || '', top: m.top ?? m.heard ?? '', alts: m.alts || [], mode: m.mode || 'idle', lang: m.lang || 'en' };
+      if (m.engine) row.engine = m.engine; // which ear heard it (chrome | gemini-audio | groq-whisper)
+      list.push(row);
       if (list.length > MISSED_KEPT) list = list.slice(-MISSED_KEPT);
       save();
     },

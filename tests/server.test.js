@@ -144,3 +144,28 @@ test('GET / serves the landing page; /app and /app/ serve the app with absolute 
     }
   } finally { srv.stop(); }
 });
+
+test('health reports the cloud ear (stt), and a Groq key alone turns /api/transcribe-parse on', async () => {
+  const none = await startServer({});
+  try {
+    assert.equal((await (await fetch(`${none.url}/api/health`)).json()).stt, 'off');
+    assert.equal((await post(`${none.url}/api/transcribe-parse`, {})).status, 503);
+  } finally { none.stop(); }
+  const gem = await startServer({ GEMINI_API_KEY: 'test-key-not-real', GROQ_API_KEY: 'g' });
+  try {
+    assert.equal((await (await fetch(`${gem.url}/api/health`)).json()).stt, 'gemini', 'Gemini unless STT_PROVIDER=groq');
+  } finally { gem.stop(); }
+  const groq = await startServer({ GEMINI_API_KEY: 'test-key-not-real', GROQ_API_KEY: 'g', STT_PROVIDER: 'groq' });
+  try {
+    const h = await (await fetch(`${groq.url}/api/health`)).json();
+    assert.equal(h.stt, 'groq');
+    assert.equal(h.llm, 'gemini');
+  } finally { groq.stop(); }
+  const only = await startServer({ GROQ_API_KEY: 'g' });
+  try {
+    const h = await (await fetch(`${only.url}/api/health`)).json();
+    assert.deepEqual([h.llm, h.stt], ['off', 'groq']);
+    assert.equal((await post(`${only.url}/api/transcribe-parse`, {})).status, 400, 'on, and asks for audio');
+    assert.equal((await post(`${only.url}/api/parse`, { transcript: 'x' })).status, 503, 'text parse still needs Gemini');
+  } finally { only.stop(); }
+});

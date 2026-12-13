@@ -2,6 +2,14 @@
 
 export const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 export const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+/** The model that hears audio clips (/api/transcribe-parse); defaults to GEMINI_MODEL. */
+export const GEMINI_AUDIO_MODEL = (process.env.GEMINI_AUDIO_MODEL || GEMINI_MODEL).trim();
+/**
+ * No "thinking" on the voice path: a parse is a short extraction, and thinking adds seconds at the counter.
+ * Only Flash models accept a zero budget (Pro rejects it), so other models keep their default.
+ * @param {string} model
+ */
+export const thinkingFor = (model) => (/flash/i.test(model) ? { thinkingConfig: { thinkingBudget: 0 } } : {});
 export const LLM_TIMEOUT_MS = 6000;
 export const LLM_ON = GEMINI_API_KEY.length > 0 && !/your-gemini-api-key/i.test(GEMINI_API_KEY);
 
@@ -76,7 +84,7 @@ export async function callGemini(transcript, customers, items) {
       headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: buildPrompt(transcript, customers, items) }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 512 },
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 512, ...thinkingFor(GEMINI_MODEL) },
       }),
     });
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);
@@ -100,7 +108,7 @@ Also return "transcript": what the owner said, written in Latin script (Tanglish
  */
 export async function callGeminiAudio({
   audioBase64, mimeType, customers, items,
-  apiKey = GEMINI_API_KEY, model = GEMINI_MODEL, fetch = globalThis.fetch, timeoutMs = LLM_TIMEOUT_MS,
+  apiKey = GEMINI_API_KEY, model = GEMINI_AUDIO_MODEL, fetch = globalThis.fetch, timeoutMs = LLM_TIMEOUT_MS,
 }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -118,7 +126,7 @@ export async function callGeminiAudio({
             { text: buildPrompt('(see the attached audio)', customers, items) + AUDIO_EXTRA },
           ],
         }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 768 },
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 768, ...thinkingFor(model) },
       }),
     });
     if (!res.ok) throw new Error(`Gemini HTTP ${res.status}`);

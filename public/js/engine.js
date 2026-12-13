@@ -41,7 +41,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
 
   const name = (c) => store.displayName(c);
 
-  const PARSER = { rules: 'rules', gemini: 'gemini-text', 'gemini-audio': 'gemini-audio' };
+  const PARSER = { rules: 'rules', gemini: 'gemini-text', 'gemini-audio': 'gemini-audio', 'groq-whisper': 'groq-whisper' };
   /** Pilot tracking for a new draft: taken from the first command of the draft. */
   const track = (parsed, text) => ({
     source: meta.source, transcript: text, confidence: parsed.confidence,

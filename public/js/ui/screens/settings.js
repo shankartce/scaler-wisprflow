@@ -52,7 +52,9 @@ export function installCard(install) {
 }
 
 /**
- * @param {{ store: any, llm: { on: boolean, model: string|null, skipping?: boolean }, voices: { ta: boolean, hi: boolean },
+ * @param {{ store: any, llm: { on: boolean, model: string|null, skipping?: boolean, stt?: 'gemini'|'groq'|'off',
+ *     voiceSkipping?: boolean, voice?: { spoken: number, cloud: number, medianMs: number|null, fallbackRate: number|null } },
+ *   voices: { ta: boolean, hi: boolean },
  *   speechSupported: boolean, contactsSupported: boolean, pendingSync: number,
  *   install?: 'prompt'|'ios'|'installed'|'unsupported', missed?: Array<{ ts: number, heard: string, mode: string }> }} vm
  */
@@ -86,8 +88,10 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     <h2>Voice understanding</h2>
     <div class="list" style="padding:14px">
       <p class="note" id="llm-status">${llm.on ? 'Smart understanding is on. If the internet is slow, Munshi still understands you on this phone.' : 'Munshi understands you on this phone, even without internet.'}</p>
+      ${hearingField(st, llm)}
       <details class="team"><summary>For the Munshi team</summary>
         <p class="note">${llm.on ? `Gemini (<code>${esc(llm.model)}</code>) parses transcripts. Rules take over automatically if it fails or is slow.${llm.skipping ? ' <strong>Slow network: offline understanding for now</strong> (Gemini is skipped for 5 minutes after two failures in a row, or on 2G).' : ''}` : 'Gemini key not set: using the built-in rule-based parser (no cost). Set <code>GEMINI_API_KEY</code> on the server to enable LLM parsing.'}</p>
+        ${hearingTeamNote(st, llm)}
       </details>
     </div>
     ${shopCard({ store, pendingSync, contactsSupported })}
@@ -96,6 +100,30 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
       <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the Munshi server when online.' : 'Demo: all data stays on this phone.'}</p>
       <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
     </div>`;
+}
+
+const EAR_LABELS = { gemini: 'Gemini audio', groq: 'Groq Whisper' };
+
+/**
+ * "Hearing": whether spoken commands go to the cloud ear (accurate, needs data) or stay on the phone's recogniser.
+ * Shown only when the server has a cloud ear. Phone-only setting `voiceEngine`: 'cloud' (default) | 'phone'.
+ * @param {any} st @param {{ stt?: string }} llm
+ */
+export function hearingField(st, llm) {
+  if (!llm.stt || llm.stt === 'off') return '';
+  const v = st.voiceEngine === 'phone' ? 'phone' : 'cloud';
+  return `<div class="field"><label for="s-hearing">Hearing (this phone only)</label>
+        <select id="s-hearing"><option value="cloud" ${v === 'cloud' ? 'selected' : ''}>Accurate (online)</option><option value="phone" ${v === 'phone' ? 'selected' : ''}>Phone first (less data)</option></select></div>
+      <p class="note">Accurate sends each spoken command to Munshi's server to hear names and numbers better. Phone first uses this phone's own speech recognition and asks the server only when it is unsure.</p>`;
+}
+
+/** @param {any} st @param {{ stt?: string, voiceSkipping?: boolean, voice?: any }} llm */
+function hearingTeamNote(st, llm) {
+  if (!llm.stt || llm.stt === 'off') return '';
+  const v = llm.voice;
+  const pct = (r) => `${Math.round(r * 100)}%`;
+  const stats = v && v.spoken ? ` Spoken commands on this phone: ${v.spoken}, heard by the cloud: ${v.cloud}${v.medianMs != null ? `, median ${(v.medianMs / 1000).toFixed(1)} s` : ''}${v.fallbackRate != null ? `, fell back to the phone: ${pct(v.fallbackRate)}` : ''}.` : '';
+  return `<p class="note">Cloud ear: ${esc(EAR_LABELS[llm.stt] || llm.stt)}${st.voiceEngine === 'phone' ? ' (only when the phone is unsure)' : ' (every spoken command; Chrome answers if it is slow or offline)'}.${llm.voiceSkipping ? ' <strong>Slow network: phone recognition for now</strong> (5 minutes).' : ''}${stats}</p>`;
 }
 
 /**
@@ -144,6 +172,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
   $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
   $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
   $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
+  $('#s-hearing')?.addEventListener('change', (e) => { store.setSetting('voiceEngine', e.target.value); rerender(); });
   $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
   $('#s-large').addEventListener('change', (e) => { store.setSetting('largeText', e.target.checked); applyLook(); });
   $('#s-theme')?.addEventListener('change', (e) => { store.setSetting('theme', e.target.value); applyLook(); });
