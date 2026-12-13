@@ -26,6 +26,33 @@ const T = {
     ta: '{name}, {items}, {amount}. மொத்த பாக்கி {total}. சரியா?',
     hi: '{name}, {items}, {amount}. कुल बाकी {total}. ठीक है?',
   },
+  // Spoken on the phone's speaker (`<key>Say`): no running balance, so customers at the counter don't hear
+  // each other's dues. The screen keeps the full reply; an earpiece hears the full reply too.
+  readbackSay: {
+    en: '{name}, {items}, {amount}. Correct?',
+    ta: '{name}, {items}, {amount}. சரியா?',
+    hi: '{name}, {items}, {amount}. ठीक है?',
+  },
+  paymentReadbackSay: {
+    en: '{name} paid {amount}. Correct?',
+    ta: '{name} {amount} கொடுத்தார். சரியா?',
+    hi: '{name} ने {amount} दिए. ठीक है?',
+  },
+  openingReadbackSay: {
+    en: '{name}, old balance {amount} from {date}. Correct?',
+    ta: '{name}, பழைய பாக்கி {amount}, {date} முதல். சரியா?',
+    hi: '{name}, पुराना बाकी {amount}, {date} से. ठीक है?',
+  },
+  savedSay: {
+    en: 'Saved.',
+    ta: 'சேமித்தேன்.',
+    hi: 'सेव हो गया.',
+  },
+  paymentSavedSay: {
+    en: 'Saved. {name} paid {amount}.',
+    ta: 'சேமித்தேன். {name} {amount} கொடுத்தார்.',
+    hi: 'सेव हो गया. {name} ने {amount} दिए.',
+  },
   paymentReadback: {
     en: '{name} paid {amount}. Balance {total}. Correct?',
     ta: '{name} {amount} கொடுத்தார். பாக்கி {total}. சரியா?',
@@ -319,6 +346,11 @@ export function say(key, lang, vars = {}) {
     en: fill(t.en, { ...fmt(vars), ...kindVars('en'), ...perLang('en') }),
     lang: l,
   };
+}
+
+/** The speaker version of a reply (`<key>Say`, without the balance), or null when the reply has none. */
+export function spoken(key, lang, vars = {}) {
+  return T[`${key}Say`] ? say(`${key}Say`, lang, vars) : null;
 }
 
 /** "2 kilo ponni rice, 1 Aavin milk" (or "4 items" when long, to keep speech short). */

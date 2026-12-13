@@ -420,7 +420,8 @@ async function showReply(reply, voice) {
   }
   if (voice && store.state.settings.speak !== false) {
     speaking = true; paintMic();
-    try { await speak(reply); } finally { speaking = false; paintMic(); }
+    // On the speaker a read-back leaves out the running balance; the earpiece hears all of it.
+    try { await speak(reply, { full: earpiece.armed }); } finally { speaking = false; paintMic(); }
     // One short reply window after a question, so the owner can say "sari" without touching the phone.
     if (reply.status === 'pending' && store.state.settings.autoListen && recognizer && !recognizer.active && lastReply === reply) {
       beep(660);

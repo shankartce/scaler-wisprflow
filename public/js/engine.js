@@ -7,7 +7,7 @@
 import { parseRules, normalize } from './parser.js';
 import { resolveCustomer, resolveItem, rankCustomers, rankItems, tokens, HONORIFICS, similarity } from './match.js';
 import { extractDigits, UNIT_WORDS, rupees } from './numbers.js';
-import { say, describeLines } from './replies.js';
+import { say, spoken, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 import { copilotBrief } from './core/collections.js';
@@ -57,11 +57,21 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
 
   function reply(status, key, vars, extra = {}) {
     const r = say(key, lang, vars);
-    return { status, ...r, mode: s.mode, ...extra };
+    const quiet = spoken(key, lang, vars); // what the speaker says: no running balance
+    return { status, ...r, ...(quiet ? { say: { text: quiet.text, en: quiet.en } } : {}), mode: s.mode, ...extra };
+  }
+  /** Join two parts of a reply, keeping the speaker version in step. */
+  function joined(a, b) {
+    const out = { ...b, text: `${a.text} ${b.text}`, en: `${a.en} ${b.en}` };
+    if (a.say || b.say) {
+      const sa = a.say || a; const sb = b.say || b;
+      out.say = { text: `${sa.text} ${sb.text}`, en: `${sa.en} ${sb.en}` };
+    }
+    return out;
   }
   function withPrefix(prefix, r) {
     if (!prefix) return r;
-    return { ...r, text: `${prefix.text} ${r.text}`, en: `${prefix.en} ${r.en}` };
+    return joined(prefix, r);
   }
 
   // ---------------------------------------------------------------- failures
@@ -326,7 +336,7 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
     if (!learned.length) return r;
     const l = learned[0];
     const note = say('learned', lang, { from: l.from, to: l.to });
-    return { ...r, text: `${r.text} ${note.text}`, en: `${r.en} ${note.en}`, learned };
+    return { ...joined(r, { ...r, text: note.text, en: note.en, say: undefined }), learned };
   }
 
   function applyCorrection(parsed) {

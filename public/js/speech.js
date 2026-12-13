@@ -106,19 +106,32 @@ function pickVoice(lang) {
 }
 
 /**
- * Speak a reply. Uses the reply's language if the device has that voice, otherwise
- * falls back to the English version with an en-IN voice. Resolves when speech ends.
+ * What the speaker says for a reply: its `say` version (no running balance, so the counter doesn't hear it)
+ * unless `full` (an earpiece is in), in the reply's language when the device has that voice, else English.
+ * @param {{ text: string, en: string, lang?: string, say?: { text: string, en: string } }} reply
+ * @param {{ full?: boolean, voiceFor?: (lang: string) => boolean }} [opts]
  */
-export function speak(reply) {
+export function spokenText(reply, { full = false, voiceFor = hasVoice } = {}) {
+  const src = !full && reply.say ? reply.say : reply;
+  let text = src.text;
+  let lang = reply.lang || 'en';
+  if (lang !== 'en' && !voiceFor(lang)) { text = src.en; lang = 'en'; }
+  // Read the rupee sign naturally.
+  text = text.replace(/₹\s?([\d,]+)/g, (_, n) => (lang === 'en' ? `${n} rupees` : `${n} ₹`));
+  return { text, lang };
+}
+
+/**
+ * Speak a reply (see `spokenText`). Resolves when speech ends.
+ * @param {any} reply
+ * @param {{ full?: boolean }} [opts]
+ */
+export function speak(reply, opts = {}) {
   return new Promise((done) => {
     if (!ttsSupported || !reply) return done();
     const synth = window.speechSynthesis;
     synth.cancel();
-    let text = reply.text;
-    let lang = reply.lang || 'en';
-    if (lang !== 'en' && !hasVoice(lang)) { text = reply.en; lang = 'en'; }
-    // Read the rupee sign naturally.
-    text = text.replace(/₹\s?([\d,]+)/g, (_, n) => (lang === 'en' ? `${n} rupees` : `${n} ₹`));
+    const { text, lang } = spokenText(reply, opts);
     const u = new SpeechSynthesisUtterance(text);
     u.lang = VOICE_LANG[lang] || 'en-IN';
     const v = pickVoice(lang);
