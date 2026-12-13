@@ -193,6 +193,21 @@ const T = {
     ta: '{item}: {old} இருந்து ஒரு {unit} {price}. சரியா?',
     hi: '{item}: {old} से {price} प्रति {unit}. सही है?',
   },
+  slipsNone: {
+    en: 'Nobody bought on credit or paid today.',
+    ta: 'இன்று யாரும் கடன் வாங்கவில்லை, பணமும் கொடுக்கவில்லை.',
+    hi: 'आज किसी ने उधार नहीं लिया, न पैसे दिए.',
+  },
+  slipsOpen: {
+    en: '{count} {people} today. Opening their slips: tap Send for each.',
+    ta: 'இன்று {count} வாடிக்கையாளர்கள். ரசீதுகளைத் திறக்கிறேன்: ஒவ்வொருவருக்கும் Send தட்டுங்கள்.',
+    hi: 'आज {count} ग्राहक. उनकी पर्चियाँ खोल रहा हूँ: हर एक के लिए Send दबाएं.',
+  },
+  slipsOffer: {
+    en: 'Shop day ended. {count} {people} today: say "today\'s slips" to send their slips.',
+    ta: 'கடை நாள் முடிந்தது. இன்று {count} வாடிக்கையாளர்கள்: ரசீது அனுப்ப "inniku bill anuppu" சொல்லுங்கள்.',
+    hi: 'दुकान का दिन खत्म. आज {count} ग्राहक: पर्चियाँ भेजने के लिए "aaj ke bill bhejo" बोलें.',
+  },
   ratesAsk: {
     en: 'New rates: {list}. Correct?',
     ta: 'புதிய விலை: {list}. சரியா?',

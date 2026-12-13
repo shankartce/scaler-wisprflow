@@ -52,6 +52,10 @@ const REMIND_WORDS = set(`remind reminder reminders whatsapp watsapp whatsup mes
 // Collections Copilot: "who should I chase today", "yaar kitta baaki kekkanum", "aaj kisse paise maangne hain".
 const CHASE_WORDS = set(`chase chasing collect collection collections recover recovery vasool vasooli vasuli
   kekkanum kekkanam ketkanum kekka ketka maangne maangna mangna maangu maango brief`);
+// End-of-day slips: "today's slips", "inniku bill anuppu", "aaj ke bill bhejo".
+const SLIP_WORDS = set(`slip slips parchi parchiyan rasheedu raseedu`);
+const BILL_WORDS = set(`bill bills`);
+const TODAY_WORDS = set(`today todays innaiku inniki inniku innaikku aaj`);
 const WHO_WORDS = set(`who whom yaar yaaru yaarukku kaun kisse kisko kis kiska kiske`);
 // Money asked about in general ("who should I call for money", "kisse paise maangne"): not a payment.
 const MONEY_WORDS = set(`money paise paisa paisaa panam kaasu`);
@@ -170,7 +174,7 @@ function isKeyword(t) {
   return OPEN_WORDS.has(t) || PRICE_WORDS.has(t) || WHO_WORDS.has(t) || MONEY_WORDS.has(t) || CALL_WORDS.has(t) || CONFIRM_WORDS.has(t) || DENY_WORDS.has(t) || CANCEL_WORDS.has(t) || UNDO_VERBS.has(t) ||
     LAST_WORDS.has(t) || REMIND_WORDS.has(t) || QUERY_WORDS.has(t) || THRESHOLD_WORDS.has(t) ||
     PAY_WORDS.has(t) || CREDIT_WORDS.has(t) || FILLER.has(t) || t in METHOD_WORDS ||
-    OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
+    OPENING_WORDS.has(t) || CHASE_WORDS.has(t) || SLIP_WORDS.has(t) || BILL_WORDS.has(t) || t === 'entry' || t === 'send' || t === 'paid';
 }
 
 /**
@@ -449,6 +453,11 @@ export function parseRules(text, ctx = {}) {
   // "who should I call for money today" / "kisse paise maangne": people to collect from, not one customer.
   if (asksWho && (has(MONEY_WORDS) || has(CALL_WORDS)) && !has(PAY_WORDS) && !amounts.length && !findCustomerRun(tagged)) {
     return { ...base, intent: 'chase', confidence: 0.85 };
+  }
+
+  // --- Today's slips (one per customer served today) ------------------------------------
+  if ((has(SLIP_WORDS) || (has(BILL_WORDS) && has(TODAY_WORDS))) && !has(PAY_WORDS) && !amounts.length && !findCustomerRun(tagged)) {
+    return { ...base, intent: 'slips', confidence: 0.9 };
   }
 
   // --- Reminder ---------------------------------------------------------------

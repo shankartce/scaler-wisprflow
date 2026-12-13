@@ -2,19 +2,23 @@
 // No WhatsApp API or key is needed: the owner's own WhatsApp opens with the text prefilled.
 
 import { rupees, lineLabel } from './numbers.js';
+import { todaysEntries } from './core/slips.js';
 
 const L = {
   en: {
     hello: 'Hello {name},', intro: 'Your account at {shop}:', opening: 'Earlier balance',
     paid: 'Paid', total: 'Total due', thanks: 'Please pay when convenient. Thank you!',
+    today: 'Today at {shop} ({date}):', check: 'If anything is wrong, please tell us today. Thank you!',
   },
   ta: {
     hello: 'வணக்கம் {name},', intro: '{shop} கணக்கு விவரம்:', opening: 'முந்தைய பாக்கி',
     paid: 'கொடுத்தது', total: 'மொத்த பாக்கி', thanks: 'வசதிப்படும்போது செலுத்துங்கள். நன்றி!',
+    today: '{shop} இன்று ({date}):', check: 'ஏதாவது தவறு இருந்தால் இன்றே சொல்லுங்கள். நன்றி!',
   },
   hi: {
     hello: 'नमस्ते {name},', intro: '{shop} में आपका हिसाब:', opening: 'पिछला बाकी',
     paid: 'जमा', total: 'कुल बाकी', thanks: 'सुविधा से भुगतान करें. धन्यवाद!',
+    today: '{shop} में आज ({date}):', check: 'कुछ गलत हो तो आज ही बताएं. धन्यवाद!',
   },
 };
 
@@ -72,6 +76,25 @@ export function buildBill(store, customer, { maxEntries = 12, tone = null, days 
     }
   }
   lines.push('', `*${t.total}: ${rupees(store.balance(customer.id))}*`, '', closingLine(lang, tone, days, t.thanks));
+  return lines.join('\n');
+}
+
+/**
+ * Today's slip: what the customer took and paid today, line by line, and the balance, asking them to say today
+ * if anything is wrong. In the customer's language; sent only through the owner's tap (wa.me).
+ */
+export function buildSlip(store, customer, now = Date.now()) {
+  const lang = L[customer.lang] ? customer.lang : 'en';
+  const t = L[lang];
+  const shop = store.state.settings.shopName || 'our shop';
+  const lines = [t.hello.replace('{name}', store.displayName(customer)), t.today.replace('{shop}', shop).replace('{date}', fmtDate(now)), ''];
+  for (const e of todaysEntries(store, customer.id, now)) {
+    if (e.type === 'payment') { lines.push(`${t.paid}: -${rupees(e.amount)}`); continue; }
+    const items = (e.items || []).filter((it) => Number.isFinite(it.amount)); // never print an unpriced line
+    if (!items.length) { lines.push(`   • ${rupees(e.amount)}`); continue; }
+    for (const it of items) lines.push(`   • ${lineLabel(it)} = ${rupees(it.amount)}`);
+  }
+  lines.push('', `*${t.total}: ${rupees(store.balance(customer.id))}*`, '', t.check);
   return lines.join('\n');
 }
 

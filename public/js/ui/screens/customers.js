@@ -4,7 +4,8 @@
 
 import { esc, fmtTime, LANG_NAME } from '../dom.js';
 import { rupees, lineLabel } from '../../numbers.js';
-import { buildBill, buildBillSpeech, waLink, closingLine } from '../../whatsapp.js';
+import { buildBill, buildBillSpeech, buildSlip, waLink, closingLine } from '../../whatsapp.js';
+import { SLIP_EVENT } from '../../core/slips.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
 import { TONE_LABEL, entryRow } from '../views/home.js';
@@ -131,9 +132,11 @@ export function bindDetail(root, { store, customer: c, back, track, rerender }) 
 
 /**
  * Queue items may carry a `tone` and `days` (from Munshi's brief); the bill's closing line follows the tone.
- * @param {{ store: any, reminders: { list: any[], i: number, voice: Record<string, File> }, voiceOk: boolean }} vm
+ * The slips queue (kind 'slips', core/slips.js) shows today's slip instead.
+ * @param {{ store: any, reminders: { kind?: 'reminders' | 'slips', list: any[], i: number, voice: Record<string, File>, now?: number }, voiceOk: boolean }} vm
  */
 export function remindersView({ store, reminders, voiceOk }) {
+  if (reminders.kind === 'slips') return slipsView({ store, reminders });
   const { list, i } = reminders;
   const item = list[i];
   if (!item) {
@@ -161,9 +164,37 @@ export function remindersView({ store, reminders, voiceOk }) {
     </div>`;
 }
 
+/** The end-of-day slips queue (core/slips.js): one itemised slip per customer served today, sent on a tap. */
+function slipsView({ store, reminders }) {
+  const { list, i } = reminders;
+  const item = list[i];
+  if (!item) {
+    return `<button class="back" id="back">← Customers</button>
+      <div class="detail-head done">${ART.remindersDone}<div class="t" style="font-size:20px;font-weight:750">All slips done</div>
+      <div class="s">${list.length} customer(s) served today.</div></div>`;
+  }
+  const c = item.customer;
+  const slip = buildSlip(store, c, reminders.now ?? Date.now());
+  return `
+    <button class="back" id="back">← Customers</button>
+    <div class="detail-head">
+      <div class="s">Slip ${i + 1} of ${list.length}</div>
+      <div class="t" style="font-size:22px;font-weight:750">${esc(store.displayName(c))}</div>
+      <div class="big">${rupees(item.balance)}</div><div class="s">balance · today ${item.credit ? `+${rupees(item.credit)}` : ''}${item.credit && item.paid ? ' · ' : ''}${item.paid ? `paid ${rupees(item.paid)}` : ''} · in ${esc(LANG_NAME[c.lang] || c.lang)}</div>
+      <pre class="slip">${esc(slip)}</pre>
+      <div class="actions">
+        ${item.hasPhone
+          ? `<a class="btn wa" id="rq-text" href="${esc(waLink(c.phone, slip))}" target="_blank" rel="noopener">Send slip</a>`
+          : '<button class="btn secondary" id="rq-add">Add number</button>'}
+        <button class="btn secondary" id="rq-next">Next →</button>
+      </div>
+      <p class="note" id="rq-msg"></p>
+    </div>`;
+}
+
 /**
  * @param {ParentNode} root
- * @param {{ store: any, reminders: { list: any[], i: number, voice: Record<string, File> }, back: () => void,
+ * @param {{ store: any, reminders: { kind?: 'reminders' | 'slips', list: any[], i: number, voice: Record<string, File>, now?: number }, back: () => void,
  *   next: () => void, addNumber: (customer: any) => void, track: (type: string, extra?: object) => void,
  *   tts: (req: { text: string, lang: string }) => Promise<Blob>, share: (data: { files: File[] }) => Promise<void>,
  *   rerender: () => void }} deps
@@ -175,8 +206,9 @@ export function bindReminders(root, { store, reminders, back, next, addNumber, t
   if (!item) return;
   const c = item.customer;
   $('#rq-next').addEventListener('click', () => next());
-  const sent = { customerId: c.id, tone: item.tone };
-  $('#rq-text')?.addEventListener('click', () => track('reminder_text', sent));
+  const slips = reminders.kind === 'slips';
+  const sent = slips ? { customerId: c.id } : { customerId: c.id, tone: item.tone };
+  $('#rq-text')?.addEventListener('click', () => track(slips ? SLIP_EVENT : 'reminder_text', sent));
   $('#rq-add')?.addEventListener('click', () => addNumber(c));
   $('#rq-voice')?.addEventListener('click', async () => {
     const msg = $('#rq-msg');

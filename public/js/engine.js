@@ -11,6 +11,7 @@ import { say, spoken, describeLines } from './replies.js';
 import { buildBill, waLink } from './whatsapp.js';
 import { parseSpokenDate, formatSpokenDate, isFutureDate } from './dates.js';
 import { copilotBrief } from './core/collections.js';
+import { slipCustomers } from './core/slips.js';
 import { learnAliases } from './core/learn.js';
 
 import { LARGE_AMOUNT, MIN_CONFIDENCE, YES_NO_MODES, DUPLICATE_WINDOW_MS } from './core/policy.js';
@@ -476,6 +477,12 @@ export function createEngine({ store, parse, now = Date.now } = {}) {
       case 'chase':
         failures = 0;
         return answerChase();
+      case 'slips': {
+        failures = 0;
+        const n = slipCustomers(store, now()).length;
+        if (!n) return reply('info', 'slipsNone', {});
+        return reply('info', 'slipsOpen', { count: n, people: n === 1 ? 'customer' : 'customers' }, { navigate: { screen: 'slips' } });
+      }
       case 'open':
         failures = 0;
         s.draft = { kind: 'open', customerPhrase: parsed.customer };

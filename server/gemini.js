@@ -13,7 +13,7 @@ export const thinkingFor = (model) => (/flash/i.test(model) ? { thinkingConfig: 
 export const LLM_TIMEOUT_MS = 6000;
 export const LLM_ON = GEMINI_API_KEY.length > 0 && !/your-gemini-api-key/i.test(GEMINI_API_KEY);
 
-export const INTENTS = ['credit', 'payment', 'opening', 'query', 'undo', 'reminder', 'chase', 'confirm', 'deny', 'cancel', 'correction', 'name', 'number', 'unknown'];
+export const INTENTS = ['credit', 'payment', 'opening', 'query', 'undo', 'reminder', 'chase', 'slips', 'confirm', 'deny', 'cancel', 'correction', 'name', 'number', 'unknown'];
 export const UNITS = ['kg', 'g', 'litre', 'ml', 'packet', 'piece', 'dozen'];
 
 export function buildPrompt(transcript, customers, items) {
@@ -45,6 +45,7 @@ opening = an old balance from before Munshi ("old balance", "pazhaya baaki", "pu
 payment = customer paid ("paid", "kuduthaan", "diya", "jama"); query = balances ("evvalavu baaki", "kitna baaki",
 "who owes more than 2000"); undo = cancel/delete the last entry ("last entry delete pannu");
 reminder = send WhatsApp reminder/bill to a named customer or to all;
+slips = send today's slips/bills to everyone served today, no customer named ("today's slips", "inniku bill anuppu", "aaj ke bill bhejo");
 chase = who to collect money from today ("who should I chase today", "yaar kitta baaki kekkanum", "aaj kisse paise maangne hain"); confirm = yes/sari/haan/ok; deny = no/illa/nahi;
 cancel = abandon; correction = changes to the pending entry without a customer ("milk two", "no, rice 3 kilo");
 name = only a customer name; number = only a number. Never calculate prices or totals.

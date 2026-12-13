@@ -30,6 +30,7 @@ import { createCommandRunner, isLowConfidence } from './app/record-command.js';
 import { createCloudVoice, wantsCloud } from './app/cloud-voice.js';
 import { acceptBargeIn, dropEcho } from './app/barge-in.js';
 import { YES_NO_MODES } from './core/policy.js';
+import { slipCustomers } from './core/slips.js';
 import { voiceStats } from './metrics.js';
 import { createMissedLog } from './missed.js';
 import { queueIntent } from './app/queue-voice.js';
@@ -264,7 +265,13 @@ const earpiece = createEarpieceTrigger({
 });
 
 async function toggleShopDay() {
-  if (earpiece.armed) { earpiece.disarm(); renderThread(); return; }
+  if (earpiece.armed) {
+    earpiece.disarm(); renderThread();
+    // Closing the shop day: offer today's slips (sent from the queue, one tap each).
+    const n = slipCustomers(store, Date.now()).length;
+    if (n) showReply({ status: 'info', ...say('slipsOffer', uiLang(), { count: n, people: n === 1 ? 'customer' : 'customers' }) }, true);
+    return;
+  }
   try {
     await earpiece.arm();
     renderThread();
@@ -438,6 +445,8 @@ async function showReply(reply, voice) {
   // "Lakshmi akka account kaatu": open that customer's page (the balance is still spoken).
   if (reply.navigate && reply.navigate.screen === 'customer' && store.customer(reply.navigate.id)) {
     tab = 'customers'; detailId = reply.navigate.id; reminders = null; render();
+  } else if (reply.navigate && reply.navigate.screen === 'slips') {
+    startSlips(); // "today's slips": the queue opens; each slip still goes only on a tap
   } else if (tab === 'home') renderThread(); else render();
   renderVoice();
   if (reply.link && reply.status === 'info' && store.state.settings.autoOpenWa) {
@@ -587,6 +596,7 @@ function renderThread() {
 function bindThread() {
   $('#shopday')?.addEventListener('click', toggleShopDay);
   $('#brief-remind')?.addEventListener('click', startBriefReminders);
+  $('#slips-start')?.addEventListener('click', startSlips);
   bindSetup(renderThread);
   const editRun = $('#edit-run');
   if (editRun) editRun.addEventListener('click', () => { const fixes = editFixes; editFixes = []; runner.run($('#edit-box').value, { fixes }); });
@@ -684,9 +694,16 @@ document.addEventListener('visibilitychange', () => {
 
 // ------------------------------------------------------------------ screens (ui/screens/*)
 // Screen state lives here; each screen module renders a view and binds its listeners to #view.
-let reminders = null; // { list: dueCustomers(), i, voice: { [customerId]: File } }
+let reminders = null; // { kind?: 'slips', list: dueCustomers() | slipCustomers(), i, voice: { [customerId]: File }, now? }
 // Reminder events (with a customer) are kept in the demo too: Munshi's brief snoozes whoever was just reminded.
 const track = (type, extra = {}) => { if (store.mode === 'pilot' || extra.customerId) store.addEvent({ type, ...extra }); };
+
+/** "Send today's slips": the queue of today's customers, each with an itemised slip (core/slips.js). */
+function startSlips() {
+  const now = Date.now();
+  reminders = { kind: 'slips', list: slipCustomers(store, now), i: 0, voice: {}, now };
+  detailId = null; tab = 'customers'; render();
+}
 
 /** "Remind these" on Munshi's brief: the reminder queue for the brief's customers, each with its tone. */
 function startBriefReminders() {

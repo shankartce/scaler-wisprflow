@@ -10,6 +10,7 @@ import { ART } from '../illustrations.js';
 import { ICONS, AVATAR } from '../icons.js';
 import { todayTotals, movingRates, soldToday } from '../../core/insights.js';
 import { copilotBrief, reasonText, reminderEffect } from '../../core/collections.js';
+import { slipCustomers, SLIP_HOUR } from '../../core/slips.js';
 
 /** The thread shows this many recent messages; older ones of the day fold under "Earlier today". */
 export const SHOWN = 60;
@@ -79,6 +80,15 @@ export function ratesCard(store, now = Date.now()) {
     <p class="note">Changed? Tap one, or say "${esc(list[0].name.toLowerCase())} rate ${list[0].price + 5}".</p></section>`;
 }
 
+/** From the evening: "Send today's slips (n)", one itemised WhatsApp per customer served today. */
+export function slipsCard(store, now = Date.now()) {
+  if (new Date(now).getHours() < SLIP_HOUR) return '';
+  const n = slipCustomers(store, now).length;
+  if (!n) return '';
+  return `<section class="slips-offer" aria-label="Today's slips"><button class="btn wa" id="slips-start" type="button">Send today's slips (${n})</button>
+    <p class="note">Each customer checks today's lines the same day, so nobody doubts an entry later.</p></section>`;
+}
+
 /** Munshi's first message of the day: a greeting, today's three numbers and the brief (computed live). */
 export function dayCard({ store, now = Date.now(), contactsSupported = false }) {
   const g = say(greetingKey(now), chatLang(store));
@@ -93,6 +103,7 @@ export function dayCard({ store, now = Date.now(), contactsSupported = false }) 
         <div class="stat due"><div class="k">Total due</div><div class="v" id="total-due">${rupees(today.due)}</div></div>
       </div>
       ${ratesCard(store, now)}
+      ${slipsCard(store, now)}
       ${chaseCard(store, now)}
     </section></div>`;
 }
