@@ -86,12 +86,12 @@ try {
   step('counter: chase before any payment', await chase());
   await evaluate(`return await __say('Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar');`);
   step('counter: saved card has Undo', await evaluate(`await __say('sari'); return Boolean(__q('#reply .undo'));`));
-  // A 412 × 915 phone: after a save, Munshi's brief title and its first row show without scrolling.
+  // A 412 × 915 phone: at the top of the day's chat, Munshi's brief title and its first row show above the composer.
   await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 1, mobile: true });
   step('counter: brief first row above the fold at 412×915', await evaluate(`
     window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 300));
-    const row = __q('.chase .row'); const tabs = __q('.tabs');
-    return Boolean(row && tabs) && row.getBoundingClientRect().bottom <= tabs.getBoundingClientRect().top;`));
+    const row = __q('.chase .row'); const composer = __q('#composer');
+    return Boolean(row && composer) && row.getBoundingClientRect().bottom <= composer.getBoundingClientRect().top;`));
   if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
   else await send('Emulation.clearDeviceMetricsOverride');
   step('counter: Undo asks first', await evaluate(`return await __tap('#reply .undo');`));
@@ -122,17 +122,28 @@ try {
     step('say: ' + text, await evaluate(`return await __say(${JSON.stringify(text)});`));
   }
   step('balances', await evaluate(`const s = window.bolkhata.store; return Object.fromEntries(s.state.customers.map((c) => [c.id, s.balance(c.id)]));`));
-  step('home stats', await evaluate(`return [__q('#today-credit').textContent, __q('#total-due').textContent, __q('#recent').children.length];`));
+  step('home stats', await evaluate(`const t = [__q('#today-credit').textContent, __q('#total-due').textContent];
+    await __tab('customers'); const n = __q('#recent').children.length; await __tab('home'); return [...t, n];`));
+
+  // ---- The chat: every command and reply of the script is a bubble, only the newest reply can be answered, and
+  // the thread is kept on this phone.
+  step('chat: owner and Munshi bubbles, one live reply', await evaluate(`return [
+    document.querySelectorAll('#thread .msg.owner:not(.heard)').length,
+    document.querySelectorAll('#thread .msg.munshi:not(.day):not(.typing)').length,
+    document.querySelectorAll('#reply').length, document.querySelectorAll('#thread .reply.old').length];`));
+  step('chat: today\'s thread is saved on this phone', await evaluate(`
+    const saved = JSON.parse(localStorage.getItem('bolkhata.chat'));
+    return [saved.messages.length, saved.messages[0].role, saved.messages[0].text, saved.messages.at(-1).reply.status];`));
 
   // Chip.
   step('chip', await evaluate(`
     const before = __q('#reply').outerHTML;
-    [...document.querySelectorAll('.try .chip')].find((b) => b.dataset.say === 'Lakshmi akka evvalavu baaki?').click();
+    [...document.querySelectorAll('#chiprow .chip')].find((b) => b.dataset.say === 'Lakshmi akka evvalavu baaki?').click();
     await __wait(() => __q('#reply').outerHTML !== before);
     return __q('#reply-text').textContent;`));
 
   // Customers, detail, reminders.
-  step('customers', await evaluate(`await __tab('customers'); return [...document.querySelectorAll('#view .row .t')].map((x) => x.textContent + ' ' + x.closest('.row').querySelector('.amt').textContent);`));
+  step('customers', await evaluate(`await __tab('customers'); return [...document.querySelectorAll('#cust-list .row .t')].map((x) => x.textContent + ' ' + x.closest('.row').querySelector('.amt').textContent);`));
   step('detail', await evaluate(`document.querySelector('#view .row.click').click(); await new Promise((r) => setTimeout(r, 50)); return [__q('.detail-head .t').textContent, __q('.detail-head .big').textContent, document.querySelectorAll('#view .list .row').length, Boolean(__q('a.btn.wa'))];`));
   step('detail edit phone', await evaluate(`__q('#ec-phone').value = '98765 00999'; __q('#editcust').requestSubmit(); await new Promise((r) => setTimeout(r, 50)); return __q('.detail-head .s').textContent;`));
   step('back', await evaluate(`__q('#back').click(); await new Promise((r) => setTimeout(r, 50)); return Boolean(__q('#addcust'));`));
@@ -204,6 +215,38 @@ try {
     if (__q('#s-speak').checked) __q('#s-speak').click(); if (__q('#s-auto').checked) __q('#s-auto').click();
     await __tab('home'); return [on, ...after];`));
 
+  // ---- Voice mode (opened without the mic: headless Chrome has none): a read-back shows big Yes / No, a tap on Yes
+  // saves, and Escape closes it with the mic off.
+  step('voice mode: read-back, Yes saves, Escape closes', await evaluate(`
+    const button = Boolean(__q('#voice-mode'));
+    window.bolkhata.openVoice(false); await new Promise((r) => setTimeout(r, 100));
+    const opened = !__q('#voice').hidden && Boolean(__q('#orb'));
+    window.bolkhata.run('Ravi 100 kuduthaan', { source: 'typed' });
+    await __wait(() => __q('#voice [data-say="yes"]'));
+    const asked = [__q('#voice-reply').textContent, __q('.voice-draft')?.textContent || null];
+    __q('#voice [data-say="yes"]').click();
+    await __wait(() => !__q('#voice [data-say="yes"]') && __q('#mic-label').textContent === 'Tap to speak');
+    const saved = [__q('#voice-reply').textContent, window.bolkhata.store.balance('c3')];
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await new Promise((r) => setTimeout(r, 50));
+    return [button, opened, asked, saved, __q('#voice').hidden, __q('#mic-label').textContent, __q('#reply-text').textContent];`));
+
+  // ---- The chat fits a small phone: no sideways scroll, the composer sits above the tabs, and while typing the tabs
+  // step aside so the composer sits on the keyboard.
+  for (const [w, h] of [[360, 800], [412, 915]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: true });
+    step(`chat: fits ${w}×${h}`, await evaluate(`
+      window.scrollTo(0, document.documentElement.scrollHeight); await new Promise((r) => setTimeout(r, 300));
+      const c = __q('#composer').getBoundingClientRect(); const t = __q('.tabs').getBoundingClientRect();
+      const fits = [document.documentElement.scrollWidth <= innerWidth, c.bottom <= t.top + 1, c.top > innerHeight / 2];
+      __q('#typein').focus(); await new Promise((r) => setTimeout(r, 100));
+      const typing = [getComputedStyle(__q('.tabs')).display, Math.round(innerHeight - __q('#composer').getBoundingClientRect().bottom)];
+      __q('#typein').blur();
+      return [...fits, ...typing];`));
+  }
+  if (width && height) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+  else await send('Emulation.clearDeviceMetricsOverride');
+
   if (shot) {
     if (large) await evaluate(`await __tab('settings'); __q('#s-large').click(); await __tab('home'); window.scrollTo(0, 0); return true;`);
     await evaluate(`await __tab(${JSON.stringify(screenAt)}); window.scrollTo(0, 0); return true;`);
@@ -225,11 +268,23 @@ try {
     mkdirSync(manifestShots, { recursive: true });
     await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
     for (const name of ['home', 'customers']) {
-      await evaluate(`await __tab(${JSON.stringify(name)}); window.scrollTo(0, 0); await new Promise((r) => setTimeout(r, 300)); return true;`);
+      // Home scrolls to the newest message as it opens: let that finish, then show the top of the day.
+      await evaluate(`await __tab(${JSON.stringify(name)}); await new Promise((r) => setTimeout(r, 800)); window.scrollTo({ top: 0, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 300)); return true;`);
       const r = await send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(`${manifestShots}/${name}.png`, Buffer.from(r.result.data, 'base64'));
     }
   }
+
+  // ---- The chat survives a reload; on a new day it starts fresh with only Munshi's day card. (Navigating drops the
+  // page helpers, so these read the page directly.)
+  await send('Page.navigate', { url: `http://localhost:${port}/app` }); await sleep(1500);
+  const threadNow = `return [document.querySelectorAll('#thread .msg.owner:not(.heard)').length,
+    document.querySelectorAll('#thread .msg.munshi:not(.day):not(.typing)').length, Boolean(document.querySelector('#thread .day-card'))];`;
+  step('chat: a reload keeps today\'s thread', await evaluate(threadNow));
+  await evaluate(`const s = JSON.parse(localStorage.getItem('bolkhata.chat')); s.day = '2000-01-01';
+    localStorage.setItem('bolkhata.chat', JSON.stringify(s)); return true;`);
+  await send('Page.reload'); await sleep(1500);
+  step('chat: a new day starts a fresh thread', await evaluate(threadNow));
 
   // ---- Landing page: the language switch, its memory across a reload, and no sideways scroll on a 360 px phone.
   await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });

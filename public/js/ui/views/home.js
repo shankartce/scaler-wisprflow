@@ -1,20 +1,20 @@
-// The home screen: setup card, reply card, mic, command box, today's numbers, last entries and example
-// phrases. Pure views: the voice, dictation and focus wiring stays in app.js.
+// The home screen as a chat with Munshi: the thread (views/chat.js), a row of chips and the composer.
+// Pure views: the voice, dictation and focus wiring stays in app.js.
 
 import { esc, fmtTime, langLabel } from '../dom.js';
 import { rupees, formatQty, unitLabel } from '../../numbers.js';
-import { replyCard, YES_NO_MODES } from './reply.js';
-import { ART, emptyNote } from '../illustrations.js';
+import { YES_NO_MODES } from './reply.js';
 import { ICONS } from '../icons.js';
-import { recentCustomers, todayTotals } from '../../core/insights.js';
-import { copilotBrief, reasonText, reminderEffect } from '../../core/collections.js';
+import { recentCustomers } from '../../core/insights.js';
+import { threadView } from './chat.js';
 
-/** A pilot shop with this many real entries no longer needs the examples open. */
+export { setupCard, chaseCard, TONE_LABEL } from './chat.js';
+
+/** A pilot shop with this many real entries no longer needs the examples once the day's chat has begun. */
 export const EXAMPLES_FOLD_AT = 10;
 
 export const MIC_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
 
-/** Example phrases shown as chips under "Try saying". */
 /**
  * What the big mic button says. `replyWindow`: the mic opened by itself for a short answer after a question
  * (app.js, 6 s); `pending`: a question is waiting and the mic is off, so the owner taps to answer.
@@ -30,6 +30,7 @@ export function micLabel({ state, replyWindow = false, mode = '', pending = fals
   return pending ? 'Tap to answer' : 'Tap to speak';
 }
 
+/** Example phrases shown as chips after "Try saying". */
 export const TRY = [
   'Lakshmi akka, two kilo ponni rice, one Aavin milk, udhaar',
   'sari',
@@ -42,24 +43,6 @@ export const TRY = [
   'Send reminder to Lakshmi akka',
   'Who should I chase today?',
 ];
-
-/** First-run setup for a pilot shop ('' once setup is done, and always in the demo). */
-export function setupCard({ store, contactsSupported }) {
-  if (store.mode !== 'pilot' || store.state.settings.onboarded) return '';
-  const nc = store.state.customers.length;
-  const ni = store.state.items.length;
-  return `<section class="reply" id="setup">${ART.setup}<span class="state">Set up your shop</span>
-    <p class="main">Three quick steps. You can also do them later from Settings.</p>
-    <div class="actions">
-      ${contactsSupported ? `<button class="btn" id="setup-contacts">1. Pick customers from contacts${nc ? ` (${nc})` : ''}</button>` : ''}
-      <button class="btn ${ni ? 'secondary' : ''}" id="setup-items">${contactsSupported ? '2' : '1'}. Add starter item list${ni ? ` (${ni})` : ''}</button>
-    </div>
-    <p class="note">Old dues: say "<b>Lakshmi akka old balance 1700</b>" and then when it is from ("12 November" or "3 maasam munnaadi").
-      Prices: the first time an item is used, Munshi asks its price once.</p>
-    <p class="note" id="setup-msg"></p>
-    <div class="actions"><button class="btn secondary" id="setup-done">Done with setup</button></div>
-  </section>`;
-}
 
 /** One row of "Last 5 entries". */
 export function entryRow(store, e) {
@@ -74,58 +57,40 @@ export function entryRow(store, e) {
     <div class="amt ${e.type === 'payment' ? 'payment' : 'credit'}">${sign}${rupees(e.amount)}</div></a>`;
 }
 
-export const TONE_LABEL = { gentle: 'Gentle', normal: 'This week', firm: 'Firm' };
-
-/**
- * "Munshi's brief" (Collections Copilot): who to collect from today, why, and in what tone, with one button
- * that opens the reminder queue for them. '' when nobody is due a reminder. Nothing is sent from here.
- */
-export function chaseCard(store, now = Date.now()) {
-  const list = copilotBrief(store, now);
-  if (!list.length) return '';
-  const effect = reminderEffect(store, now);
-  return `<section class="chase brief" aria-label="Munshi's brief: who to collect from today"><h2>Munshi's brief</h2>
-    ${list.map((c) => `<a class="row click" href="#" data-open="${esc(c.id)}"><div><div class="t">${esc(c.name)}</div>
-      <div class="days">${esc(reasonText(c))}</div></div><div class="end"><span class="tone ${esc(c.tone)}">${TONE_LABEL[c.tone]}</span><div class="amt credit">${rupees(c.balance)}</div></div></a>`).join('')}
-    <div class="brief-foot"><button class="btn wa" id="brief-remind" type="button">Remind ${list.length === 1 ? 'them' : `these ${list.length}`}</button>
-    ${effect.recovered > 0 ? `<p class="note" id="brief-effect">After your reminders: ${rupees(effect.recovered)} collected from ${effect.customers} customer${effect.customers === 1 ? '' : 's'} (30 days).</p>` : ''}</div>
-  </section>`;
+/** The row above the composer: "Start shop day", recent customers, and example phrases while they help. */
+export function chipRow({ store, speechSupported, earpiece, messages = [] }) {
+  const recentCust = recentCustomers(store);
+  const ownEntries = store.state.entries.filter((e) => e.type !== 'opening' && !e.voidedAt).length;
+  const examples = store.mode !== 'pilot' || ownEntries < EXAMPLES_FOLD_AT || !messages.length;
+  const shopDay = earpiece.supported && speechSupported
+    ? `<button class="chip shopday${earpiece.armed ? ' armed' : ''}" id="shopday" type="button">${ICONS.earpiece}${earpiece.armed ? 'Earpiece ready · tap to stop' : 'Start shop day'}</button>` : '';
+  const recent = recentCust.map((c) => `<button class="chip person" type="button" data-prefill="${esc(c.name)} ">${esc(c.name)}</button>`).join('');
+  const tries = examples ? `<span class="chips-label">Try saying</span>${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}` : '';
+  return `${shopDay}${recent}${tries}`;
 }
 
 /**
- * @param {{ store: any, reply: any, transcript: string, contactsSupported: boolean, speechSupported: boolean,
- *   ttsSupported: boolean, earpiece: { supported: boolean, armed: boolean }, now?: number }} vm
+ * The home screen: today's conversation with Munshi, then the composer (type or dictate, the mic, voice mode).
+ * @param {{ store: any, messages?: any[], engineMode?: string, transcript?: string, micState?: string,
+ *   contactsSupported: boolean, speechSupported: boolean, ttsSupported: boolean,
+ *   earpiece: { supported: boolean, armed: boolean }, now?: number, reply?: any }} vm
  */
-export function homeView({ store, reply, transcript, contactsSupported, speechSupported, ttsSupported, earpiece, now = Date.now() }) {
-  const recent = store.recentEntries(5);
-  const today = todayTotals(store, now);
+export function homeView(vm) {
+  const { store, messages = [], speechSupported, ttsSupported } = vm;
   const noMic = !speechSupported;
-  const recentCust = recentCustomers(store);
-  const ownEntries = store.state.entries.filter((e) => e.type !== 'opening' && !e.voidedAt).length;
-  const examplesOpen = store.mode !== 'pilot' || ownEntries < EXAMPLES_FOLD_AT;
   return `
-    ${setupCard({ store, contactsSupported })}
-    ${replyCard(reply)}
-    ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
-    <div class="mic-wrap">
-      ${earpiece.supported && !noMic ? `<button class="btn earpiece-btn ${earpiece.armed ? 'armed' : ''}" id="shopday">${ICONS.earpiece}${earpiece.armed ? 'Earpiece ready · tap to stop' : 'Start shop day'}</button>` : ''}
-      <button class="mic" id="mic" aria-label="Tap to speak">${MIC_SVG}<span id="mic-label">Tap to speak</span></button>
-      <p class="mic-hint">Tap to talk, tap again to finish · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
-      <div class="transcript ${transcript ? '' : 'empty'}" id="transcript">${esc(transcript || 'What you say appears here')}</div>
+    <div class="thread" id="thread" aria-live="off">${threadView(vm)}</div>
+    <div class="composer" id="composer">
+      ${noMic ? '<div class="warn">This browser has no speech recognition. Use Chrome on Android or desktop, or type below.</div>' : ''}
+      <div class="chiprow" id="chiprow">${chipRow({ ...vm, messages })}</div>
+      <form class="typebox" id="typeform" autocomplete="off">
+        <input id="typein" type="text" inputmode="text" autocomplete="off" placeholder="Message Munshi…" aria-label="Type or dictate a command">
+        <button class="btn send" type="submit" aria-label="Send">${ICONS.send}</button>
+        <button class="mic" id="mic" type="button" aria-label="Tap to speak">${MIC_SVG}</button>
+        <button class="voice-btn" id="voice-mode" type="button" aria-label="Voice mode"${noMic ? ' disabled' : ''}>${ICONS.voice}</button>
+      </form>
+      <p class="mic-hint"><span id="mic-label">Tap to speak</span> · ${esc(langLabel(store.state.settings.recogLang))}${ttsSupported ? '' : ' · no voice output on this browser'}</p>
     </div>
-    ${recentCust.length ? `<div class="chips recent" aria-label="Recent customers">${recentCust.map((c) => `<button class="chip" data-prefill="${esc(c.name)} ">${esc(c.name)}</button>`).join('')}</div>` : ''}
-    <form class="typebox" id="typeform" autocomplete="off">
-      <input id="typein" type="text" inputmode="text" autocomplete="off" placeholder="Type, or dictate with Wispr Flow…" aria-label="Type or dictate a command">
-      <button class="btn" type="submit">Go</button>
-    </form>
-    <div class="stats">
-      <div class="stat"><div class="k">Credit today</div><div class="v" id="today-credit">${rupees(today.credit)}</div></div>
-      <div class="stat collected"><div class="k">Collected today</div><div class="v" id="today-collected">${rupees(today.collected)}</div></div>
-      <div class="stat due"><div class="k">Total due</div><div class="v" id="total-due">${rupees(today.due)}</div></div>
-    </div>
-    ${chaseCard(store, now)}
-    <h2>Last 5 entries</h2>
-    <div class="list" id="recent">${recent.length ? recent.map((e) => entryRow(store, e)).join('') : emptyNote(ART.noEntries, 'No entries yet today. Speak your first udhaar.')}</div>
-    <details class="try"${examplesOpen ? ' open' : ''}><summary>Try saying</summary><div class="chips">${TRY.map((t) => `<button class="chip" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div></details>
+    <p class="sr-only" id="announce" role="status"></p>
   `;
 }

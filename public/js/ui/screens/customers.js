@@ -7,7 +7,7 @@ import { rupees, formatQty, unitLabel } from '../../numbers.js';
 import { buildBill, buildBillSpeech, waLink, closingLine } from '../../whatsapp.js';
 import { lastPaymentTs, daysSince, withRunningBalance } from '../../core/insights.js';
 import { searchCustomers } from '../../core/search.js';
-import { TONE_LABEL } from '../views/home.js';
+import { TONE_LABEL, entryRow } from '../views/home.js';
 import { ART, emptyNote } from '../illustrations.js';
 
 /** Red only when the customer owes money: 'credit' (owes), 'settled' (nothing due) or 'advance' (paid ahead). */
@@ -28,6 +28,7 @@ export function paidText(store, customerId, now = Date.now()) {
 /** @param {{ store: any, due: any[], now?: number }} vm */
 export function customersView({ store, due, now = Date.now() }) {
   const list = store.customersByDue();
+  const recent = store.recentEntries(5);
   return `
     ${due.length ? `<div class="actions" style="margin-bottom:10px"><button class="btn wa" id="send-reminders">Send reminders (${due.length})</button></div>` : ''}
     <h2>Customers · highest due first</h2>
@@ -38,6 +39,8 @@ export function customersView({ store, due, now = Date.now() }) {
       <div class="amt ${balanceClass(c.balance)}">${rupees(c.balance)}</div></a>`).join('')}</div>
     ${list.length ? '' : emptyNote(ART.noCustomers, 'No customers yet. Add one below, or say an entry with a new name and Munshi asks to add them.', ' id="no-customers"')}
     ${emptyNote(ART.noMatch, 'No customer matches', ' id="no-match" hidden')}
+    <h2>Last 5 entries</h2>
+    <div class="list" id="recent">${recent.length ? recent.map((e) => entryRow(store, e)).join('') : emptyNote(ART.noEntries, 'No entries yet today. Speak your first udhaar.')}</div>
     <h2>Add customer</h2>
     <form id="addcust" class="list" style="padding:14px">
       <div class="field"><label for="nc-name">Name</label><input id="nc-name" required placeholder="e.g. Selvam"></div>

@@ -16,7 +16,10 @@ import { importContacts, loadStarterItems, starterListReady } from './onboarding
 import { say } from './replies.js';
 import { $, tabFromHash } from './ui/dom.js';
 import { createInstall } from './install.js';
-import { homeView, micLabel } from './ui/views/home.js';
+import { homeView, micLabel, chipRow } from './ui/views/home.js';
+import { threadView } from './ui/views/chat.js';
+import { voiceView, orbState } from './ui/views/voice.js';
+import { createChatLog } from './app/chat-log.js';
 import { customersView, bindCustomers, detailView, bindDetail, remindersView, bindReminders } from './ui/screens/customers.js';
 import { pricesView, bindPrices } from './ui/screens/prices.js';
 import { settingsView, bindSettings } from './ui/screens/settings.js';
@@ -144,6 +147,11 @@ let transcript = '';
 let micState = 'idle';
 let dictationWatcher = null;
 let autoWindow = false; // true while the mic is open only for a short "sari / no" reply
+let voiceOpen = false; // the full-screen voice mode is showing
+let speaking = false; // Munshi is reading a reply aloud (the orb ripples)
+let voiceHeard = ''; // what the owner said last, captioned in voice mode
+/** Today's conversation, kept on this phone only (app/chat-log.js); a new day starts a fresh thread. */
+const chat = createChatLog({ storage: localStorage });
 
 // ------------------------------------------------------------------ voice
 // Cloud voice (app/cloud-voice.js): when the server has a cloud ear (Gemini audio or Groq Whisper) and this phone
@@ -245,19 +253,25 @@ const earpiece = createEarpieceTrigger({
 });
 
 async function toggleShopDay() {
-  if (earpiece.armed) { earpiece.disarm(); renderHome(); return; }
+  if (earpiece.armed) { earpiece.disarm(); renderThread(); return; }
   try {
     await earpiece.arm();
-    renderHome();
+    renderThread();
     showReply({ status: 'info', ...say('earpieceArmed', uiLang()) }, true);
   } catch {
-    showReply({ status: 'error', text: 'This browser cannot use the earpiece button. Tap the big button to speak.', en: 'This browser cannot use the earpiece button. Tap the big button to speak.', lang: 'en' }, false);
+    showReply({ status: 'error', text: 'This browser cannot use the earpiece button. Tap the mic to speak.', en: 'This browser cannot use the earpiece button. Tap the mic to speak.', lang: 'en' }, false);
   }
 }
 
 const recognizer = createRecognizer({
   getLang: () => store.state.settings.recogLang || 'en-IN',
-  onInterim: (t) => { transcript = t; const el = $('#transcript'); if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); } },
+  onInterim: (t) => {
+    transcript = t; voiceHeard = t;
+    const el = $('#transcript');
+    if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); }
+    const vh = $('#voice-heard');
+    if (vh) { vh.textContent = t; vh.classList.toggle('empty', !t); }
+  },
   onFinal: async (t, alts) => {
     if (clipOnly) return; // the recogniser lost the mic to the clip: the clip is the ear now (stopListening runs it)
     const wasAuto = autoWindow;
@@ -324,15 +338,45 @@ const recognizer = createRecognizer({
 });
 
 function paintMic() {
-  const mic = $('#mic');
-  if (!mic) return;
   const listening = micState === 'listening';
-  mic.classList.toggle('listening', listening);
-  mic.classList.toggle('processing', micState === 'processing' || micState === 'slow');
-  mic.classList.toggle('window', listening && autoWindow); // the 6 s reply window: a draining bar (CSS)
-  const label = micLabel({ state: micState, replyWindow: autoWindow, mode: engine.mode, pending: lastReply?.status === 'pending' });
-  $('#mic-label').textContent = label;
-  mic.setAttribute('aria-label', label);
+  const thinking = micState === 'processing' || micState === 'slow';
+  const label = micLabel({ state: micState, replyWindow: autoWindow, mode: engine.mode, pending: lastReply?.status === 'pending' && engine.mode !== 'idle' });
+  const mic = $('#mic');
+  if (mic) {
+    mic.classList.toggle('listening', listening);
+    mic.classList.toggle('processing', thinking);
+    mic.classList.toggle('window', listening && autoWindow); // the 6 s reply window: a draining ring (CSS)
+    $('#mic-label').textContent = label;
+    mic.setAttribute('aria-label', label);
+  }
+  // The chat: the owner's words while listening, then "Munshi is thinking" dots until the reply.
+  const heard = $('#heard');
+  const typing = $('#typing');
+  let moved = false;
+  if (heard && heard.hidden === listening) { heard.hidden = !listening; moved = true; }
+  if (typing) {
+    if (typing.hidden === thinking) { typing.hidden = !thinking; moved = true; }
+    const slow = micState === 'slow';
+    typing.classList.toggle('slow', slow);
+    const tt = $('#typing-text');
+    tt.classList.toggle('sr-only', !slow);
+    tt.textContent = slow ? 'Still checking… slow internet' : 'Munshi is thinking';
+  }
+  if (moved) scrollThread();
+  // Voice mode: the orb and its status line.
+  const orb = $('#orb');
+  if (orb) {
+    orb.className = `orb ${orbState({ micState, replyWindow: autoWindow, speaking })}`;
+    orb.setAttribute('aria-label', label);
+    $('#voice-status').textContent = label;
+  }
+}
+
+/** Keep the newest message in view (the page scrolls; the composer is sticky). */
+function scrollThread() {
+  if (tab !== 'home' || !$('#thread')) return;
+  const smooth = typeof matchMedia === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }));
 }
 
 /**
@@ -348,9 +392,12 @@ const runner = createCommandRunner({
   before: ({ text, fromMic, source }) => {
     if (!fromMic && recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; }
     if (!fromMic && clip && clip.active) { clip.abort(); clipOnly = false; clearTimeout(clipOnlyTimer); }
-    transcript = text;
-    micState = 'processing'; paintMic();
+    chat.addOwner(text, source);
+    transcript = ''; voiceHeard = text;
+    micState = 'processing';
     lastSource = source;
+    if (tab === 'home') renderThread(); else paintMic();
+    renderVoice();
   },
   onReply: (reply) => {
     micState = 'idle';
@@ -360,15 +407,20 @@ const runner = createCommandRunner({
 
 async function showReply(reply, voice) {
   lastReply = reply;
+  chat.addMunshi(reply);
+  const ann = $('#announce');
+  if (ann) ann.textContent = reply.text || '';
   // "Lakshmi akka account kaatu": open that customer's page (the balance is still spoken).
   if (reply.navigate && reply.navigate.screen === 'customer' && store.customer(reply.navigate.id)) {
     tab = 'customers'; detailId = reply.navigate.id; reminders = null; render();
-  } else if (tab === 'home') renderHome(); else render();
+  } else if (tab === 'home') renderThread(); else render();
+  renderVoice();
   if (reply.link && reply.status === 'info' && store.state.settings.autoOpenWa) {
     window.open(reply.link, '_blank', 'noopener');
   }
   if (voice && store.state.settings.speak !== false) {
-    await speak(reply);
+    speaking = true; paintMic();
+    try { await speak(reply); } finally { speaking = false; paintMic(); }
     // One short reply window after a question, so the owner can say "sari" without touching the phone.
     if (reply.status === 'pending' && store.state.settings.autoListen && recognizer && !recognizer.active && lastReply === reply) {
       beep(660);
@@ -381,8 +433,8 @@ async function showReply(reply, voice) {
   }
 }
 
-function bindMic() {
-  const mic = $('#mic');
+/** Push-to-talk on a button (the composer mic and the voice-mode orb): tap to talk and tap again, or hold. */
+function bindPushToTalk(mic) {
   if (!mic) return;
   if (!recognizer) { mic.disabled = true; return; }
   let downAt = 0;
@@ -409,9 +461,10 @@ function bindMic() {
   mic.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
-// Desktop: hold the space bar to talk.
+// Desktop: hold the space bar to talk. Escape closes voice mode.
 document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.repeat || tab !== 'home' || !recognizer) return;
+  if (e.key === 'Escape' && voiceOpen) { e.preventDefault(); closeVoice(); return; }
+  if (e.code !== 'Space' || e.repeat || (tab !== 'home' && !voiceOpen) || !recognizer) return;
   if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(document.activeElement?.tagName)) return;
   e.preventDefault(); startListening('earpiece');
 });
@@ -468,19 +521,51 @@ function bindSetup(rerender) {
 // ------------------------------------------------------------------ home
 
 let lastSource = null;
+const homeVm = () => ({
+  store, messages: chat.list(), engineMode: engine.mode, transcript, micState, contactsSupported: contactsSupported(),
+  speechSupported, ttsSupported, earpiece,
+});
+
+/** The newest Munshi reply in the thread (also after a reload, when lastReply is empty). */
+const liveReply = () => { const m = chat.list().filter((x) => x.role === 'munshi').pop(); return m ? m.reply : null; };
+
+/** Re-render only the conversation and the chip row: the composer (and its focus and dictation) stays put. */
+function renderThread() {
+  const thread = $('#thread');
+  if (!thread) return;
+  const vm = homeVm();
+  thread.innerHTML = threadView(vm);
+  $('#chiprow').innerHTML = chipRow(vm);
+  bindThread();
+  paintMic();
+  scrollThread();
+}
+
+function bindThread() {
+  $('#shopday')?.addEventListener('click', toggleShopDay);
+  $('#brief-remind')?.addEventListener('click', startBriefReminders);
+  bindSetup(renderThread);
+  const editRun = $('#edit-run');
+  if (editRun) editRun.addEventListener('click', () => { const fixes = editFixes; editFixes = []; runner.run($('#edit-box').value, { fixes }); });
+  document.querySelectorAll('#thread [data-chip]').forEach((b) => b.addEventListener('click', () => {
+    const chip = liveReply().chips[Number(b.dataset.chip)];
+    const box = $('#edit-box');
+    const fixed = chip.from ? replaceWord(box.value, chip.from, chip.to) : null;
+    if (fixed) editFixes.push({ from: chip.from, to: chip.to }); // learned on a confirmed save (core/learn.js)
+    box.value = fixed ?? `${box.value} ${chip.to}`.trim();
+  }));
+}
+
 function renderHome() {
   // Keep the command box focused across re-renders in Wispr mode, so its bubble stays available.
   const keepFocus = document.activeElement?.id === 'typein' || lastSource === 'wispr';
   // Text dictated or typed while the previous command was being handled survives the re-render.
   const resume = dictationWatcher ? dictationWatcher.snapshot() : null;
-  $('#view').innerHTML = homeView({
-    store, reply: lastReply, transcript, contactsSupported: contactsSupported(), speechSupported, ttsSupported, earpiece,
-  });
-  bindMic();
+  $('#view').innerHTML = homeView(homeVm());
+  bindPushToTalk($('#mic'));
+  bindThread();
   paintMic();
-  $('#shopday')?.addEventListener('click', toggleShopDay);
-  $('#brief-remind')?.addEventListener('click', startBriefReminders);
-  bindSetup(renderHome);
+  $('#voice-mode')?.addEventListener('click', () => openVoice());
   // Dictated text (Wispr Flow) submits itself after 700 ms of quiet; typed text waits for Enter / Go.
   if (dictationWatcher) dictationWatcher.dispose();
   dictationWatcher = createDictationWatcher({
@@ -494,16 +579,64 @@ function renderHome() {
     dictationWatcher.submit();
   });
   if (keepFocus) $('#typein').focus({ preventScroll: true });
-  const editRun = $('#edit-run');
-  if (editRun) editRun.addEventListener('click', () => { const fixes = editFixes; editFixes = []; runner.run($('#edit-box').value, { fixes }); });
-  document.querySelectorAll('[data-chip]').forEach((b) => b.addEventListener('click', () => {
-    const chip = lastReply.chips[Number(b.dataset.chip)];
-    const box = $('#edit-box');
-    const fixed = chip.from ? replaceWord(box.value, chip.from, chip.to) : null;
-    if (fixed) editFixes.push({ from: chip.from, to: chip.to }); // learned on a confirmed save (core/learn.js)
-    box.value = fixed ?? `${box.value} ${chip.to}`.trim();
-  }));
+  // A fresh day opens at the top (greeting, numbers, brief); a conversation opens at its newest message.
+  if (chat.list().length) scrollThread(); else window.scrollTo(0, 0);
 }
+
+// ------------------------------------------------------------------ voice mode (ui/views/voice.js)
+/** Stop the mic and any clip now (closing voice mode, switching tabs). Nothing heard so far is run. */
+function stopMic() {
+  if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
+  if (clip && clip.active) { clip.abort(); clipOnly = false; clearTimeout(clipOnlyTimer); micState = 'idle'; }
+}
+
+function renderVoice() {
+  const el = $('#voice');
+  if (!voiceOpen || !el) return;
+  el.innerHTML = voiceView({ micState, replyWindow: autoWindow, mode: engine.mode, speaking, heard: voiceHeard, reply: liveReply() });
+  bindPushToTalk($('#orb'));
+  $('#voice-close').addEventListener('click', closeVoice);
+  paintMic();
+}
+
+/**
+ * Opening voice mode is a tap on the mic: it listens for one command (never always-on). `listen` false opens it
+ * quietly (the browser smoke test, which has no microphone).
+ */
+function openVoice(listen = true) {
+  if (!recognizer) return;
+  voiceOpen = true;
+  voiceHeard = '';
+  const el = $('#voice');
+  el.hidden = false;
+  document.body.classList.add('voice-open');
+  renderVoice();
+  el.focus({ preventScroll: true }); // inside the dialog, without a ring on the orb
+  if (listen && !isListening()) startListening('earpiece');
+}
+
+function closeVoice() {
+  if (!voiceOpen) return;
+  stopMic();
+  stopSpeaking();
+  voiceOpen = false;
+  const el = $('#voice');
+  el.hidden = true;
+  el.innerHTML = '';
+  document.body.classList.remove('voice-open');
+  if (tab === 'home') { renderThread(); $('#voice-mode')?.focus({ preventScroll: true }); }
+}
+
+// Yes / No / Cancel in voice mode run as taps, like the chips in the chat.
+$('#voice').addEventListener('click', (e) => {
+  const b = /** @type {any} */ (e.target).closest('[data-say]');
+  if (b) { e.preventDefault(); stopSpeaking(); runner.run(b.dataset.say, { source: 'chip' }); }
+});
+
+// A new local day starts a fresh thread, also when the app comes back from the background.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && chat.rollover() && tab === 'home') renderThread();
+});
 
 
 // ------------------------------------------------------------------ screens (ui/screens/*)
@@ -604,8 +737,10 @@ function renderSettings() {
       store.setSetting('shopName', 'Annai Stores');
       store.setSetting('autoListen', true);
       engine.reset();
+      chat.clear();
       lastReply = null; transcript = '';
     },
+    clearChat: () => { chat.clear(); lastReply = null; },
     rerender: renderSettings,
     confirm: (m) => confirm(m),
     applyLook,
@@ -637,8 +772,7 @@ document.querySelector('.tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-tab]');
   if (!b) return;
   tab = b.dataset.tab; detailId = null; reminders = null;
-  if (recognizer && recognizer.active) { recognizer.abort(); autoWindow = false; micState = 'idle'; }
-  if (clip && clip.active) { clip.abort(); clipOnly = false; clearTimeout(clipOnlyTimer); micState = 'idle'; }
+  stopMic();
   // A short cross-fade between tabs where the browser supports View Transitions (never with reduced motion).
   const doc = /** @type {any} */ (document);
   if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(render);
@@ -681,4 +815,4 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // Expose for automated browser tests and debugging.
-window.bolkhata = { store, engine, run: (text, opts) => runner.run(text, opts), sync };
+window.bolkhata = { store, engine, run: (text, opts) => runner.run(text, opts), sync, chat, openVoice, closeVoice };

@@ -46,6 +46,7 @@
   --sp-4: 16px;
   --sp-5: 24px;
   --tap: 48px; /* the smallest thing a thumb has to hit */
+  --tabs-h: 4rem; /* the bottom tab bar (rem, so Large text makes room for its labels) */
 
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif;
   color: var(--ink);
@@ -128,7 +129,7 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
   padding-bottom: env(safe-area-inset-bottom);
 }
 .tabs button {
-  border: 0; background: none; padding: var(--sp-2) 0 10px; color: var(--muted); min-height: 56px;
+  border: 0; background: none; padding: var(--sp-2) 0 10px; color: var(--muted); min-height: var(--tabs-h);
   display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--fs-xs);
 }
 .tabs button { position: relative; }
@@ -197,38 +198,167 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
 .actions.confirm .btn:first-child { font-size: var(--fs-l); }
 
 .chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: 10px; }
+.edit-box { width: 100%; min-height: 64px; margin-top: 10px; padding: 10px; font-size: var(--fs-l);
+  border-radius: 10px; border: 1px solid var(--red-bd); background: var(--card); }
+
+/* ---------- the chat: Munshi on the left, the owner on the right ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.thread { display: flex; flex-direction: column; gap: var(--sp-3); padding-bottom: var(--sp-2); }
+.msg { display: flex; gap: var(--sp-2); align-items: flex-start; max-width: 100%; }
+.msg .avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); margin-top: 2px; }
+.msg.munshi > .reply, .msg.munshi > .bubble { flex: 1; min-width: 0; margin: 0; }
+.msg.munshi > .reply { border-radius: 4px var(--radius) var(--radius) var(--radius); min-height: 0; }
+.msg.owner { justify-content: flex-end; align-items: center; }
+.msg.owner .bubble {
+  max-width: 85%; margin: 0; padding: 10px 14px; border-radius: 18px 18px 4px 18px;
+  background: var(--green); color: var(--on-green); font-size: var(--fs-m); overflow-wrap: anywhere;
+}
+.msg.owner .src { order: -1; color: var(--muted); display: inline-flex; }
+.msg.owner .src svg { width: 16px; height: 16px; }
+/* The words being heard right now: a dashed draft of the owner's next bubble. */
+.msg.heard .bubble { background: var(--green-bg); color: var(--ink); border: 1px dashed var(--green); }
+.msg .bubble.empty { color: var(--muted); font-style: italic; }
+/* Older replies step back: smaller text, no stamp animation, no buttons (views/chat.js). */
+.reply.old { opacity: .88; }
+.reply.old .main { font-size: var(--fs-m); }
+.reply.old.saved .state { animation: none; }
+.reply .note.expired { margin: var(--sp-2) 0 0; }
+.msg .reply.ready .main { font-size: var(--fs-m); font-weight: 600; }
+.earlier summary { text-align: center; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; padding: var(--sp-2); }
+.earlier[open] { display: flex; flex-direction: column; gap: var(--sp-3); }
+
+/* Munshi's first message of the day: greeting, today's numbers, the brief. */
+.day-card { background: var(--card); border: 1px solid var(--line); border-radius: 4px var(--radius) var(--radius) var(--radius); padding: var(--sp-3); }
+.day-card .greet { margin: 0; font-size: var(--fs-m); font-weight: 700; }
+.day-card .sub { margin: 2px 0 0; font-size: var(--fs-s); color: var(--muted); }
+.day-card .stats { margin: var(--sp-3) 0 0; }
+.day-card .chase { margin: var(--sp-3) 0 0; }
+
+/* "Munshi is thinking": three dots. */
+.msg.typing .bubble { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 4px 18px 18px 18px; flex: 0 1 auto; }
+.dots { display: inline-flex; gap: 5px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .55; }
+.msg.typing.slow .typing-text { font-size: var(--fs-s); color: var(--wait-ink); font-weight: 600; }
+
+/* ---------- the composer: chips, then type / dictate, the mic and voice mode ---------- */
+body:has(#composer) { padding-bottom: calc(var(--tabs-h) + 1px + env(safe-area-inset-bottom)); }
+main:has(#composer) { padding-bottom: 0; }
+.composer {
+  position: sticky; bottom: calc(var(--tabs-h) + 1px + env(safe-area-inset-bottom)); z-index: 4;
+  margin: var(--sp-2) calc(-1 * var(--sp-4)) 0; padding: var(--sp-3) var(--sp-4) var(--sp-2);
+  background: linear-gradient(to bottom, transparent, var(--paper) 14px);
+}
+/* While typing, the keyboard needs the room: the tabs step aside and the composer sits on the keyboard. */
+body:has(#typein:focus) .tabs { display: none; }
+body:has(#typein:focus) .composer { bottom: 0; }
+body:has(#typein:focus) { padding-bottom: 0; }
+.composer .warn { margin-bottom: var(--sp-2); }
+.chiprow { display: flex; gap: var(--sp-2); overflow-x: auto; scrollbar-width: none; padding: 2px 0 var(--sp-2); }
+.chiprow::-webkit-scrollbar { display: none; }
+.chiprow:empty { display: none; }
 .chip {
   border: 1px solid var(--green); color: var(--green-dark); background: var(--card); min-height: 44px;
   border-radius: 999px; padding: var(--sp-2) 14px; font-size: var(--fs-m); cursor: pointer;
 }
-.chips.recent { justify-content: center; margin: var(--sp-3) 0 0; }
-.chips.recent .chip { font-weight: 650; }
-.edit-box { width: 100%; min-height: 64px; margin-top: 10px; padding: 10px; font-size: var(--fs-l);
-  border-radius: 10px; border: 1px solid var(--red-bd); background: var(--card); }
-
-/* ---------- mic: the one big thing on the screen ---------- */
-.mic-wrap { display: flex; flex-direction: column; align-items: center; margin: var(--sp-2) 0 6px; }
-.mic {
-  width: 100%; height: 130px; border-radius: 28px; border: 0;
-  background: radial-gradient(circle at 35% 30%, #27a37a, var(--green) 60%, var(--green-dark));
-  color: #fff; font-size: 1.375rem; font-weight: 700; cursor: pointer;
-  box-shadow: 0 10px 26px rgba(28,129,96,.35), inset 0 -6px 0 rgba(0,0,0,.15);
-  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 14px;
-  touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .1s;
+.chiprow .chip { flex: none; white-space: nowrap; font-size: var(--fs-s); min-height: 40px; }
+.chiprow .chip[data-say] { border-color: var(--line); color: var(--ink); }
+.chip.person { font-weight: 650; }
+.chip.shopday { display: inline-flex; align-items: center; gap: 6px; background: var(--green); color: var(--on-green); font-weight: 650; }
+.chip.shopday svg { width: 18px; height: 18px; }
+.chip.shopday.armed { background: var(--card); color: var(--green-dark); border-width: 2px; }
+.chips-label { flex: none; align-self: center; font-size: var(--fs-xs); color: var(--muted); padding: 0 2px 0 6px; }
+.typebox {
+  display: flex; align-items: center; gap: var(--sp-1); margin: 0; padding: var(--sp-1) var(--sp-1) var(--sp-1) 6px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 30px; box-shadow: 0 4px 16px rgba(0,0,0,.08);
 }
-.mic svg { width: 56px; height: 56px; }
-.mic.listening { background: radial-gradient(circle at 35% 30%, #f26b5b, #d0392b 60%, #962216); transform: scale(1.02);
+.typebox:focus-within { border-color: var(--green); }
+.typebox input { flex: 1; min-width: 0; min-height: var(--tap); padding: 0 10px; border: 0; background: transparent;
+  font-size: var(--fs-m); color: var(--ink); }
+.typebox input:focus-visible { outline: none; } /* the whole box shows focus (above) */
+.btn.send { width: var(--tap); padding: 0; border-radius: 50%; background: transparent; color: var(--green-dark); flex: none; }
+.voice-btn { width: var(--tap); height: var(--tap); flex: none; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--ink); color: var(--paper); display: grid; place-items: center; }
+.voice-btn:disabled { opacity: .4; }
+.mic {
+  position: relative; width: 54px; height: 54px; flex: none; border: 0; border-radius: 50%; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #27a37a, var(--green) 60%, var(--green-dark)); color: #fff;
+  box-shadow: 0 4px 12px rgba(28,129,96,.35), inset 0 -3px 0 rgba(0,0,0,.15);
+  display: grid; place-items: center; touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .1s;
+}
+.mic svg { width: 26px; height: 26px; }
+.mic.listening { background: radial-gradient(circle at 35% 30%, #f26b5b, #d0392b 60%, #962216); transform: scale(1.06);
   animation: pulse 1.2s infinite; }
-.mic { position: relative; }
-.mic.window::after { content: ''; position: absolute; left: 24px; right: 24px; bottom: 14px; height: 6px; border-radius: 3px;
-  background: rgba(255,255,255,.85); transform-origin: left center; animation: drain 6s linear forwards; }
-@keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .mic.processing { background: radial-gradient(circle at 35% 30%, #f3c06d, var(--orange) 60%, #b97710); }
 .mic:disabled { background: #9aa5ad; box-shadow: none; }
+/* The 6 s reply window: a ring around the mic that drains away. */
+.mic.window::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--orange);
+  animation: drain-ring 6s linear forwards; }
+@keyframes drain-ring { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(100% 0 0 0); } }
 @keyframes pulse {
   0% { box-shadow: 0 0 0 0 rgba(208,57,43,.45); }
-  70% { box-shadow: 0 0 0 22px rgba(208,57,43,0); }
+  70% { box-shadow: 0 0 0 16px rgba(208,57,43,0); }
   100% { box-shadow: 0 0 0 0 rgba(208,57,43,0); }
+}
+.mic-hint { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-xs); text-align: center; }
+
+/* ---------- voice mode: a full-screen conversation around one orb ---------- */
+body.voice-open { overflow: hidden; }
+.voice {
+  position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center;
+  justify-content: space-between; gap: var(--sp-4); text-align: center; color: #f4f1e8;
+  padding: calc(var(--sp-4) + env(safe-area-inset-top)) 20px calc(var(--sp-5) + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 80% at 50% 100%, #12402f, #0c1a15 70%);
+}
+.voice:focus { outline: none; } /* focus moves here on open; the controls inside show their own */
+.voice-top { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+.voice-title { font-weight: 700; opacity: .8; }
+.voice-close { width: var(--tap); height: var(--tap); border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(255,255,255,.12); color: inherit; display: grid; place-items: center; }
+.voice-captions { width: 100%; max-width: 520px; min-height: 8rem; display: flex; flex-direction: column;
+  justify-content: flex-end; gap: 10px; overflow-wrap: anywhere; }
+.voice-heard { margin: 0; font-size: var(--fs-m); opacity: .7; }
+.voice-heard.empty { display: none; }
+.voice-reply { margin: 0; font-size: var(--fs-xl); font-weight: 650; line-height: 1.3; }
+.voice-sub, .voice-draft { margin: 0; font-size: var(--fs-s); opacity: .8; }
+.orb {
+  position: relative; width: min(58vw, 240px); aspect-ratio: 1; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  background: radial-gradient(circle at 35% 30%, #5fe0b0, #1c8160 55%, #0d3d2c); box-shadow: 0 0 60px rgba(95,224,176,.35);
+}
+.orb-core { position: absolute; inset: 16%; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(255,255,255,.55), rgba(255,255,255,0) 62%); }
+.orb.listening { background: radial-gradient(circle at 35% 30%, #ff9a8a, #d0392b 55%, #6e1a10); box-shadow: 0 0 70px rgba(240,90,70,.45); }
+.orb.window { box-shadow: 0 0 0 4px rgba(243,192,109,.7), 0 0 60px rgba(95,224,176,.35); }
+.orb.thinking { background: radial-gradient(circle at 35% 30%, #ffd98a, var(--orange) 55%, #7a4d0a); box-shadow: 0 0 60px rgba(240,180,90,.4); }
+.orb.speaking { background: radial-gradient(circle at 35% 30%, #b9ccff, #3b56c4 55%, #16245e); box-shadow: 0 0 60px rgba(150,175,255,.4); }
+.orb:focus-visible { outline-offset: 8px; }
+.voice-status { margin: 0; font-size: var(--fs-m); opacity: .85; min-height: 1.5em; }
+.voice-actions { display: flex; gap: var(--sp-3); width: 100%; max-width: 420px; justify-content: center; min-height: 64px; }
+.voice-actions .btn { flex: 1; min-height: 64px; font-size: var(--fs-l); }
+.voice-actions .btn.yes { flex: 2; }
+.voice .btn.secondary { background: rgba(255,255,255,.12); color: inherit; border-color: rgba(255,255,255,.25); }
+
+/* All chat and voice motion, only for those who have not asked for less. */
+@media (prefers-reduced-motion: no-preference) {
+  .thread > .msg:nth-last-child(3) { animation: rise .22s ease-out both; } /* the newest message (heard, typing follow) */
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .dots i { animation: dot 1.2s ease-in-out infinite; }
+  .dots i:nth-child(2) { animation-delay: .15s; }
+  .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes dot { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-4px); opacity: 1; } }
+  .orb { transition: background .3s, box-shadow .3s; }
+  .orb.idle { animation: breathe 4s ease-in-out infinite; }
+  .orb.listening { animation: breathe 1s ease-in-out infinite; }
+  .orb.thinking .orb-core { animation: spin 1.4s linear infinite;
+    background: conic-gradient(from 0deg, rgba(255,255,255,.65), rgba(255,255,255,0) 45%); }
+  .orb.speaking::before { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgba(185,204,255,.7);
+    animation: ripple 1.6s ease-out infinite; }
+  .orb.window::after { content: ''; position: absolute; inset: -12px; border-radius: 50%; border: 4px solid #f3c06d;
+    animation: drain-ring 6s linear forwards; }
+  @keyframes breathe { 50% { transform: scale(1.04); } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @keyframes ripple { from { transform: scale(1); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
 }
 @media (prefers-reduced-motion: reduce) {
   .mic.listening, .reply.saved .state { animation: none; }
@@ -238,19 +368,6 @@ main { max-width: 560px; margin: 0 auto; padding: 14px var(--sp-4) var(--sp-5); 
 }
 /* Tab changes cross-fade quickly (View Transitions; ignored where unsupported). */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
-@media (min-width: 700px) { .mic { height: 160px; } }
-.earpiece-btn { width: 100%; margin: 0 0 var(--sp-2); font-size: var(--fs-m); padding: 10px 14px; }
-.earpiece-btn.armed { background: var(--card); color: var(--green-dark); border: 2px solid var(--green); }
-.mic-hint { margin: 10px 0 0; color: var(--muted); font-size: var(--fs-s); text-align: center; }
-.transcript {
-  min-height: 30px; margin: 10px 0 0; padding: var(--sp-2) var(--sp-3); width: 100%; text-align: center;
-  font-size: var(--fs-m); color: var(--ink); background: var(--card); border-radius: 12px; border: 1px dashed var(--line);
-}
-.transcript.empty { color: var(--faint); font-style: italic; }
-
-.typebox { display: flex; gap: var(--sp-2); margin: var(--sp-3) 0; }
-.typebox input { flex: 1; min-width: 0; min-height: var(--tap); padding: var(--sp-3); border-radius: 12px;
-  border: 1px solid var(--line); font-size: var(--fs-m); background: var(--card); }
 
 /* ---------- today: three numbers, then who to chase ---------- */
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin: var(--sp-3) 0; }
@@ -305,9 +422,6 @@ h2 { font-size: var(--fs-l); margin: 18px 0 var(--sp-2); }
 #cust-search { width: 100%; min-height: var(--tap); padding: var(--sp-3) 14px; margin: 0 0 10px; font-size: var(--fs-m);
   border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 
-.try { margin-top: 18px; }
-.try summary { font-size: var(--fs-l); font-weight: 700; cursor: pointer; padding: 6px 0; min-height: 40px; }
-.try .chip { font-size: var(--fs-s); padding: 6px var(--sp-3); border-color: var(--line); color: var(--ink); }
 
 .back { background: none; border: 0; color: var(--green); font-size: var(--fs-m); padding: var(--sp-1) 0;
   min-height: 40px; cursor: pointer; }

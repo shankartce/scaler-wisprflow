@@ -277,3 +277,19 @@ test('settings: the Hearing choice shows only with a cloud ear, and the team not
   assert.match(phone, /<option value="phone" selected>Phone first/);
   assert.match(phone, /Cloud ear: Groq Whisper \(only when the phone is unsure\)/);
 });
+
+// ------------------------------------------------------------------ chat UX: the moved list and the chat's reset
+
+test('Customers shows the last 5 entries (moved from Home, which is now the chat)', () => {
+  const store = demo();
+  store.addEntry({ customerId: 'c3', type: 'credit', items: [{ qty: 1, unit: 'packet', name: 'Aavin milk', price: 27, amount: 27 }], amount: 27 });
+  const html = customersView({ store, due: [] });
+  const recent = /<div class="list" id="recent">([\s\S]*?)<\/div>\s*<h2>Add customer<\/h2>/.exec(html)[1];
+  assert.match(recent, /data-open="c3"[\s\S]*Ravi anna[\s\S]*1 packet Aavin milk[\s\S]*\+₹27/);
+});
+
+test("Settings offers to clear today's chat, which leaves the ledger alone", () => {
+  const html = settingsView(settingsVm(demo()));
+  assert.match(html, /<button class="btn secondary" id="s-chat-clear">Clear today's chat<\/button>/);
+  assert.match(html, /stays on this phone only/);
+});

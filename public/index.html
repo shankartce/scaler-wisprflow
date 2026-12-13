@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#1c8160">
   <meta name="description" content="Munshi - a voice-first udhaar (credit) book for kirana shop owners">
   <title>Munshi – Voice Udhaar Book</title>
@@ -34,6 +34,7 @@
   <div id="persist-banner" class="warn" role="alert" hidden></div>
 
   <main id="view" aria-live="polite"></main>
+  <div id="voice" class="voice" tabindex="-1" role="dialog" aria-modal="true" aria-label="Voice mode with Munshi" hidden></div>
 
   <nav class="tabs" aria-label="Screens">
     <button data-tab="home" class="active"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>Home</button>

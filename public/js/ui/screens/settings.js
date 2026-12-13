@@ -98,7 +98,8 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     <h2>Data</h2>
     <div class="list" style="padding:14px">
       <p class="note">${store.mode === 'pilot' ? 'Saved on this phone first, then backed up to the Munshi server when online.' : 'Demo: all data stays on this phone.'}</p>
-      <div class="actions"><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
+      <p class="note">Today's chat with Munshi stays on this phone only and starts fresh each morning. Clearing it changes no entry.</p>
+      <div class="actions"><button class="btn secondary" id="s-chat-clear">Clear today's chat</button><button class="btn secondary" id="s-export">Export backup</button>${store.mode === 'demo' ? '<button class="btn danger" id="s-reset">Reset demo data</button>' : ''}</div>
     </div>`;
 }
 
@@ -147,9 +148,10 @@ export function missedCard(missed) {
  * @param {{ store: any, bindSetup: () => void, signIn: (code: string, pin: string) => Promise<void>,
  *   syncNow: () => Promise<void>, pendingSync: () => number, signOut: () => void, resetDemo: () => void,
  *   rerender: () => void, confirm: (message: string) => boolean, applyLook?: () => void,
- *   installApp?: () => Promise<unknown>, missedJsonl?: () => string, clearMissed?: () => void }} deps
+ *   installApp?: () => Promise<unknown>, missedJsonl?: () => string, clearMissed?: () => void,
+ *   clearChat?: () => void }} deps
  */
-export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {}, installApp = async () => null, missedJsonl = () => '', clearMissed = () => {} }) {
+export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingSync, signOut, resetDemo, rerender, confirm, applyLook = () => {}, installApp = async () => null, missedJsonl = () => '', clearMissed = () => {}, clearChat = () => {} }) {
   const $ = (sel) => /** @type {any} */ (root.querySelector(sel));
   bindSetup();
   $('#s-install')?.addEventListener('click', async () => { await installApp(); rerender(); });
@@ -188,6 +190,11 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
     try { await navigator.clipboard.writeText(missedJsonl()); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
   });
   $('#s-missed-clear')?.addEventListener('click', () => { clearMissed(); rerender(); });
+  $('#s-chat-clear')?.addEventListener('click', () => {
+    if (!confirm("Clear today's chat on this phone? Entries are not changed.")) return;
+    clearChat();
+    rerender();
+  });
   $('#s-reset')?.addEventListener('click', () => {
     if (!confirm('Reset all customers, prices and entries to the demo data?')) return;
     resetDemo();
