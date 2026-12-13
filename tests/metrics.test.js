@@ -73,6 +73,6 @@ test('voiceStats: cloud share, median latency and fallback rate from phone comma
     ev('gemini-audio', 1200, false), ev('gemini-audio', 2000, false), ev('gemini-audio', 1600, false),
     ev('chrome', 3000, true), ev('chrome', 0, false), { type: 'command' }, { type: 'reminder' },
   ]);
-  assert.deepEqual(s, { spoken: 5, cloud: 3, medianMs: 1600, fallbackRate: 0.25 });
-  assert.deepEqual(voiceStats([]), { spoken: 0, cloud: 0, medianMs: null, fallbackRate: null });
+  assert.deepEqual(s, { spoken: 5, cloud: 3, medianMs: 1600, fallbackRate: 0.25, bargeIns: 0 });
+  assert.deepEqual(voiceStats([]), { spoken: 0, cloud: 0, medianMs: null, fallbackRate: null, bargeIns: 0 });
 });

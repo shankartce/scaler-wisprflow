@@ -72,6 +72,7 @@ export function settingsView({ store, llm, voices, speechSupported, contactsSupp
     <div class="list">
       <label class="toggle">Speak replies aloud <input type="checkbox" id="s-speak" ${st.speak !== false ? 'checked' : ''}></label>
       <label class="toggle">Listen for "sari / no" after a question <input type="checkbox" id="s-auto" ${st.autoListen ? 'checked' : ''}></label>
+      <label class="toggle"><span>Answer while Munshi is speaking<br><small class="note">Always on with the earpiece. On the speaker, try it in a quiet moment first.</small></span> <input type="checkbox" id="s-barge" ${st.bargeIn ? 'checked' : ''}></label>
       <label class="toggle">Open WhatsApp automatically for reminders <input type="checkbox" id="s-wa" ${st.autoOpenWa ? 'checked' : ''}></label>
       <label class="toggle">Large text (this phone only) <input type="checkbox" id="s-large" ${st.largeText ? 'checked' : ''}></label>
     </div>
@@ -174,6 +175,7 @@ export function bindSettings(root, { store, bindSetup, signIn, syncNow, pendingS
   $('#s-lang').addEventListener('change', (e) => store.setSetting('recogLang', e.target.value));
   $('#s-speak').addEventListener('change', (e) => store.setSetting('speak', e.target.checked));
   $('#s-auto').addEventListener('change', (e) => store.setSetting('autoListen', e.target.checked));
+  $('#s-barge')?.addEventListener('change', (e) => store.setSetting('bargeIn', e.target.checked));
   $('#s-hearing')?.addEventListener('change', (e) => { store.setSetting('voiceEngine', e.target.value); rerender(); });
   $('#s-wa').addEventListener('change', (e) => store.setSetting('autoOpenWa', e.target.checked));
   $('#s-large').addEventListener('change', (e) => { store.setSetting('largeText', e.target.checked); applyLook(); });

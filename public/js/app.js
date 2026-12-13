@@ -28,10 +28,12 @@ import { createApi, catalogueFor } from './adapters/api.js';
 import { createHybridParser } from './app/parse.js';
 import { createCommandRunner, isLowConfidence } from './app/record-command.js';
 import { createCloudVoice, wantsCloud } from './app/cloud-voice.js';
+import { acceptBargeIn, dropEcho } from './app/barge-in.js';
+import { YES_NO_MODES } from './core/policy.js';
 import { voiceStats } from './metrics.js';
 import { createMissedLog } from './missed.js';
 import { queueIntent } from './app/queue-voice.js';
-import { createRecognizer, speak, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
+import { createRecognizer, speak, spokenText, stopSpeaking, beep, speechSupported, ttsSupported, hasVoice } from './speech.js';
 
 // ------------------------------------------------------------------ boot
 // No session → the public demo (seeded data in this browser). A shop session → pilot mode: an
@@ -150,6 +152,14 @@ let autoWindow = false; // true while the mic is open only for a short "sari / n
 let voiceOpen = false; // the full-screen voice mode is showing
 let speaking = false; // Munshi is reading a reply aloud (the orb ripples)
 let voiceHeard = ''; // what the owner said last, captioned in voice mode
+/**
+ * Barge-in (app/barge-in.js): the reply window of a yes/no read-back opens as Munshi starts speaking, so "sari"
+ * can cut it short. On by default only with the earpiece (the speaker's sound stays out of the mic); a phone-only
+ * setting turns it on for the speaker. { reply, spoken, accepted } while that window is open.
+ * @type {{ reply: any, spoken: string, accepted: string | null } | null}
+ */
+let bargeWindow = null;
+const bargeInOn = () => earpiece.armed || store.state.settings.bargeIn === true;
 /** Today's conversation, kept on this phone only (app/chat-log.js); a new day starts a fresh thread. */
 const chat = createChatLog({ storage: localStorage });
 
@@ -246,6 +256,7 @@ function runHeard(heard, alts) {
 const earpiece = createEarpieceTrigger({
   onPress: () => {
     if (!recognizer) return;
+    if (bargeWindow && speaking) { stopSpeaking(); return; } // already listening: just cut the read-back short
     if (isListening()) return stopListening();
     if (tab !== 'home') { tab = 'home'; detailId = null; render(); }
     startListening('earpiece');
@@ -266,6 +277,12 @@ async function toggleShopDay() {
 const recognizer = createRecognizer({
   getLang: () => store.state.settings.recogLang || 'en-IN',
   onInterim: (t) => {
+    // While Munshi is still reading back, a clear yes / no / cancel (never its own words) stops the speech.
+    if (bargeWindow && speaking && !bargeWindow.accepted) {
+      const answer = acceptBargeIn(t, { spoken: bargeWindow.spoken, state: store.state });
+      if (answer) { bargeWindow.accepted = answer; stopSpeaking(); recognizer.stop(); track('barge_in'); }
+      else return; // keep the read-back's own words off the screen
+    }
     transcript = t; voiceHeard = t;
     const el = $('#transcript');
     if (el) { el.textContent = t || 'Listening…'; el.classList.toggle('empty', !t); }
@@ -274,6 +291,14 @@ const recognizer = createRecognizer({
   },
   onFinal: async (t, alts) => {
     if (clipOnly) return; // the recogniser lost the mic to the clip: the clip is the ear now (stopListening runs it)
+    if (bargeWindow) {
+      // The window opened during the read-back: run the accepted answer, or what was said after Munshi's own words.
+      const w = bargeWindow;
+      bargeWindow = null; autoWindow = false;
+      const text = w.accepted || dropEcho(t, w.spoken);
+      if (!text) { micState = 'idle'; paintMic(); return; }
+      return runHeard({ text, parsed: null, engine: 'chrome', latencyMs: 0, fellBack: false }, []);
+    }
     const wasAuto = autoWindow;
     autoWindow = false;
     if (cloudPress) await clipReady.catch(() => {}); // a very short press: let the clip open, then stop it
@@ -304,7 +329,7 @@ const recognizer = createRecognizer({
   },
   onError: (err) => {
     if (autoWindow) { // reply window lost the mic (e.g. Wispr Flow is recording): stay quiet
-      autoWindow = false;
+      autoWindow = false; bargeWindow = null;
       if (clip && clip.active) clip.abort();
       micState = 'idle'; paintMic();
       return;
@@ -419,9 +444,26 @@ async function showReply(reply, voice) {
     window.open(reply.link, '_blank', 'noopener');
   }
   if (voice && store.state.settings.speak !== false) {
+    const full = earpiece.armed; // on the speaker a read-back leaves out the running balance; the earpiece hears all
+    // Barge-in: a yes/no read-back opens its reply window as the speech starts (Chrome's ear only, no clip).
+    const early = reply.status === 'pending' && YES_NO_MODES.has(reply.mode) && store.state.settings.autoListen &&
+      bargeInOn() && recognizer && !recognizer.active && !clipOnly && lastReply === reply;
+    if (early) {
+      bargeWindow = { reply, spoken: spokenText(reply, { full }).text, accepted: null };
+      autoWindow = true; cloudPress = false;
+      recognizer.start({ continuous: true });
+    }
     speaking = true; paintMic();
-    // On the speaker a read-back leaves out the running balance; the earpiece hears all of it.
-    try { await speak(reply, { full: earpiece.armed }); } finally { speaking = false; paintMic(); }
+    try { await speak(reply, { full }); } finally { speaking = false; paintMic(); }
+    if (early) {
+      // The window still closes 6 s after the read-back ends (or at once if "sari" already came in).
+      const w = bargeWindow;
+      if (w && w.reply === reply && !w.accepted) {
+        beep(660);
+        setTimeout(() => { if (bargeWindow === w && recognizer.active) recognizer.stop(); }, 6000);
+      }
+      return;
+    }
     // One short reply window after a question, so the owner can say "sari" without touching the phone.
     if (reply.status === 'pending' && store.state.settings.autoListen && recognizer && !recognizer.active && lastReply === reply) {
       beep(660);
